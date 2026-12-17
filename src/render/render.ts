@@ -13,6 +13,13 @@ const MAX_ZOOM = 2.2;
 const ZOOM_REF_W = 420;
 const ZOOM_REF_H = 760;
 
+export interface Shake {
+  x: number;
+  y: number;
+}
+
+export const NO_SHAKE: Shake = { x: 0, y: 0 };
+
 function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK_PAL;
 }
@@ -96,17 +103,19 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.fillStyle = '#0B0E14';
   ctx.fillRect(0, 0, w, h);
 
-  const grad = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.15, w / 2, h / 2, Math.max(w, h) * 0.9);
+  const grad = ctx.createRadialGradient(
+    w / 2,
+    h / 2,
+    Math.min(w, h) * 0.15,
+    w / 2,
+    h / 2,
+    Math.max(w, h) * 0.9
+  );
   grad.addColorStop(0, 'rgba(57,255,136,0.035)');
   grad.addColorStop(0.6, 'rgba(57,255,136,0.012)');
   grad.addColorStop(1, 'rgba(11,14,20,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-}
-
-function drawScanlines(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = 'rgba(255,255,255,0.022)';
-  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
 }
 
 function drawArenaFrame(ctx: CanvasRenderingContext2D, s: RunState, scale: number): void {
@@ -120,105 +129,30 @@ function drawArenaFrame(ctx: CanvasRenderingContext2D, s: RunState, scale: numbe
   ctx.strokeRect(-6, -6, s.arena.w + 12, s.arena.h + 12);
 }
 
-function drawMinimap(
-  ctx: CanvasRenderingContext2D,
-  s: RunState,
-  w: number,
-  h: number,
-  insetTop: number
-): void {
-  const pad = 10;
-  const mw = 84;
-  const mh = Math.round((mw * s.arena.h) / s.arena.w);
-  const mx = w - mw - pad;
-  const my = insetTop + pad;
-
-  ctx.save();
-  ctx.globalAlpha = 0.72;
-  ctx.fillStyle = 'rgba(11,14,20,0.72)';
-  ctx.fillRect(mx, my, mw, mh);
-
-  ctx.strokeStyle = 'rgba(42,52,70,0.9)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
-
-  const sx = mw / s.arena.w;
-  const sy = mh / s.arena.h;
-
-  for (const e of s.enemies) {
-    if (e.isBoss) continue;
-    ctx.fillStyle = 'rgba(255,46,136,0.5)';
-    ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
-  }
-
-  for (const e of s.enemies) {
-    if (!e.isBoss) continue;
-    ctx.fillStyle = '#E8C46A';
-    ctx.fillRect(mx + e.x * sx - 2, my + e.y * sy - 2, 4, 4);
-  }
-
-  ctx.fillStyle = '#39FF88';
-  ctx.fillRect(mx + s.player.x * sx - 2, my + s.player.y * sy - 2, 4, 4);
-
-  ctx.restore();
-}
-
-function drawWaveProgress(
-  ctx: CanvasRenderingContext2D,
-  s: RunState,
-  w: number,
-  h: number,
-  insetBottom: number
-): void {
-  const mode = MODE_BY_ID.get(s.modeId);
-  if (!mode) return;
-
-  const k = Math.max(0, Math.min(1, s.t / Math.max(1, mode.winSec)));
-  const pad = 14;
-  const barW = w - pad * 2;
-  const barH = 3;
-  const barY = h - insetBottom - barH - pad;
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(42,52,70,0.9)';
-  ctx.fillRect(pad, barY, barW, barH);
-
-  const grad = ctx.createLinearGradient(pad, barY, pad + barW, barY);
-  grad.addColorStop(0, '#1FBF66');
-  grad.addColorStop(1, '#39FF88');
-  ctx.fillStyle = grad;
-  ctx.fillRect(pad, barY, barW * k, barH);
-
-  ctx.restore();
-}
-
 export function draw(
   ctx: CanvasRenderingContext2D,
   s: RunState | null,
   w: number,
   h: number,
   nowMs: number,
-  visual: VisualState | null
+  visual: VisualState | null,
+  shake: Shake = NO_SHAKE
 ): void {
   ctx.clearRect(0, 0, w, h);
   drawBackdrop(ctx, w, h);
 
-  if (!s) {
-    drawScanlines(ctx, w, h);
-    return;
-  }
+  if (!s) return;
 
   const cam = cameraFor(w, h, s);
-  const shake = visual ? visual.shakeOffset() : { x: 0, y: 0 };
 
   ctx.save();
   ctx.translate(cam.ox + shake.x, cam.oy + shake.y);
   ctx.scale(cam.scale, cam.scale);
 
-  const left = -cam.ox / cam.scale - 40;
-  const top = -cam.oy / cam.scale - 40;
-  const right = left + cam.viewW + 80;
-  const bottom = top + cam.viewH + 80;
+  const left = -cam.ox / cam.scale - 60;
+  const top = -cam.oy / cam.scale - 60;
+  const right = left + cam.viewW + 120;
+  const bottom = top + cam.viewH + 120;
 
   const step = 80;
   const gx0 = Math.floor(left / step) * step;
@@ -298,7 +232,10 @@ export function draw(
           const a = (i / def.form.spikes) * Math.PI * 2 + (def.form.spin * nowMs) / 1000;
           ctx.beginPath();
           ctx.moveTo(e.x + Math.cos(a) * def.radius * scaleK, e.y + Math.sin(a) * def.radius * scaleK);
-          ctx.lineTo(e.x + Math.cos(a) * def.radius * 1.45 * scaleK, e.y + Math.sin(a) * def.radius * 1.45 * scaleK);
+          ctx.lineTo(
+            e.x + Math.cos(a) * def.radius * 1.45 * scaleK,
+            e.y + Math.sin(a) * def.radius * 1.45 * scaleK
+          );
           ctx.stroke();
         }
       }
@@ -326,7 +263,7 @@ export function draw(
     const pal = paletteOf(hero.rig.palette);
     const img = spriteFor(hero.id);
 
-    const pulse = 0.24 + 0.10 * Math.sin(nowMs / 260);
+    const pulse = 0.24 + 0.1 * Math.sin(nowMs / 260);
     ctx.strokeStyle = `rgba(57,255,136,${pulse.toFixed(3)})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -363,8 +300,93 @@ export function draw(
   if (visual) visual.draw(ctx, cam.scale);
 
   ctx.restore();
+}
 
+export function drawChrome(
+  ctx: CanvasRenderingContext2D,
+  s: RunState | null,
+  w: number,
+  h: number
+): void {
   drawScanlines(ctx, w, h);
+  if (!s) return;
   drawMinimap(ctx, s, w, h, 52);
   drawWaveProgress(ctx, s, w, h, 24);
+}
+
+function drawScanlines(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = 'rgba(255,255,255,0.022)';
+  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+}
+
+function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  s: RunState,
+  w: number,
+  h: number,
+  insetTop: number
+): void {
+  const pad = 10;
+  const mw = 84;
+  const mh = Math.round((mw * s.arena.h) / s.arena.w);
+  const mx = w - mw - pad;
+  const my = insetTop + pad;
+
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = 'rgba(11,14,20,0.72)';
+  ctx.fillRect(mx, my, mw, mh);
+
+  ctx.strokeStyle = 'rgba(42,52,70,0.9)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+
+  const sx = mw / s.arena.w;
+  const sy = mh / s.arena.h;
+
+  for (const e of s.enemies) {
+    if (e.isBoss) continue;
+    ctx.fillStyle = 'rgba(255,46,136,0.5)';
+    ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
+  }
+
+  for (const e of s.enemies) {
+    if (!e.isBoss) continue;
+    ctx.fillStyle = '#E8C46A';
+    ctx.fillRect(mx + e.x * sx - 2, my + e.y * sy - 2, 4, 4);
+  }
+
+  ctx.fillStyle = '#39FF88';
+  ctx.fillRect(mx + s.player.x * sx - 2, my + s.player.y * sy - 2, 4, 4);
+
+  ctx.restore();
+}
+
+function drawWaveProgress(
+  ctx: CanvasRenderingContext2D,
+  s: RunState,
+  w: number,
+  h: number,
+  insetBottom: number
+): void {
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (!mode) return;
+
+  const k = Math.max(0, Math.min(1, s.t / Math.max(1, mode.winSec)));
+  const pad = 14;
+  const barW = w - pad * 2;
+  const barH = 3;
+  const barY = h - insetBottom - barH - pad;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(42,52,70,0.9)';
+  ctx.fillRect(pad, barY, barW, barH);
+
+  const grad = ctx.createLinearGradient(pad, barY, pad + barW, barY);
+  grad.addColorStop(0, '#1FBF66');
+  grad.addColorStop(1, '#39FF88');
+  ctx.fillStyle = grad;
+  ctx.fillRect(pad, barY, barW * k, barH);
+
+  ctx.restore();
 }
