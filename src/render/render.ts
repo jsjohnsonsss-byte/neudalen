@@ -1,5 +1,6 @@
 import type { RunState } from '../sim/run';
 import { ENEMY_BY_ID, HEROES, FX, PALETTES, PACK, MODE_BY_ID } from '../sim/content';
+import { reskinColor } from '../sim/seasonRuntime';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
 import { getSprite } from './sprites';
@@ -22,6 +23,10 @@ export const NO_SHAKE: Shake = { x: 0, y: 0 };
 
 function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK_PAL;
+}
+
+function enemyColor(def: EnemyDef): string {
+  return reskinColor(def.family) ?? def.color;
 }
 
 function hash(n: number): number {
@@ -204,6 +209,7 @@ export function draw(
     const pad = def.radius * 3;
     if (e.x < left - pad || e.x > right + pad || e.y < top - pad || e.y > bottom + pad) continue;
 
+    const col = enemyColor(def);
     const age = s.t * 1000 - e.bornMs;
     const fx = fxFor(def);
     const progress = Math.min(1, age / Math.max(1, fx.durMs));
@@ -217,7 +223,7 @@ export function draw(
     } else {
       const scaleK = 0.55 + 0.45 * progress;
       ctx.globalAlpha = Math.max(0.15, progress);
-      ctx.strokeStyle = def.color;
+      ctx.strokeStyle = col;
       ctx.lineWidth = e.isBoss ? 4 : 2;
       drawPoly(ctx, e.x, e.y, def.radius * scaleK, def.form.symmetry, def.form.jitter, e.uid, def.form.spin, nowMs);
       ctx.stroke();
@@ -247,7 +253,7 @@ export function draw(
     }
 
     ctx.globalAlpha = 1;
-    if (progress < 1) drawSpawnFx(ctx, fx, e.x, e.y, def.radius * 1.6, progress, def.color);
+    if (progress < 1) drawSpawnFx(ctx, fx, e.x, e.y, def.radius * 1.6, progress, col);
 
     const hpK = Math.max(0, e.hp / e.maxHp);
     const barW = e.isBoss ? 64 : 32;
