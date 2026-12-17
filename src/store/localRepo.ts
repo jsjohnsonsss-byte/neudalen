@@ -151,8 +151,20 @@ export class LocalRepo implements Repo {
     }
     const d = this.copy();
     d.prog.nodes.push(id);
+    d.prog.nodeAt[id] = Date.now();
     d.wallet.impulse -= cost;
     this.push(d, 'impulse', -cost, `node:${id}`);
+    this.commit(d);
+    return true;
+  }
+
+  refundNode(id: string, amount: number): boolean {
+    if (!this.s.prog.nodes.includes(id)) return false;
+    const d = this.copy();
+    d.prog.nodes = d.prog.nodes.filter((n) => n !== id);
+    delete d.prog.nodeAt[id];
+    d.wallet.impulse += Math.max(0, Math.round(amount));
+    this.push(d, 'impulse', Math.max(0, Math.round(amount)), 'treeReward');
     this.commit(d);
     return true;
   }
