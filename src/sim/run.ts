@@ -7,6 +7,7 @@ import {
 } from './content';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
+import { pushEvent, type CombatEvent } from './events';
 import type { ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, ModOp, MutatorDef } from './types';
 
 export interface Enemy {
@@ -82,6 +83,7 @@ export interface RunState {
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
+  events: CombatEvent[];
   nextUid: number;
   kills: number;
   familyKills: Record<string, number>;
@@ -227,6 +229,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     enemies: [],
     bullets: [],
     pickups: [],
+    events: [],
     nextUid: 1,
     kills: 0,
     familyKills: {},
@@ -311,6 +314,7 @@ export function tryActive(s: RunState): boolean {
     rollOffers(s);
   }
   refreshStats(s);
+  pushEvent(s.events, { kind: 'skill', name: act.name, x: s.player.x, y: s.player.y });
   return true;
 }
 
@@ -364,7 +368,7 @@ function spawnBoss(s: RunState): void {
   if (!boss) return;
 
   const angle = -Math.PI / 2;
-  const dist = 300;
+  const dist = 320;
 
   const def: EnemyDef = {
     id: boss.id,
@@ -407,7 +411,6 @@ function spawnEnemy(s: RunState): void {
   let x = s.player.x + Math.cos(angle) * dist;
   let y = s.player.y + Math.sin(angle) * dist;
 
-  // если точка вышла за арену — отражаем внутрь по той же оси
   if (x < EDGE || x > ARENA_W - EDGE) x = s.player.x - Math.cos(angle) * dist;
   if (y < EDGE || y > ARENA_H - EDGE) y = s.player.y - Math.sin(angle) * dist;
 
@@ -504,7 +507,10 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   s.t += dt;
 
-  if (s.bossId && s.bossUid === null) spawnBoss(s);
+  if (s.bossId && s.bossUid === null) {
+    spawnBoss(s);
+    pushEvent(s.events, { kind: 'skill', name: 'надзиратель', x: s.player.x, y: s.player.y - 20 });
+  }
 
   if (s.activeCd > 0) s.activeCd = Math.max(0, s.activeCd - dt);
   if (s.activeLeft > 0) {
@@ -552,6 +558,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
         best.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
       }
+      pushEvent(s.events, { kind: 'hit', x: best.x, y: best.y, amount: hit.amount, crit: hit.crit });
       s.player.atkCd = 1 / s.player.stats.rate;
     } else {
       s.player.atkCd = 0.15;
@@ -582,6 +589,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       );
       s.player.hp -= hit.amount;
       e.hitCd = 0.8;
+      pushEvent(s.events, { kind: 'damaged', x: s.player.x, y: s.player.y, amount: hit.amount });
     }
   }
 
@@ -603,6 +611,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
         1
       );
       s.player.hp -= hit.amount;
+      pushEvent(s.events, { kind: 'damaged', x: s.player.x, y: s.player.y, amount: hit.amount });
       s.bullets.splice(i, 1);
       continue;
     }
@@ -621,6 +630,16 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     s.xp += e.def.xp;
     s.pickups.push({ uid: s.nextUid++, x: e.x, y: e.y, bits: e.def.bits, bornMs: s.t * 1000 });
 
+    pushEvent(s.events, {
+      kind: 'kill',
+      x: e.x,
+      y: e.y,
+      family: e.def.family,
+      name: e.def.name,
+      tier: e.def.tier,
+      boss: e.isBoss,
+    });
+
     const spawn = e.behavior.spawnOnDeath;
     if (!e.isBoss && spawn && s.enemies.length < mode.maxConcurrent) {
       for (let k = 0; k < spawn.count; k++) {
@@ -636,6 +655,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     const d = Math.hypot(p.x - s.player.x, p.y - s.player.y);
     if (d < pk) {
       s.bits += p.bits;
+      pushEvent(s.events, { kind: 'pickup', x: p.x, y: p.y, bits: p.bits });
       s.pickups.splice(i, 1);
     } else if (d < pk * 4) {
       p.x += ((s.player.x - p.x) / d) * 260 * dt;
@@ -649,6 +669,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     s.xpNeed = 14 + 10 * s.level;
     const hero = heroOf(s.heroId);
     s.rerollsLeft = 2 + (hero?.passive.rerolls ?? 0);
+    pushEvent(s.events, { kind: 'levelup', level: s.level, x: s.player.x, y: s.player.y });
     rollOffers(s);
     break;
   }
