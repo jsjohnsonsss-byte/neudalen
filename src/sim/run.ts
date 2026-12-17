@@ -172,19 +172,18 @@ export function refreshStats(s: RunState): void {
   s.player.hp = Math.min(s.player.stats.hp, s.player.hp + Math.max(0, diff));
 }
 
-export function createRun(
-  seed: number,
-  modeId: string,
-  opts?: {
-    heroId?: string;
-    mutatorId?: string;
-    lastRun?: Record<string, number>;
-    bonusOps?: ModOp[];
-    unlockedCards?: string[];
-    bossId?: string;
-    campaignNodeId?: string;
-  }
-): RunState {
+export interface CreateOpts {
+  heroId?: string;
+  mutatorId?: string;
+  lastRun?: Record<string, number>;
+  bonusOps?: ModOp[];
+  unlockedCards?: string[];
+  bossId?: string;
+  campaignNodeId?: string;
+  seedOffset?: number;
+}
+
+export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunState {
   const mode = MODE_BY_ID.get(modeId) ?? MODES[0]!;
   const rng = streams(seed);
   let mutator: MutatorDef | null = null;
@@ -227,6 +226,7 @@ export function createRun(
     pickups: [],
     nextUid: 1,
     kills: 0,
+    familyKills: {},
     bits: 0,
     score: 0,
     level: 1,
@@ -351,8 +351,6 @@ function spawnBoss(s: RunState): void {
   if (!s.bossId) return;
   const boss = BOSS_BY_ID.get(s.bossId);
   if (!boss) return;
-  const firstAttack = boss.phases[0]?.attacks[0];
-  void firstAttack;
   const def: EnemyDef = {
     id: boss.id,
     name: boss.name,
@@ -477,6 +475,8 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   s.t += dt;
 
+  if (s.bossId && s.bossUid === null) spawnBoss(s);
+
   if (s.activeCd > 0) s.activeCd = Math.max(0, s.activeCd - dt);
   if (s.activeLeft > 0) {
     s.activeLeft = Math.max(0, s.activeLeft - dt);
@@ -585,6 +585,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     if (e.hp > 0) continue;
 
     s.kills += 1;
+    s.familyKills[e.def.family] = (s.familyKills[e.def.family] ?? 0) + 1;
     s.score += tierWeight(e.def.tier);
     s.xp += e.def.xp;
     s.pickups.push({ uid: s.nextUid++, x: e.x, y: e.y, bits: e.def.bits, bornMs: s.t * 1000 });
@@ -634,9 +635,8 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   if (s.bossId) {
     const bossAlive = s.enemies.some((e) => e.uid === s.bossUid);
-    if (!bossAlive) {
+    if (!bossAlive && s.bossUid !== null) {
       s.status = 'won';
-      return;
     }
     return;
   }
@@ -648,6 +648,7 @@ export interface RunResult {
   score: number;
   bits: number;
   kills: number;
+  familyKills: Record<string, number>;
   level: number;
   seconds: number;
   status: RunStatus;
@@ -664,6 +665,7 @@ export function runResult(s: RunState): RunResult {
     score: Math.round(s.score * (mode?.modeMult ?? 1)),
     bits: s.bits,
     kills: s.kills,
+    familyKills: { ...s.familyKills },
     level: s.level,
     seconds: Math.round(s.t),
     status: s.status,
