@@ -1,0 +1,47 @@
+name: android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: install
+        run: npm ci
+
+      - name: test
+        run: npm run test -- --reporter=dot
+
+      - name: build web
+        run: npm run build
+
+      - name: capacitor android
+        run: npx cap add android || true
+
+      - name: sync
+        run: npx cap sync android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: gradle debug apk
+        run: cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+
+      - name: upload apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: neudalen-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          retention-days: 90
