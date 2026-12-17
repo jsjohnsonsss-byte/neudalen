@@ -1,0 +1,21 @@
+[
+  { "id": "mal_worm_01", "name": "Червь", "family": "malware", "tier": "trash",
+    "hp": 12, "speed": 62, "dmg": 4, "radius": 14, "xp": 2, "bits": 3,
+    "tags": ["element.void"], "color": "#FF2E88",
+    "form": { "symmetry": 6, "jitter": 12, "spikes": 6, "spin": 0.4 } },
+
+  { "id": "gar_leak_01", "name": "Утечка", "family": "garbage", "tier": "trash",
+    "hp": 18, "speed": 40, "dmg": 5, "radius": 16, "xp": 2, "bits": 2,
+    "tags": ["element.rust"], "color": "#8A7BFF",
+    "form": { "symmetry": 3, "jitter": 30, "spikes": 0, "spin": 0 } },
+
+  { "id": "thr_stuck_01", "name": "Зависший Поток", "family": "threads", "tier": "normal",
+    "hp": 34, "speed": 85, "dmg": 7, "radius": 15, "xp": 5, "bits": 5,
+    "tags": ["element.void"], "color": "#39FF88",
+    "form": { "symmetry": 6, "jitter": 10, "spikes": 0, "spin": 1.2 } },
+
+  { "id": "fw_sector_01", "name": "Сектор", "family": "firewall", "tier": "elite",
+    "hp": 90, "speed": 30, "dmg": 12, "radius": 22, "xp": 25, "bits": 20,
+    "tags": ["element.kinetic"], "color": "#E8C46A",
+    "form": { "symmetry": 4, "jitter": 0, "spikes": 0, "spin": 0 } }
+]
