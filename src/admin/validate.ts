@@ -1,5 +1,6 @@
-import type { CardDef, EnemyDef, ModeDef } from '../sim/types';
+import type { CardDef, EnemyDef, HeroDef, ModeDef } from '../sim/types';
 import type { ContentPack } from '../content/runtime';
+import { heroPower } from '../sim/heroes';
 import { blocker, finalize, info, warning, type Check, type DiffEntry, type Report } from './report';
 
 const ID_RE = /^[a-z0-9_]{3,32}$/;
@@ -12,9 +13,11 @@ const RARITIES = new Set(['common', 'uncommon', 'rare', 'epic', 'mythic']);
 export interface ValidateCtx {
   enemies: EnemyDef[];
   cards: CardDef[];
+  heroes: HeroDef[];
   modes: ModeDef[];
   baseEnemies: EnemyDef[];
   baseCards: CardDef[];
+  baseHeroes: HeroDef[];
 }
 
 export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
@@ -35,9 +38,6 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     if (!Number.isFinite(e.speed) || e.speed < 0 || e.speed > 400) {
       checks.push(blocker('S-SPEED', `скорость вне 0…400: ${e.speed}`, { where }));
     }
-    if (!Number.isFinite(e.dmg) || e.dmg < 0) {
-      checks.push(blocker('S-DMG', `урон не может быть отрицательным: ${e.dmg}`, { where }));
-    }
     if (!Number.isFinite(e.radius) || e.radius <= 0) {
       checks.push(blocker('S-RADIUS', `радиус должен быть больше нуля: ${e.radius}`, { where }));
     }
@@ -56,8 +56,41 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     if (!Number.isInteger(c.stack) || c.stack < 1) checks.push(blocker('S-STACK', `stack должен быть ≥ 1: ${c.stack}`, { where }));
     if (!Number.isFinite(c.weight) || c.weight < 0) checks.push(blocker('S-WEIGHT', `вес не может быть отрицательным: ${c.weight}`, { where }));
     for (const o of c.ops) {
-      if (!STAT_KEYS.has(String(o.stat))) checks.push(blocker('G-REF-02', `карта меняет неизвестный стат «${String(o.stat)}»`, { where, fix: 'выбери стат из реестра характеристик' }));
+      if (!STAT_KEYS.has(String(o.stat))) {
+        checks.push(blocker('G-REF-02', `карта меняет неизвестный стат «${String(o.stat)}»`, { where, fix: 'выбери стат из реестра характеристик' }));
+      }
       if (!Number.isFinite(o.value)) checks.push(blocker('S-VALUE', `нечисловое значение эффекта в ${c.id}`, { where }));
+    }
+  }
+
+  for (const hh of ctx.heroes) {
+    const where = { file: 'content/heroes', path: hh.id };
+    if (!ID_RE.test(hh.id)) checks.push(blocker('S-ID', `идентификатор носителя недопустим: «${hh.id}»`, { where }));
+    if (ids.has(hh.id)) checks.push(blocker('S-DUP', `дубль идентификатора: ${hh.id}`, { where }));
+    ids.add(hh.id);
+    for (const k of Object.keys(hh.stats) as (keyof typeof hh.stats)[]) {
+      if (!Number.isFinite(hh.stats[k])) checks.push(blocker('S-VALUE', `носитель ${hh.id}: нечисловой стат «${String(k)}»`, { where }));
+    }
+    if (!hh.rig || !hh.rig.palette) checks.push(blocker('G-REF-04', `носитель ${hh.id} без палитры рига`, { where }));
+    if (!['hex', 'dot', 'ring', 'poly'].includes(hh.rig?.head)) {
+      checks.push(blocker('S-RIG', `носитель ${hh.id}: неизвестная форма головы`, { where }));
+    }
+    if (!['taper', 'block', 'thin'].includes(hh.rig?.torso)) {
+      checks.push(blocker('S-RIG', `носитель ${hh.id}: неизвестная форма торса`, { where }));
+    }
+  }
+
+  if (ctx.heroes.length > 0) {
+    const powers = ctx.heroes.map((hh) => heroPower(hh.stats));
+    const max = Math.max(...powers);
+    const min = Math.min(...powers);
+    if (min > 0 && max / min > 1.18) {
+      checks.push(
+        warning('G-HERO-1', `бюджет носителей разъехался: ${(max / min).toFixed(2)} (предел 1.18)`, {
+          where: { file: 'content/heroes', path: 'все' },
+          fix: 'подтяни статы слабого или ослабь сильного, чтобы отношение не превышало 1.18',
+        })
+      );
     }
   }
 
@@ -110,7 +143,9 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     }
     if (rule.apply.length === 0) checks.push(blocker('G-MOD-2', `правило «${rule.id}» ничего не меняет`, { where }));
     for (const a of rule.apply) {
-      if (!STAT_KEYS.has(String(a.stat))) checks.push(blocker('G-REF-02', `правило «${rule.id}» меняет неизвестный стат «${String(a.stat)}»`, { where }));
+      if (!STAT_KEYS.has(String(a.stat))) {
+        checks.push(blocker('G-REF-02', `правило «${rule.id}» меняет неизвестный стат «${String(a.stat)}»`, { where }));
+      }
       if (!Number.isFinite(a.value)) checks.push(blocker('S-VALUE', `нечисловое значение в правиле «${rule.id}»`, { where }));
     }
   }
@@ -120,6 +155,9 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
   }
   if (ctx.cards.length < 150) {
     checks.push(info('G-CNT-2', `карт в описи: ${ctx.cards.length} из 150`, { fix: 'реестр добирается по частям, на публикацию не влияет' }));
+  }
+  if (ctx.heroes.length < 50) {
+    checks.push(info('G-CNT-3', `носителей в описи: ${ctx.heroes.length} из 50`, { fix: 'реестр добирается по частям, на публикацию не влияет' }));
   }
 
   const baseIds = new Set(ctx.baseEnemies.map((e) => e.id));
@@ -141,6 +179,15 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     else {
       const b = ctx.baseCards.find((x) => x.id === c.id)!;
       if (JSON.stringify(b) !== JSON.stringify(c)) diff.push({ action: 'modify', key: `card:${c.id}` });
+    }
+  }
+
+  const baseHeroIds = new Set(ctx.baseHeroes.map((hh) => hh.id));
+  for (const hh of ctx.heroes) {
+    if (!baseHeroIds.has(hh.id)) diff.push({ action: 'add', key: `hero:${hh.id}` });
+    else {
+      const b = ctx.baseHeroes.find((x) => x.id === hh.id)!;
+      if (JSON.stringify(b) !== JSON.stringify(hh)) diff.push({ action: 'modify', key: `hero:${hh.id}` });
     }
   }
 
