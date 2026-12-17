@@ -1,6 +1,6 @@
 import type {
-  CardDef, ModOp, StatKey, TreeBranchTpl, TreeData, TreeNode,
-  TreeNodeType, TreeTemplate, TreeLane,
+  CardDef, ModOp, StatKey, TreeBranchTpl,
+  TreeNode, TreeNodeType, TreeTemplate, TreeLane,
 } from './types';
 
 const LEAF_WORDS = ['нажим', 'плотность', 'сдвиг', 'сцепка', 'ток', 'прижим', 'разгон', 'вес', 'запас', 'упор'];
