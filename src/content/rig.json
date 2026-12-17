@@ -1,0 +1,7 @@
+{
+  "nodes": ["head", "torso", "shoulderL", "shoulderR", "hipL", "hipR", "core"],
+  "partSizes": { "headHex": 10, "headDot": 7, "headRing": 11, "headPoly": 9, "torsoW": 16, "torsoH": 24, "limbW": 3, "coreRing": 8, "coreDot": 5 },
+  "swayHz": 0.35,
+  "strideHz": 1.6,
+  "bobHz": 0.9
+}
