@@ -3,7 +3,7 @@ import { formatCode, fingerprint, RepoError, toB64, fromB64, uuid } from './code
 import { ITEM_BY_ID, isOnePerPlayer } from './defs';
 import { SAVE_VERSION } from '../version';
 import type { Repo } from './repo';
-import type { Currency, ItemInstance, RunRecord, SaveState, Wallet } from './types';
+import type { CampaignState, Currency, ItemInstance, RunRecord, SaveState, Wallet } from './types';
 
 const IMPULSE_REASONS = ['run', 'achievement', 'dailySeed', 'treeReward', 'season', 'manual'];
 const LEDGER_CAP = 500;
@@ -163,8 +163,9 @@ export class LocalRepo implements Repo {
     const d = this.copy();
     d.prog.nodes = d.prog.nodes.filter((n) => n !== id);
     delete d.prog.nodeAt[id];
-    d.wallet.impulse += Math.max(0, Math.round(amount));
-    this.push(d, 'impulse', Math.max(0, Math.round(amount)), 'treeReward');
+    const back = Math.max(0, Math.round(amount));
+    d.wallet.impulse += back;
+    this.push(d, 'impulse', back, 'treeReward');
     this.commit(d);
     return true;
   }
@@ -175,6 +176,40 @@ export class LocalRepo implements Repo {
     d.prog.statuses.push(id);
     this.commit(d);
     return true;
+  }
+
+  campaignGet(): CampaignState {
+    return {
+      chapter: this.s.campaign.chapter,
+      node: this.s.campaign.node,
+      cleared: [...this.s.campaign.cleared],
+      endings: [...this.s.campaign.endings],
+    };
+  }
+
+  campaignAdvance(chapter: number, node: number, nodeId: string): CampaignState {
+    const d = this.copy();
+    if (!d.campaign.cleared.includes(nodeId)) d.campaign.cleared.push(nodeId);
+    d.campaign.chapter = Math.max(1, chapter);
+    d.campaign.node = Math.max(0, node);
+    this.commit(d);
+    return this.campaignGet();
+  }
+
+  campaignSetEnding(key: string): boolean {
+    if (this.s.campaign.endings.includes(key)) return false;
+    const d = this.copy();
+    d.campaign.endings.push(key);
+    d.player.ending = key;
+    d.stats[`ending.${key}`] = 1;
+    this.commit(d);
+    return true;
+  }
+
+  campaignReset(): void {
+    const d = this.copy();
+    d.campaign = { chapter: 1, node: 0, cleared: [], endings: d.campaign.endings };
+    this.commit(d);
   }
 
   exportFile(): string {
