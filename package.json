@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
-    "test": "vitest run",
-    "build:local": "tsc --noEmit && vite build && npx cap sync android",
-    "android:debug": "cd android && ./gradlew assembleDebug"
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "build:typed": "tsc --noEmit && vite build",
+    "test": "vitest run --reporter=dot",
+    "sync:android": "npx cap sync android",
+    "apk:debug": "cd android && ./gradlew assembleDebug"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.1.2",
