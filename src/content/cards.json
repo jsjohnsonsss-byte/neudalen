@@ -1,80 +1,25 @@
 [
-  { "id": "card_dmg_01", "name": "Разрыв", "cat": "weapon", "rarity": "common",
-    "stack": 5, "weight": 200, "minLevel": 1,
-    "desc": "Атака сильнее на 12%.", "tags": ["weapon"],
-    "ops": [{ "stat": "dmg", "op": "mul", "value": 1.12 }] },
+  { "id": "card_dmg_01", "name": "Разрыв", "cat": "weapon", "rarity": "common", "stack": 5, "weight": 200, "minLevel": 1, "desc": "Атака сильнее.", "tags": ["weapon", "kinetic"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.12 }], "default": true },
+  { "id": "card_rate_01", "name": "Учащение", "cat": "weapon", "rarity": "common", "stack": 5, "weight": 190, "minLevel": 1, "desc": "Атака чаще.", "tags": ["weapon", "volt"], "ops": [{ "stat": "rate", "op": "mul", "value": 1.1 }], "default": true },
+  { "id": "card_range_01", "name": "Дальний Контур", "cat": "weapon", "rarity": "common", "stack": 4, "weight": 150, "minLevel": 1, "desc": "Радиус атаки шире.", "tags": ["weapon", "signal"], "ops": [{ "stat": "range", "op": "mul", "value": 1.12 }], "default": true },
+  { "id": "card_hp_01", "name": "Плотность", "cat": "defense", "rarity": "common", "stack": 5, "weight": 180, "minLevel": 1, "desc": "Оболочка крепче.", "tags": ["defense", "rust"], "ops": [{ "stat": "hp", "op": "mul", "value": 1.15 }], "default": true },
+  { "id": "card_armor_01", "name": "Оболочка", "cat": "defense", "rarity": "uncommon", "stack": 4, "weight": 120, "minLevel": 2, "desc": "Входящий урон ниже.", "tags": ["defense", "rust"], "ops": [{ "stat": "armor", "op": "add", "value": 0.06 }], "default": true },
+  { "id": "card_speed_01", "name": "Скольжение", "cat": "mobility", "rarity": "common", "stack": 4, "weight": 150, "minLevel": 1, "desc": "Ход быстрее.", "tags": ["mobility", "void"], "ops": [{ "stat": "speed", "op": "mul", "value": 1.1 }], "default": true },
+  { "id": "card_area_01", "name": "Расширение", "cat": "area", "rarity": "uncommon", "stack": 4, "weight": 110, "minLevel": 2, "desc": "Площадь шире.", "tags": ["area", "fire"], "ops": [{ "stat": "area", "op": "mul", "value": 1.14 }], "default": true },
+  { "id": "card_crit_01", "name": "Точка Разрыва", "cat": "weapon", "rarity": "uncommon", "stack": 4, "weight": 130, "minLevel": 2, "desc": "Шанс разрыва выше.", "tags": ["weapon", "ice"], "ops": [{ "stat": "crit", "op": "add", "value": 0.05 }], "default": true },
+  { "id": "card_pickup_01", "name": "Магнит", "cat": "economy", "rarity": "common", "stack": 3, "weight": 120, "minLevel": 1, "desc": "Сбор бит шире.", "tags": ["economy", "rust"], "ops": [{ "stat": "pickup", "op": "mul", "value": 1.25 }], "default": true },
+  { "id": "card_luck_01", "name": "Смещение", "cat": "economy", "rarity": "common", "stack": 3, "weight": 100, "minLevel": 2, "desc": "Редкие записи чаще.", "tags": ["economy", "signal"], "ops": [{ "stat": "luck", "op": "add", "value": 8 }], "default": true },
 
-  { "id": "card_rate_01", "name": "Учащение", "cat": "weapon", "rarity": "common",
-    "stack": 5, "weight": 190, "minLevel": 1,
-    "desc": "Атака чаще на 10%.", "tags": ["weapon"],
-    "ops": [{ "stat": "rate", "op": "mul", "value": 1.1 }] },
-
-  { "id": "card_range_01", "name": "Дальний Контур", "cat": "weapon", "rarity": "common",
-    "stack": 4, "weight": 150, "minLevel": 1,
-    "desc": "Радиус атаки шире на 12%.", "tags": ["weapon"],
-    "ops": [{ "stat": "range", "op": "mul", "value": 1.12 }] },
-
-  { "id": "card_hp_01", "name": "Плотность", "cat": "defense", "rarity": "common",
-    "stack": 5, "weight": 180, "minLevel": 1,
-    "desc": "Оболочка крепче на 15%.", "tags": ["defense"],
-    "ops": [{ "stat": "hp", "op": "mul", "value": 1.15 }] },
-
-  { "id": "card_armor_01", "name": "Оболочка", "cat": "defense", "rarity": "uncommon",
-    "stack": 4, "weight": 120, "minLevel": 2,
-    "desc": "Входящий урон ниже на 6%.", "tags": ["defense"],
-    "ops": [{ "stat": "armor", "op": "add", "value": 0.06 }] },
-
-  { "id": "card_speed_01", "name": "Скольжение", "cat": "mobility", "rarity": "common",
-    "stack": 4, "weight": 150, "minLevel": 1,
-    "desc": "Ход быстрее на 10%.", "tags": ["mobility"],
-    "ops": [{ "stat": "speed", "op": "mul", "value": 1.1 }] },
-
-  { "id": "card_area_01", "name": "Расширение", "cat": "area", "rarity": "uncommon",
-    "stack": 4, "weight": 110, "minLevel": 2,
-    "desc": "Площадь поражения шире на 14%.", "tags": ["area"],
-    "ops": [{ "stat": "area", "op": "mul", "value": 1.14 }] },
-
-  { "id": "card_crit_01", "name": "Точка Разрыва", "cat": "weapon", "rarity": "uncommon",
-    "stack": 4, "weight": 130, "minLevel": 2,
-    "desc": "Шанс разрыва выше на 5%.", "tags": ["weapon"],
-    "ops": [{ "stat": "crit", "op": "add", "value": 0.05 }] },
-
-  { "id": "card_burn_01", "name": "Тлеющий След", "cat": "element", "rarity": "rare",
-    "stack": 2, "weight": 60, "minLevel": 3,
-    "desc": "Удар поджигает цель.", "tags": ["element.fire"],
-    "ops": [{ "stat": "dmg", "op": "mul", "value": 1.05 }],
-    "statusOnHit": { "id": "burn", "chance": 0.35, "value": 3, "durationMs": 3000 } },
-
-  { "id": "card_pickup_01", "name": "Магнит", "cat": "economy", "rarity": "common",
-    "stack": 3, "weight": 120, "minLevel": 1,
-    "desc": "Сбор бит шире на 25%.", "tags": ["economy"],
-    "ops": [{ "stat": "pickup", "op": "mul", "value": 1.25 }] },
-
-  { "id": "card_luck_01", "name": "Смещение", "cat": "economy", "rarity": "common",
-    "stack": 3, "weight": 100, "minLevel": 2,
-    "desc": "Редкие записи чаще.", "tags": ["economy"],
-    "ops": [{ "stat": "luck", "op": "add", "value": 8 }] },
-
-  { "id": "card_mass_01", "name": "Тяжёлое Ядро", "cat": "defense", "rarity": "rare",
-    "stack": 2, "weight": 70, "minLevel": 3,
-    "desc": "Оболочка крепче, ход медленнее.", "tags": ["defense"],
-    "ops": [
-      { "stat": "mass", "op": "add", "value": 60 },
-      { "stat": "armor", "op": "add", "value": 0.08 },
-      { "stat": "speed", "op": "mul", "value": 0.9 }
-    ] },
-
-  { "id": "card_glass_01", "name": "Стеклянная Пушка", "cat": "cursed", "rarity": "epic",
-    "stack": 2, "weight": 40, "minLevel": 4,
-    "desc": "Атака рвёт контур, оболочка слабеет.", "tags": ["weapon"],
-    "ops": [
-      { "stat": "dmg", "op": "mul", "value": 1.45 },
-      { "stat": "hp", "op": "mul", "value": 0.65 }
-    ] },
-
-  { "id": "card_ult_ignite", "name": "Полное Сожжение", "cat": "ultimate", "rarity": "mythic",
-    "stack": 1, "weight": 0, "minLevel": 1, "ult": true,
-    "desc": "Огонь держится на всём поле.", "tags": ["element.fire"],
-    "ops": [{ "stat": "dmg", "op": "mul", "value": 1.25 }],
-    "statusOnHit": { "id": "burn", "chance": 0.9, "value": 8, "durationMs": 6000 } }
+  { "id": "card_burn_01", "name": "Тлеющий След", "cat": "element", "rarity": "rare", "stack": 2, "weight": 65, "minLevel": 3, "desc": "Удар поджигает цель.", "tags": ["element.fire", "weapon"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.05 }], "statusOnHit": { "id": "burn", "chance": 0.35, "value": 3, "durationMs": 3000 } },
+  { "id": "card_inject_01", "name": "Инъекция", "cat": "element", "rarity": "rare", "stack": 2, "weight": 65, "minLevel": 3, "desc": "Удар оставляет след в оболочке.", "tags": ["element.bio", "weapon"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.08 }], "statusOnHit": { "id": "burn", "chance": 0.5, "value": 4, "durationMs": 4000 } },
+  { "id": "card_volt_01", "name": "Дуга", "cat": "element", "rarity": "rare", "stack": 2, "weight": 60, "minLevel": 4, "desc": "Разряд ускоряет атаку.", "tags": ["element.volt", "weapon"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.02 }, { "stat": "rate", "op": "mul", "value": 1.08 }] },
+  { "id": "card_void_01", "name": "Провал", "cat": "element", "rarity": "rare", "stack": 2, "weight": 60, "minLevel": 4, "desc": "Атака находит разрыв.", "tags": ["element.void", "weapon"], "ops": [{ "stat": "crit", "op": "add", "value": 0.08 }, { "stat": "range", "op": "mul", "value": 1.05 }] },
+  { "id": "card_ice_01", "name": "Наледь", "cat": "element", "rarity": "rare", "stack": 2, "weight": 60, "minLevel": 3, "desc": "Оболочка держит, удар ровнее.", "tags": ["element.ice", "defense"], "ops": [{ "stat": "armor", "op": "add", "value": 0.05 }, { "stat": "dmg", "op": "mul", "value": 1.04 }] },
+  { "id": "card_mass_01", "name": "Тяжёлое Ядро", "cat": "defense", "rarity": "rare", "stack": 2, "weight": 70, "minLevel": 3, "desc": "Оболочка крепче, ход медленнее.", "tags": ["defense", "rust"], "ops": [{ "stat": "mass", "op": "add", "value": 60 }, { "stat": "armor", "op": "add", "value": 0.08 }, { "stat": "speed", "op": "mul", "value": 0.9 }] },
+  { "id": "card_regen_01", "name": "Затяжка", "cat": "defense", "rarity": "rare", "stack": 2, "weight": 55, "minLevel": 4, "desc": "Оболочка восстанавливается.", "tags": ["defense", "bio"], "ops": [{ "stat": "regen", "op": "add", "value": 1.5 }] },
+  { "id": "card_signal_01", "name": "Отклик", "cat": "economy", "rarity": "uncommon", "stack": 3, "weight": 80, "minLevel": 2, "desc": "Сбор и удача выше.", "tags": ["signal", "economy"], "ops": [{ "stat": "luck", "op": "add", "value": 12 }, { "stat": "pickup", "op": "mul", "value": 1.1 }] },
+  { "id": "card_stun_01", "name": "Сбой Ритма", "cat": "control", "rarity": "uncommon", "stack": 3, "weight": 70, "minLevel": 3, "desc": "Площадь шире, разряд держит.", "tags": ["control", "element.volt"], "ops": [{ "stat": "area", "op": "mul", "value": 1.05 }], "statusOnHit": { "id": "burn", "chance": 0.25, "value": 2, "durationMs": 2500 } },
+  { "id": "card_swarm_01", "name": "Роевой Отклик", "cat": "summon", "rarity": "rare", "stack": 2, "weight": 55, "minLevel": 4, "desc": "Атака чаще, но слабее.", "tags": ["summon", "signal"], "ops": [{ "stat": "rate", "op": "mul", "value": 1.06 }, { "stat": "dmg", "op": "mul", "value": 0.96 }] },
+  { "id": "card_glass_01", "name": "Стеклянная Пушка", "cat": "cursed", "rarity": "epic", "stack": 2, "weight": 40, "minLevel": 4, "desc": "Атака рвёт контур, оболочка слабеет.", "tags": ["weapon", "void"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.45 }, { "stat": "hp", "op": "mul", "value": 0.65 }] },
+  { "id": "card_ult_ignite", "name": "Полное Сожжение", "cat": "ultimate", "rarity": "mythic", "stack": 1, "weight": 0, "minLevel": 1, "ult": true, "desc": "Огонь держится на всём поле.", "tags": ["element.fire"], "ops": [{ "stat": "dmg", "op": "mul", "value": 1.25 }], "statusOnHit": { "id": "burn", "chance": 0.9, "value": 8, "durationMs": 6000 } }
 ]
