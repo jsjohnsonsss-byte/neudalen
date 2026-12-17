@@ -84,6 +84,7 @@ export interface RunState {
   pickups: Pickup[];
   nextUid: number;
   kills: number;
+  familyKills: Record<string, number>;
   bits: number;
   score: number;
   level: number;
