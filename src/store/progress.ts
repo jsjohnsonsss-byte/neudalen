@@ -1,12 +1,14 @@
 import { getRepo } from './index';
 import { uuid } from './code';
 import type { RunResult } from '../sim/run';
+import type { LocalRepo } from './localRepo';
 
 export interface CommitResult {
   carried: boolean;
   bits: number;
   total: number;
   advanced: boolean;
+  ticketReady: boolean;
 }
 
 export interface AdvanceCtx {
@@ -36,11 +38,16 @@ export function commitRun(
     mutator: r.mutator,
     heroId: r.heroId,
     nodeId: r.campaignNodeId,
+    bossId: r.bossId,
     at: Date.now(),
   });
 
+  const local = repo as unknown as LocalRepo;
+  if (typeof local.creditFamilyKills === 'function') local.creditFamilyKills(r.familyKills);
+
   if (carried && bits > 0) repo.credit('bits', bits, 'run');
   if (carried) repo.credit('impulse', Math.max(10, Math.round(r.score / 40)), 'run');
+  if (r.bossId) repo.bossKillDone(r.bossId);
 
   let advanced = false;
   if (carried && advance && r.campaignNodeId) {
@@ -48,5 +55,7 @@ export function commitRun(
     advanced = true;
   }
 
-  return { carried, bits, total: repo.wallet().bits, advanced };
+  const ticketReady = carried ? repo.runTicketTick() : false;
+
+  return { carried, bits, total: repo.wallet().bits, advanced, ticketReady };
 }
