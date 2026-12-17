@@ -27,6 +27,15 @@ export interface CosmeticDef {
   lore: [string, string];
 }
 
+export type ShowcaseKind = 'status' | 'cosmetic';
+
+export interface ShowcaseSlot {
+  kind: ShowcaseKind;
+  id: string;
+}
+
+export const SHOWCASE_MAX = 3;
+
 export const SLOT_ORDER: CosmeticSlot[] = [
   'aura', 'trail', 'killfx', 'spawnfx', 'nameplate', 'pet', 'filter', 'pose',
 ];
@@ -53,6 +62,22 @@ export const SLOT_HINT: Record<CosmeticSlot, string> = {
   pose: 'витрина в профиле',
 };
 
+export const RARITY_LABEL: Record<CosmeticRarity, string> = {
+  common: 'обычный',
+  uncommon: 'необычный',
+  rare: 'редкий',
+  epic: 'эпический',
+  mythic: 'мифический',
+};
+
+export const RARITY_COLOR: Record<CosmeticRarity, string> = {
+  common: '#9AA7B8',
+  uncommon: '#39FF88',
+  rare: '#8A7BFF',
+  epic: '#FF2E88',
+  mythic: '#E8C46A',
+};
+
 export const COSMETICS = raw as unknown as CosmeticDef[];
 export const COSMETIC_BY_ID = new Map<string, CosmeticDef>(COSMETICS.map((c) => [c.id, c]));
 
@@ -72,6 +97,28 @@ export function emptyEquipped(): Equipped {
     aura: null, trail: null, killfx: null, spawnfx: null,
     nameplate: null, pet: null, filter: null, pose: null,
   };
+}
+
+export function emptyShowcase(): ShowcaseSlot[] {
+  return Array.from({ length: SHOWCASE_MAX }, () => ({ kind: 'status' as ShowcaseKind, id: '' }));
+}
+
+export function normalizeShowcase(raw: unknown): ShowcaseSlot[] {
+  const out = emptyShowcase();
+  if (!Array.isArray(raw)) return out;
+
+  for (let i = 0; i < SHOWCASE_MAX; i++) {
+    const v = raw[i];
+    if (!v || typeof v !== 'object') continue;
+    const rec = v as { kind?: unknown; id?: unknown };
+    const kind = rec.kind === 'cosmetic' ? 'cosmetic' : 'status';
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    if (!id) continue;
+    if (kind === 'cosmetic' && !COSMETIC_BY_ID.has(id)) continue;
+    out[i] = { kind, id };
+  }
+
+  return out;
 }
 
 export function bySlot(slot: CosmeticSlot): CosmeticDef[] {
@@ -105,6 +152,21 @@ export function pArr(def: CosmeticDef, key: string, fallback: string[]): string[
   const v = def.params[key];
   if (Array.isArray(v) && v.length > 0) return v;
   return fallback;
+}
+
+export function colorOf(def: CosmeticDef | null): string {
+  if (!def) return '#9AA7B8';
+  const c = def.params.color;
+  if (typeof c === 'string') return c;
+  const colors = def.params.colors;
+  if (Array.isArray(colors) && colors.length > 0) return colors[0]!;
+  return RARITY_COLOR[def.rarity];
+}
+
+export function labelOf(def: CosmeticDef | null): string {
+  if (!def) return '—';
+  const t = def.name.trim();
+  return t.length > 0 ? t[0]!.toUpperCase() : '—';
 }
 
 export function validateCosmetics(itemIds: Set<string>): string[] {
