@@ -3,6 +3,7 @@ import {
   type Input, type RunState,
 } from '../sim/run';
 import { draw } from '../render/render';
+import { VisualState } from '../render/visual';
 import {
   ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
@@ -21,6 +22,10 @@ import { mountCampaign } from './campaign';
 import { mountEconomy } from './economy';
 import { mountAchievements } from './achievements';
 import { mountSocial } from './social';
+import {
+  ensureAudio, isMuted, play, resetAudio, toggleMuted,
+} from '../audio/audio';
+import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
 
 interface Joy {
@@ -35,8 +40,70 @@ interface Joy {
 type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
 const STICK_RADIUS = 44;
+const KF_LIFE_MS = 4200;
+const KF_MAX = 4;
+
+const FAMILY_LABEL: Record<string, string> = {
+  malware: 'вирус',
+  garbage: 'мусор',
+  daemons: 'демон',
+  threads: 'поток',
+  bots: 'бот',
+  firewall: 'фаервол',
+  glitch: 'глюк',
+  cryptid: 'архив',
+  admin: 'админ',
+};
+
+function injectStyle(): void {
+  if (document.getElementById('appExt')) return;
+  const st = document.createElement('style');
+  st.id = 'appExt';
+  st.textContent = `
+  .kf {
+    position: absolute;
+    right: 12px;
+    top: calc(96px + env(safe-area-inset-top));
+    width: 172px;
+    z-index: 5;
+    pointer-events: none;
+    display: flex; flex-direction: column; gap: 4px;
+    align-items: flex-end;
+  }
+  .kfRow {
+    display: inline-flex; align-items: baseline; gap: 6px;
+    font-size: 11px; letter-spacing: .02em;
+    padding: 3px 8px; border-radius: 4px;
+    background: rgba(18, 24, 38, .82);
+    border: 1px solid var(--stroke-soft, #1B2233);
+    color: var(--text-primary, #E6EDF3);
+    animation: kfIn .18s ease-out;
+    transition: opacity .35s ease .8s;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kfRow .fam { color: var(--text-dim, #8C97A8); font-size: 10px; }
+  .kfRow.boss { border-color: rgba(232,196,106,.6); color: var(--accent-warn, #E8C46A); }
+  .kfRow.out { opacity: 0; }
+  @keyframes kfIn { from { transform: translateX(18px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .round#mute {
+    top: calc(10px + env(safe-area-inset-top));
+    right: 76px;
+    width: 44px; height: 44px; border-radius: 22px;
+    font-size: 15px;
+  }
+
+  .chip.combo { color: var(--accent-ok, #39FF88); border-color: rgba(57,255,136,.45); }
+  `;
+  document.head.appendChild(st);
+}
 
 export function mountApp(root: HTMLElement): void {
+  injectStyle();
+
   const errors = validateContent();
   const repo = getRepo();
 
@@ -45,27 +112,31 @@ export function mountApp(root: HTMLElement): void {
       <canvas id="game"></canvas>
 
       <div class="hud" id="hud"></div>
+      <div class="kf" id="kf"></div>
 
       <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
 
+      <button class="round" id="mute" aria-label="звук">♪</button>
       <button class="round" id="pause">II</button>
       <button class="round" id="skill" disabled>—</button>
 
       <div class="overlay" id="overlay"></div>
 
-      <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16;background:var(--bg-base);overflow:auto" hidden></div>
-      <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
-      <div class="ecoHost" id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div class="achHost" id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div class="socHost" id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
+      <div id="tree" style="position:absolute;inset:0;z-index:16;background:var(--bg-base);overflow:auto" hidden></div>
+      <div id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
+      <div id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
   const hud = root.querySelector<HTMLElement>('#hud');
+  const kfEl = root.querySelector<HTMLElement>('#kf');
   const overlay = root.querySelector<HTMLElement>('#overlay');
   const pauseBtn = root.querySelector<HTMLButtonElement>('#pause');
   const skillBtn = root.querySelector<HTMLButtonElement>('#skill');
+  const muteBtn = root.querySelector<HTMLButtonElement>('#mute');
   const adminHost = root.querySelector<HTMLElement>('#admin');
   const treeHost = root.querySelector<HTMLElement>('#tree');
   const camHost = root.querySelector<HTMLElement>('#cam');
@@ -76,7 +147,7 @@ export function mountApp(root: HTMLElement): void {
   const knobEl = root.querySelector<HTMLElement>('#knob');
 
   if (
-    !canvas || !hud || !overlay || !pauseBtn || !skillBtn ||
+    !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost ||
     !stickEl || !knobEl
   ) return;
@@ -85,6 +156,8 @@ export function mountApp(root: HTMLElement): void {
   if (!ctx) return;
 
   const skillEl: HTMLButtonElement = skillBtn;
+
+  const visual = new VisualState();
 
   let heroId = repo.state.prog.heroes[0] ?? defaultHeroId();
   let wantActive = false;
@@ -159,11 +232,13 @@ export function mountApp(root: HTMLElement): void {
       overlay!.classList.add('hidden');
       overlay!.innerHTML = '';
       stickEl!.style.display = 'none';
+      kfEl!.style.display = 'none';
       return;
     }
     overlay!.classList.remove('hidden');
     overlay!.innerHTML = html;
     stickEl!.style.display = 'none';
+    kfEl!.style.display = 'none';
     overlay!.scrollTop = 0;
   }
 
@@ -179,6 +254,17 @@ export function mountApp(root: HTMLElement): void {
   }
   window.addEventListener('resize', resize);
   resize();
+
+  function updateMuteLabel(): void {
+    muteBtn!.textContent = isMuted() ? '▢' : '♪';
+  }
+  updateMuteLabel();
+
+  muteBtn.addEventListener('click', () => {
+    toggleMuted();
+    updateMuteLabel();
+    ensureAudio();
+  });
 
   function startRun(
     modeId: string,
@@ -198,9 +284,15 @@ export function mountApp(root: HTMLElement): void {
       bossId: extra?.bossId,
       campaignNodeId: extra?.nodeId,
     });
+    visual.reset();
+    resetAudio();
+    kfEl!.innerHTML = '';
+    kfEl!.style.display = 'flex';
     lastCommitted = null;
     paused = false;
     setOverlay('none');
+    kfEl!.style.display = 'flex';
+    stickEl!.style.display = 'none';
   }
 
   let treeMount: ReturnType<typeof mountTree> | null = null;
@@ -474,12 +566,18 @@ export function mountApp(root: HTMLElement): void {
        <div class="title">${T.pauseTitle}</div>
        <div class="divider"></div>
        <button class="btn" id="resume">${T.pauseResume}</button>
+       <button class="btn ghost" id="muteRow">${isMuted() ? 'звук выключен' : 'звук включён'}</button>
        <button class="btn ghost" id="leave">${T.pauseLeave}</button>`
     );
     overlay!.querySelector<HTMLButtonElement>('#resume')?.addEventListener('click', () => {
       if (!guardOk()) return;
       paused = false;
       setOverlay('none');
+    });
+    overlay!.querySelector<HTMLButtonElement>('#muteRow')?.addEventListener('click', () => {
+      toggleMuted();
+      updateMuteLabel();
+      showPause();
     });
     overlay!.querySelector<HTMLButtonElement>('#leave')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -547,6 +645,10 @@ export function mountApp(root: HTMLElement): void {
           const first = passPending;
           passPending = null;
           state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
+          visual.reset();
+          resetAudio();
+          kfEl!.innerHTML = '';
+          kfEl!.style.display = 'flex';
           lastCommitted = null;
           setOverlay('none');
         });
@@ -576,6 +678,10 @@ export function mountApp(root: HTMLElement): void {
       overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
         if (!guardOk()) return;
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
+        visual.reset();
+        resetAudio();
+        kfEl!.innerHTML = '';
+        kfEl!.style.display = 'flex';
         lastCommitted = null;
         setOverlay('none');
       });
@@ -616,6 +722,10 @@ export function mountApp(root: HTMLElement): void {
         bonusOps: s.treeOps,
         unlockedCards: s.unlocked,
       });
+      visual.reset();
+      resetAudio();
+      kfEl!.innerHTML = '';
+      kfEl!.style.display = 'flex';
       lastCommitted = null;
       setOverlay('none');
     });
@@ -640,6 +750,7 @@ export function mountApp(root: HTMLElement): void {
   });
 
   canvas.addEventListener('pointerdown', (e) => {
+    ensureAudio();
     if (anyPanel()) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     if (joy.active) return;
@@ -676,12 +787,49 @@ export function mountApp(root: HTMLElement): void {
   canvas.addEventListener('pointercancel', endJoy);
   canvas.addEventListener('pointerleave', endJoy);
 
+  function pushKillfeed(ev: Extract<CombatEvent, { kind: 'kill' }>): void {
+    const row = document.createElement('div');
+    row.className = `kfRow${ev.boss ? ' boss' : ''}`;
+    const fam = FAMILY_LABEL[ev.family] ?? ev.family;
+    row.innerHTML = ev.boss
+      ? `<span>${ev.name}</span>`
+      : `<span>${ev.name}</span><span class="fam">${fam}</span>`;
+    kfEl!.prepend(row);
+    while (kfEl!.children.length > KF_MAX) {
+      kfEl!.removeChild(kfEl!.lastChild as Node);
+    }
+    window.setTimeout(() => row.classList.add('out'), KF_LIFE_MS - 800);
+    window.setTimeout(() => {
+      if (row.parentNode) row.parentNode.removeChild(row);
+    }, KF_LIFE_MS);
+  }
+
+  function drainEvents(s: RunState): void {
+    if (s.events.length === 0) return;
+
+    for (const ev of s.events) {
+      if (ev.kind === 'hit') play(ev.crit ? 'crit' : 'hit');
+      else if (ev.kind === 'kill') {
+        play(ev.boss ? 'boss' : 'kill');
+        pushKillfeed(ev);
+      } else if (ev.kind === 'pickup') play('pickup');
+      else if (ev.kind === 'levelup') play('levelup');
+      else if (ev.kind === 'damaged') play('damaged');
+      else if (ev.kind === 'skill') play('ult');
+    }
+
+    visual.applyEvents(s.events);
+    s.events.length = 0;
+  }
+
   function updateHud(s: RunState): void {
     const mode = MODE_BY_ID.get(s.modeId);
     const total = mode?.durationSec ?? 180;
     const left = Math.max(0, Math.round(total - s.t));
     const hpPct = Math.max(0, Math.min(100, Math.round((s.player.hp / s.player.stats.hp) * 100)));
     const bossTag = s.bossId ? '<span class="chip warn">надзиратель</span>' : '';
+    const combo = visual.combo;
+    const comboTag = combo >= 5 ? `<span class="chip combo">×${combo}</span>` : '';
 
     hud!.innerHTML = `
       <div class="hudRow">
@@ -689,6 +837,7 @@ export function mountApp(root: HTMLElement): void {
         <span class="chip">биты <b>${s.bits}</b></span>
         <span class="chip">${left} с</span>
         ${bossTag}
+        ${comboTag}
       </div>
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>`;
 
@@ -714,7 +863,10 @@ export function mountApp(root: HTMLElement): void {
       stepRun(state, input, dt);
     }
 
-    draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
+    if (state) drainEvents(state);
+    visual.update(dt);
+
+    draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now, visual);
 
     if (state && !anyPanel()) {
       updateHud(state);
