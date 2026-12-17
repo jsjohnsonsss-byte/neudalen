@@ -1,15 +1,34 @@
-import { BASE_CARDS, BASE_ENEMIES, MODES } from '../sim/content';
-import { basePack, loadPublished, mergeCards, mergeEnemies, savePublished, type ContentPack } from '../content/runtime';
+import { BASE_CARDS, BASE_ENEMIES, HEROES, MODES } from '../sim/content';
+import {
+  ARCHETYPES, RAW_HEROES, basePack, loadPublished, mergeCards, mergeEnemies, mergeHeroes,
+  savePublished, type ContentPack,
+} from '../content/runtime';
+import { resolveHero } from '../sim/heroes';
 import { validatePack } from './validate';
 import type { Report } from './report';
-import type { CardDef, EnemyDef } from '../sim/types';
+import type { CardDef, CodexEntry, EnemyDef, HeroDef } from '../sim/types';
+
+const CODEX_LINES = 'neudalen.codex.lines';
+
+interface LS {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
+
+function ls(): LS | null {
+  const g = globalThis as unknown as { localStorage?: LS };
+  return g.localStorage ?? null;
+}
 
 export class AdminDraft {
   pack: ContentPack;
+  codexLines: Record<string, [string, string]>;
   private history: ContentPack[] = [];
 
-  constructor(pack?: ContentPack) {
+  constructor(pack?: ContentPack, codexLines?: Record<string, [string, string]>) {
     this.pack = pack ?? structuredClone(basePack());
+    this.codexLines = codexLines ?? {};
   }
 
   static load(): AdminDraft {
@@ -17,25 +36,47 @@ export class AdminDraft {
     const d = new AdminDraft(structuredClone(basePack()));
     if (published) {
       d.pack = structuredClone(published);
-      d.pack.version = published.version;
+    }
+    try {
+      const raw = ls()?.getItem(CODEX_LINES);
+      if (raw) d.codexLines = JSON.parse(raw) as Record<string, [string, string]>;
+    } catch {
+      d.codexLines = {};
     }
     return d;
   }
 
-  merged(): { enemies: EnemyDef[]; cards: CardDef[] } {
+  private saveCodex(): void {
+    try {
+      ls()?.setItem(CODEX_LINES, JSON.stringify(this.codexLines));
+    } catch {
+      /* канал недоступен */
+    }
+  }
+
+  setCodexLine(id: string, index: 0 | 1, value: string): void {
+    const entry: CodexEntry | undefined = undefined;
+    void entry;
+    const cur = this.codexLines[id] ?? ['', ''];
+    cur[index] = value;
+    this.codexLines[id] = cur;
+    this.saveCodex();
+  }
+
+  merged(): { enemies: EnemyDef[]; cards: CardDef[]; heroes: HeroDef[] } {
     return {
       enemies: mergeEnemies(BASE_ENEMIES, this.pack),
       cards: mergeCards(BASE_CARDS, this.pack),
+      heroes: mergeHeroes(
+        RAW_HEROES.map((rh) => resolveHero(rh, ARCHETYPES.find((a) => a.id === rh.archetype))),
+        this.pack
+      ),
     };
   }
 
   patchEnemy(id: string, patch: Partial<EnemyDef>): void {
     const current = this.pack.enemies[id] ?? {};
     this.pack.enemies[id] = { ...current, ...patch };
-  }
-
-  addedEnemy(id: string): EnemyDef | null {
-    return this.pack.enemiesAdded.find((e) => e.id === id) ?? null;
   }
 
   addEnemy(def: EnemyDef): void {
@@ -66,6 +107,20 @@ export class AdminDraft {
     this.pack.cardsAdded.push(def);
   }
 
+  patchHero(id: string, patch: Partial<HeroDef>): void {
+    const current = this.pack.heroes[id] ?? {};
+    this.pack.heroes[id] = { ...current, ...patch };
+  }
+
+  addHero(def: HeroDef): void {
+    const merged = this.merged().heroes;
+    if (merged.some((hh) => hh.id === def.id)) {
+      this.pack.heroes[def.id] = { ...def };
+      return;
+    }
+    this.pack.heroesAdded.push(def);
+  }
+
   setMatrixValue(attacker: string, target: string, value: number): void {
     const row = this.pack.matrix.vs[attacker] ?? {};
     row[target] = value;
@@ -83,13 +138,15 @@ export class AdminDraft {
   }
 
   validate(): Report {
-    const { enemies, cards } = this.merged();
+    const { enemies, cards, heroes } = this.merged();
     return validatePack(this.pack, {
       enemies,
       cards,
+      heroes,
       modes: MODES,
       baseEnemies: BASE_ENEMIES,
       baseCards: BASE_CARDS,
+      baseHeroes: HEROES,
     });
   }
 
