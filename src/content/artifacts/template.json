@@ -1,0 +1,42 @@
+{
+  "tiers": [
+    { "tier": "common", "count": 70, "maxSupply": null, "rolls": 1, "dropWeight": 60 },
+    { "tier": "uncommon", "count": 60, "maxSupply": 500, "rolls": 1, "dropWeight": 40 },
+    { "tier": "rare", "count": 50, "maxSupply": 100, "rolls": 2, "dropWeight": 26 },
+    { "tier": "epic", "count": 35, "maxSupply": 20, "rolls": 2, "dropWeight": 12 },
+    { "tier": "mythic", "count": 20, "maxSupply": 4, "rolls": 3, "dropWeight": 3 },
+    { "tier": "unique", "count": 5, "maxSupply": 1, "rolls": 3, "dropWeight": 1 }
+  ],
+  "families": [
+    { "id": "warden", "name": "Страж", "slot": "aura", "renderer": "orbit" },
+    { "id": "vault", "name": "Хранилище", "slot": "nameplate", "renderer": "plate" },
+    { "id": "root", "name": "Корень", "slot": "trail", "renderer": "ribbon" },
+    { "id": "null", "name": "Пустота", "slot": "filter", "renderer": "screenFilter" },
+    { "id": "archive", "name": "Архив", "slot": "codex", "renderer": "skin" },
+    { "id": "swarm", "name": "Рой", "slot": "pet", "renderer": "drone" }
+  ],
+  "pre": ["Плащ", "Кольцо", "Метка", "Осколок", "Печать", "Ключ", "Линза", "Венец", "Шов", "След", "Обрыв", "Пломба"],
+  "post": ["Стража", "Тишины", "Отката", "Разрыва", "Архива", "Потока", "Нуля", "Печати", "Слоя", "Записи", "Корня", "Дна"],
+  "rollPool": {
+    "colorA": ["#39FF88", "#FF2E88", "#8A7BFF", "#E8C46A", "#3FD1C1"],
+    "colorB": ["#0B0E14", "#1B2233", "#3A2E1F"],
+    "count": [2, 3, 4, 5],
+    "size": [0.6, 0.8, 1.0],
+    "speed": [0.6, 1.0, 1.4],
+    "pulse": [0.2, 0.4, 0.6]
+  },
+  "loreOne": [
+    "Оставлен у шлюза. Хозяин не вернулся.",
+    "Ткань помнит закрытие.",
+    "Номер выбит поверх номера.",
+    "Носили двое. Третий не успел.",
+    "Найдено в описи, которой нет."
+  ],
+  "loreTwo": [
+    "Печать ставится за победу над владельцем.",
+    "Не передаётся, пока не пройдут сутки.",
+    "Тираж закрыт. Новых не будет.",
+    "В архиве значится как утраченное.",
+    "Ценность определяется историей, не статом."
+  ]
+}
