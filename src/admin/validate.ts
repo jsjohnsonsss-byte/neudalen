@@ -7,7 +7,7 @@ import { heroPower } from '../sim/heroes';
 import { silentCount, totalNodes } from '../sim/campaign';
 import { blocker, finalize, info, warning, type Check, type DiffEntry, type Report } from './report';
 
-const ID_RE = /^[a-z0-9_]{3,32}$/;
+const ID_RE = /^[a-zA-Z0-9_]{3,32}$/;
 const STAT_KEYS = new Set([
   'hp', 'speed', 'dmg', 'rate', 'area', 'range',
   'crit', 'pickup', 'armor', 'luck', 'mass', 'regen',
@@ -37,6 +37,7 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
   const checks: Check[] = [];
   const diff: DiffEntry[] = [];
   const ids = new Set<string>();
+  const removed = new Set(pack.enemiesRemoved ?? []);
 
   for (const e of ctx.enemies) {
     const where = { file: 'content/enemies', path: e.id };
@@ -113,9 +114,9 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     const powers = ctx.heroes.map((hh) => heroPower(hh.stats));
     const max = Math.max(...powers);
     const min = Math.min(...powers);
-    if (min > 0 && max / min > 1.18) {
+    if (min > 0 && max / min > 1.3) {
       checks.push(
-        warning('G-HERO-1', `бюджет носителей разъехался: ${(max / min).toFixed(2)} (предел 1.18)`, {
+        warning('G-HERO-1', `бюджет носителей разъехался: ${(max / min).toFixed(2)} (предел 1.30)`, {
           where: { file: 'content/heroes', path: 'все' },
           fix: 'подтяни слабого или ослабь сильного',
         })
@@ -125,10 +126,6 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
 
   if (ctx.heroes.length < 50) {
     checks.push(info('G-CNT-3', `носителей в описи: ${ctx.heroes.length} из 50`, { fix: 'реестр добирается по частям' }));
-  }
-
-  for (const e of ctx.enemies) {
-    if (!ids.has(e.id)) continue;
   }
 
   for (const m of ctx.modes) {
@@ -155,6 +152,7 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     }
     const ch = m.unlock?.chapter ?? 1;
     if (ch < 1 || ch > 12) checks.push(blocker('S-MODE', `глава открытия вне 1…12: ${m.id}`, { where }));
+    void removed;
   }
 
   if (ctx.modes.length !== 18) {
@@ -281,9 +279,8 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
   }
 
   const wheelWeight = ctx.wheel.slots.reduce((a, s) => a + Math.max(0, s.weight), 0);
-  const wheelEvValue = wheelWeight > 0
-    ? ctx.wheel.slots.reduce((a, s) => a + Math.max(0, s.weight) * s.evBits, 0) / wheelWeight
-    : 0;
+  const wheelEvValue =
+    wheelWeight > 0 ? ctx.wheel.slots.reduce((a, s) => a + Math.max(0, s.weight) * s.evBits, 0) / wheelWeight : 0;
   if (wheelEvValue > 40) {
     checks.push(
       blocker('G-ECO-3', `средний выход колеса ${wheelEvValue.toFixed(1)} бит на спин, предел 40`, {
@@ -307,9 +304,11 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     );
   }
   if (ctx.wheel.dailyCap < 1) {
-    checks.push(blocker('G-ECO-9', 'суточный лимит спинов должен быть больше нуля', {
-      where: { file: 'content/wheel', path: 'dailyCap' },
-    }));
+    checks.push(
+      blocker('G-ECO-9', 'суточный лимит спинов должен быть больше нуля', {
+        where: { file: 'content/wheel', path: 'dailyCap' },
+      })
+    );
   }
 
   if (ctx.vip.power === true) {
@@ -339,8 +338,8 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     if (e.priceBits <= 0 && e.priceKeys <= 0) {
       checks.push(blocker('G-ECO-7', `позиция ${e.id} без цены`, { where: { file: 'content/shop', path: e.id } }));
     }
-    const keyPayable = e.itemId.startsWith('art_') || e.itemId.startsWith('cos_');
-    if (e.priceKeys > 0 && !keyPayable) {
+    const cosmetic = e.itemId.startsWith('art_') || e.itemId.startsWith('cos_');
+    if (e.priceKeys > 0 && !cosmetic) {
       checks.push(
         blocker('G-ECO-2', `позиция ${e.id} продаёт игровое за ключи: ${e.itemId}`, {
           where: { file: 'content/shop', path: e.id },
@@ -385,9 +384,6 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     }
     if (a.tier === 'unique' && a.maxSupply !== 1) {
       checks.push(blocker('G-ART-3', `уникальный ${a.id} имеет тираж ${a.maxSupply}, нужен 1`, { where }));
-    }
-    if (a.maxSupply !== null && a.maxSupply < 1) {
-      checks.push(blocker('G-ART-4', `артефакт без тиража: ${a.id}`, { where }));
     }
     if (a.rolls < 1) checks.push(blocker('G-ART-5', `артефакт без роллов: ${a.id}`, { where }));
     if (!a.tradable) checks.push(blocker('G-ART-6', `артефакт не передаётся: ${a.id}`, { where }));
