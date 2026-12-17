@@ -27,6 +27,7 @@ export function freshSave(now = Date.now()): SaveState {
     items: [],
     runs: [],
     prog: { nodes: [], nodeAt: {}, cards: [], heroes: [], statuses: [] },
+    campaign: { chapter: 1, node: 0, cleared: [], endings: [] },
     stats: {},
     createdAt: now,
   };
@@ -54,6 +55,12 @@ export function normalize(raw: unknown): SaveState {
       cards: s.prog?.cards ?? [],
       heroes: s.prog?.heroes ?? [],
       statuses: s.prog?.statuses ?? [],
+    },
+    campaign: {
+      chapter: s.campaign?.chapter ?? 1,
+      node: s.campaign?.node ?? 0,
+      cleared: s.campaign?.cleared ?? [],
+      endings: s.campaign?.endings ?? [],
     },
     stats: s.stats ?? {},
     createdAt: s.createdAt ?? Date.now(),
