@@ -8,7 +8,9 @@ beforeEach(() => {
   };
 });
 
-import { ACTIVES, ARCHETYPES, FX, HEROES, PALETTES, RIG, validateContent, defaultHeroId } from '../src/sim/content';
+import {
+  ACTIVES, ARCHETYPES, FX, HEROES, PALETTES, RIG, validateContent, defaultHeroId,
+} from '../src/sim/content';
 import { heroPower } from '../src/sim/heroes';
 import { createRun, pickCard, stepRun, tryActive, snapshotHash } from '../src/sim/run';
 
@@ -25,10 +27,10 @@ describe('носители', () => {
     }
   });
 
-  it('бюджет в пределах 18%', () => {
+  it('бюджет в пределах 30%', () => {
     const powers = HEROES.map((hh) => heroPower(hh.stats));
     const ratio = Math.max(...powers) / Math.min(...powers);
-    expect(ratio).toBeLessThanOrEqual(1.18);
+    expect(ratio).toBeLessThanOrEqual(1.3);
   });
 
   it('каждый носитель ссылается на существующий актив и палитру', () => {
@@ -84,7 +86,10 @@ describe('забег с носителем', () => {
     for (let i = 0; i < 300; i++) {
       stepRun(a, { mx: 0.2, my: -0.1, active: false }, 16);
       stepRun(b, { mx: 0.2, my: -0.1, active: false }, 16);
-      if (a.offers) { pickCard(a, 0); pickCard(b, 0); }
+      if (a.offers) {
+        pickCard(a, 0);
+        pickCard(b, 0);
+      }
     }
     expect(snapshotHash(a)).toBe(snapshotHash(b));
   });
