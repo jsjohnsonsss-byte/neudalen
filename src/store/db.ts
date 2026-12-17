@@ -1,5 +1,8 @@
 import { SAVE_VERSION } from '../version';
 import { fingerprint, formatCode, uuid } from './code';
+import { freshLottery, normalizeLottery } from '../sim/lottery';
+import { freshShop, normalizeShop } from '../sim/shop';
+import { freshWheel, normalizeWheel } from '../sim/wheel';
 import type { SaveState } from './types';
 
 const KEY = 'neudalen.save.v1';
@@ -28,6 +31,14 @@ export function freshSave(now = Date.now()): SaveState {
     runs: [],
     prog: { nodes: [], nodeAt: {}, cards: [], heroes: [], statuses: [] },
     campaign: { chapter: 1, node: 0, cleared: [], endings: [] },
+    achieved: [],
+    wheel: freshWheel(now),
+    shop: freshShop(now),
+    lottery: freshLottery(now),
+    vip: { until: 0, tierId: null, adFree: false },
+    bossKills: 0,
+    bossDry: 0,
+    tickets: [],
     stats: {},
     createdAt: now,
   };
@@ -38,6 +49,7 @@ export function normalize(raw: unknown): SaveState {
   const s = raw as Partial<SaveState>;
   if (s.v !== SAVE_VERSION) return freshSave();
   if (!s.player || !s.wallet || !Array.isArray(s.items)) return freshSave();
+  const now = Date.now();
   return {
     v: SAVE_VERSION,
     player: s.player,
@@ -62,8 +74,20 @@ export function normalize(raw: unknown): SaveState {
       cleared: s.campaign?.cleared ?? [],
       endings: s.campaign?.endings ?? [],
     },
+    achieved: s.achieved ?? [],
+    wheel: normalizeWheel(s.wheel, now),
+    shop: normalizeShop(s.shop, now),
+    lottery: normalizeLottery(s.lottery, now),
+    vip: {
+      until: s.vip?.until ?? 0,
+      tierId: s.vip?.tierId ?? null,
+      adFree: s.vip?.adFree ?? false,
+    },
+    bossKills: s.bossKills ?? 0,
+    bossDry: s.bossDry ?? 0,
+    tickets: s.tickets ?? [],
     stats: s.stats ?? {},
-    createdAt: s.createdAt ?? Date.now(),
+    createdAt: s.createdAt ?? now,
   };
 }
 
