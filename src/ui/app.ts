@@ -33,6 +33,7 @@ import { mountCodex } from './codex';
 import { mountSocial } from './social';
 import { mountProfile } from './profile';
 import { mountSeasonPanel } from './seasonPanel';
+import { mountAuction } from './auction';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
@@ -124,6 +125,7 @@ export function mountApp(root: HTMLElement): void {
       <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="cdx" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="sea" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div id="auc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
@@ -143,6 +145,7 @@ export function mountApp(root: HTMLElement): void {
   const achHost = root.querySelector<HTMLElement>('#ach');
   const cdxHost = root.querySelector<HTMLElement>('#cdx');
   const seaHost = root.querySelector<HTMLElement>('#sea');
+  const aucHost = root.querySelector<HTMLElement>('#auc');
   const socHost = root.querySelector<HTMLElement>('#soc');
   const profHost = root.querySelector<HTMLElement>('#prof');
   const stickEl = root.querySelector<HTMLElement>('#stick');
@@ -151,7 +154,7 @@ export function mountApp(root: HTMLElement): void {
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
-    !seaHost || !socHost || !profHost || !stickEl || !knobEl
+    !seaHost || !aucHost || !socHost || !profHost || !stickEl || !knobEl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -171,6 +174,7 @@ export function mountApp(root: HTMLElement): void {
   let achOpen = false;
   let cdxOpen = false;
   let seaOpen = false;
+  let aucOpen = false;
   let socOpen = false;
   let profOpen = false;
   let overlayKind: OverlayKind = 'none';
@@ -183,7 +187,7 @@ export function mountApp(root: HTMLElement): void {
   function anyPanel(): boolean {
     return (
       adminOpen || treeOpen || camOpen || ecoOpen || achOpen ||
-      cdxOpen || seaOpen || socOpen || profOpen
+      cdxOpen || seaOpen || aucOpen || socOpen || profOpen
     );
   }
 
@@ -229,6 +233,15 @@ export function mountApp(root: HTMLElement): void {
       seaOpen = false;
       seaHost.hidden = true;
       seaHost.innerHTML = '';
+      showHub();
+    },
+  });
+
+  const auc = mountAuction(aucHost, {
+    onClose: () => {
+      aucOpen = false;
+      aucHost.hidden = true;
+      aucHost.innerHTML = '';
       showHub();
     },
   });
@@ -450,6 +463,13 @@ export function mountApp(root: HTMLElement): void {
     sea.open();
   }
 
+  function openAuction(): void {
+    aucOpen = true;
+    setOverlay('none');
+    aucHost!.hidden = false;
+    auc.open();
+  }
+
   function openSocial(): void {
     socOpen = true;
     setOverlay('none');
@@ -568,6 +588,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
          <button class="btn ghost" id="openCdx">Опись${codexOpen}</button>
          <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
+         <button class="btn ghost" id="openAuc">Аукцион</button>
          <button class="btn ghost" id="openSea">Сезон</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
@@ -620,6 +641,10 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#openProf')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openProfile();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openAuc')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openAuction();
     });
     overlay!.querySelector<HTMLButtonElement>('#openSea')?.addEventListener('click', () => {
       if (!guardOk()) return;
