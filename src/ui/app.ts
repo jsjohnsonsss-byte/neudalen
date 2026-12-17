@@ -2,16 +2,16 @@ import {
   createRun, stepRun, pickCard, rerollOffers, runResult, tryActive,
   type Input, type RunState,
 } from '../sim/run';
-import { draw, cameraFor } from '../render/render';
+import { draw, drawChrome, cameraFor, NO_SHAKE, type Shake } from '../render/render';
 import { VisualState } from '../render/visual';
 import {
-  CosmeticFx, drawAura, drawFilter, drawPet, drawSpawnFx, drawTrail,
+  CosmeticFx, drawAura, drawFilter, drawNameplate, drawPet, drawSpawnFx, drawTrail,
 } from '../render/cosmetics';
 import {
   ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
-import { COSMETIC_BY_ID, equippedDef, type Equipped } from '../sim/cosmetics';
+import { equippedDef, type Equipped } from '../sim/cosmetics';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
   chapterOf, endingOf, highestCleared, isCampaignFinished,
@@ -28,6 +28,7 @@ import { mountEconomy } from './economy';
 import { mountAchievements } from './achievements';
 import { mountSocial } from './social';
 import { mountProfile } from './profile';
+import { mountCodex } from './codex';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
@@ -116,6 +117,7 @@ export function mountApp(root: HTMLElement): void {
       <div id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
       <div id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div id="cdx" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
@@ -133,6 +135,7 @@ export function mountApp(root: HTMLElement): void {
   const camHost = root.querySelector<HTMLElement>('#cam');
   const ecoHost = root.querySelector<HTMLElement>('#eco');
   const achHost = root.querySelector<HTMLElement>('#ach');
+  const cdxHost = root.querySelector<HTMLElement>('#cdx');
   const socHost = root.querySelector<HTMLElement>('#soc');
   const profHost = root.querySelector<HTMLElement>('#prof');
   const stickEl = root.querySelector<HTMLElement>('#stick');
@@ -140,8 +143,8 @@ export function mountApp(root: HTMLElement): void {
 
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
-    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost ||
-    !profHost || !stickEl || !knobEl
+    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
+    !socHost || !profHost || !stickEl || !knobEl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -159,6 +162,7 @@ export function mountApp(root: HTMLElement): void {
   let camOpen = false;
   let ecoOpen = false;
   let achOpen = false;
+  let cdxOpen = false;
   let socOpen = false;
   let profOpen = false;
   let overlayKind: OverlayKind = 'none';
@@ -169,7 +173,10 @@ export function mountApp(root: HTMLElement): void {
   let pendingCampaign: { chapter: number; node: number } | null = null;
 
   function anyPanel(): boolean {
-    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen || socOpen || profOpen;
+    return (
+      adminOpen || treeOpen || camOpen || ecoOpen || achOpen ||
+      cdxOpen || socOpen || profOpen
+    );
   }
 
   const admin = mountAdmin(adminHost, {
@@ -196,6 +203,15 @@ export function mountApp(root: HTMLElement): void {
       achOpen = false;
       achHost.hidden = true;
       achHost.innerHTML = '';
+      showHub();
+    },
+  });
+
+  const cdx = mountCodex(cdxHost, {
+    onClose: () => {
+      cdxOpen = false;
+      cdxHost.hidden = true;
+      cdxHost.innerHTML = '';
       showHub();
     },
   });
@@ -260,6 +276,13 @@ export function mountApp(root: HTMLElement): void {
     ensureAudio();
   });
 
+  function resetRunVisuals(): void {
+    visual.reset();
+    fx.clear();
+    resetAudio();
+    kfEl!.innerHTML = '';
+  }
+
   function startRun(
     modeId: string,
     extra?: { bossId?: string; nodeId?: string; chapter?: number; node?: number; seed?: number }
@@ -278,10 +301,7 @@ export function mountApp(root: HTMLElement): void {
       bossId: extra?.bossId,
       campaignNodeId: extra?.nodeId,
     });
-    visual.reset();
-    fx.clear();
-    resetAudio();
-    kfEl!.innerHTML = '';
+    resetRunVisuals();
     lastCommitted = null;
     paused = false;
     setOverlay('none');
@@ -399,6 +419,13 @@ export function mountApp(root: HTMLElement): void {
     ach.open();
   }
 
+  function openCodex(): void {
+    cdxOpen = true;
+    setOverlay('none');
+    cdxHost!.hidden = false;
+    cdx.open();
+  }
+
   function openSocial(): void {
     socOpen = true;
     setOverlay('none');
@@ -474,6 +501,9 @@ export function mountApp(root: HTMLElement): void {
     const finished = isCampaignFinished(CAMPAIGN, p);
     const w = repo.wallet();
     const cosCount = cosStore.owned().length;
+    const st = repo.state.stats;
+    const codexOpen =
+      (st['kills.total'] ?? 0) > 0 || (st['campaign.chapter'] ?? 1) > 1 ? ' · есть' : '';
 
     const heroes = unlockedHeroes()
       .map(
@@ -505,6 +535,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
          <button class="btn ghost" id="openEco">${T.econOpen}</button>
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
+         <button class="btn ghost" id="openCdx">Опись${codexOpen}</button>
          <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
@@ -545,6 +576,10 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#openAch')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openAchievements();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openCdx')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openCodex();
     });
     overlay!.querySelector<HTMLButtonElement>('#openProf')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -661,10 +696,7 @@ export function mountApp(root: HTMLElement): void {
           const first = passPending;
           passPending = null;
           state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
-          visual.reset();
-          fx.clear();
-          resetAudio();
-          kfEl!.innerHTML = '';
+          resetRunVisuals();
           lastCommitted = null;
           setOverlay('none');
           kfEl!.style.display = 'flex';
@@ -695,10 +727,7 @@ export function mountApp(root: HTMLElement): void {
       overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
         if (!guardOk()) return;
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
-        visual.reset();
-        fx.clear();
-        resetAudio();
-        kfEl!.innerHTML = '';
+        resetRunVisuals();
         lastCommitted = null;
         setOverlay('none');
         kfEl!.style.display = 'flex';
@@ -740,10 +769,7 @@ export function mountApp(root: HTMLElement): void {
         bonusOps: s.treeOps,
         unlockedCards: s.unlocked,
       });
-      visual.reset();
-      fx.clear();
-      resetAudio();
-      kfEl!.innerHTML = '';
+      resetRunVisuals();
       lastCommitted = null;
       setOverlay('none');
       kfEl!.style.display = 'flex';
@@ -845,34 +871,35 @@ export function mountApp(root: HTMLElement): void {
     s.events.length = 0;
   }
 
-  function cosmeticPass(s: RunState, now: number): void {
+  function cosmeticPass(s: RunState, now: number, shake: Shake): void {
     const w = canvas!.clientWidth;
     const h = canvas!.clientHeight;
     const eq: Equipped = cosStore.equipped();
-
     const cam = cameraFor(w, h, s);
-    const sh = visual.shakeOffset();
 
     ctx!.save();
-    ctx!.translate(cam.ox + sh.x, cam.oy + sh.y);
+    ctx!.translate(cam.ox + shake.x, cam.oy + shake.y);
     ctx!.scale(cam.scale, cam.scale);
 
     const vx = s.player.x - s.player.lastX;
     const vy = s.player.y - s.player.lastY;
 
-    drawTrail(
-      ctx!,
-      equippedDef(eq, 'trail'),
-      s.player.x,
-      s.player.y - 6,
-      vx,
-      vy,
-      now,
-      cam.scale
-    );
-
+    drawTrail(ctx!, equippedDef(eq, 'trail'), s.player.x, s.player.y - 6, vx, vy, now, cam.scale);
     drawAura(ctx!, equippedDef(eq, 'aura'), s.player.x, s.player.y - 6, now, cam.scale);
     drawPet(ctx!, equippedDef(eq, 'pet'), s.player.x, s.player.y, now, cam.scale);
+
+    const plate = equippedDef(eq, 'nameplate');
+    if (plate) {
+      drawNameplate(
+        ctx!,
+        plate,
+        s.player.x,
+        s.player.y,
+        repo.state.player.nick,
+        now,
+        cam.scale
+      );
+    }
 
     const spawnDef = equippedDef(eq, 'spawnfx');
     if (spawnDef) {
@@ -888,8 +915,6 @@ export function mountApp(root: HTMLElement): void {
     ctx!.restore();
 
     drawFilter(ctx!, equippedDef(eq, 'filter'), w, h, now);
-
-    void COSMETIC_BY_ID;
   }
 
   function updateHud(s: RunState): void {
@@ -939,10 +964,14 @@ export function mountApp(root: HTMLElement): void {
     }
     visual.update(dt);
 
-    draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now, visual);
+    const playing = !!state && !anyPanel() && overlayKind === 'none';
+    const shake: Shake = playing ? visual.shakeOffset() : NO_SHAKE;
 
-    if (state && !anyPanel() && overlayKind === 'none') {
-      cosmeticPass(state, now);
+    draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now, visual, shake);
+
+    if (state && playing) {
+      cosmeticPass(state, now, shake);
+      drawChrome(ctx!, state, canvas!.clientWidth, canvas!.clientHeight);
     }
 
     if (state && !anyPanel()) {
