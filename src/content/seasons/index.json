@@ -1,0 +1,8 @@
+{
+  "active": "s01",
+  "list": [
+    { "id": "s01", "name": "Ржавый прилив", "file": "s01_rust_tide/season.json", "index": 1 },
+    { "id": "s02", "name": "Тихий сигнал", "file": "s02_silent_signal/season.json", "index": 2 },
+    { "id": "s03", "name": "Нулевая тишина", "file": "s03_null_quiet/season.json", "index": 3 }
+  ]
+}
