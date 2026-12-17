@@ -4,7 +4,7 @@ import {
 } from '../sim/run';
 import { draw } from '../render/render';
 import {
-  ACTIVE_BY_ID, CAMPAIGN, HEROES, MODES, TREE,
+  ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
 import { treeBonusOps, type TreeData } from '../sim/tree';
@@ -34,6 +34,8 @@ interface Joy {
 
 type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
+const STICK_RADIUS = 44;
+
 export function mountApp(root: HTMLElement): void {
   const errors = validateContent();
   const repo = getRepo();
@@ -41,16 +43,22 @@ export function mountApp(root: HTMLElement): void {
   root.innerHTML = `
     <div class="wrap">
       <canvas id="game"></canvas>
+
       <div class="hud" id="hud"></div>
-      <button class="pause" id="pause">II</button>
-      <button class="pause" id="skill" style="top:auto;bottom:20px;right:16px;width:64px;height:64px;border-radius:32px;font-size:11px">AC</button>
+
+      <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
+
+      <button class="round" id="pause">II</button>
+      <button class="round" id="skill" disabled>—</button>
+
       <div class="overlay" id="overlay"></div>
-      <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
-      <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17" hidden></div>
-      <div class="ecoHost" id="eco" style="position:absolute;inset:0;z-index:18" hidden></div>
-      <div class="achHost" id="ach" style="position:absolute;inset:0;z-index:18" hidden></div>
-      <div class="socHost" id="soc" style="position:absolute;inset:0;z-index:19" hidden></div>
-      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
+
+      <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16;background:var(--bg-base);overflow:auto" hidden></div>
+      <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
+      <div class="ecoHost" id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div class="achHost" id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div class="socHost" id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
@@ -64,9 +72,13 @@ export function mountApp(root: HTMLElement): void {
   const ecoHost = root.querySelector<HTMLElement>('#eco');
   const achHost = root.querySelector<HTMLElement>('#ach');
   const socHost = root.querySelector<HTMLElement>('#soc');
+  const stickEl = root.querySelector<HTMLElement>('#stick');
+  const knobEl = root.querySelector<HTMLElement>('#knob');
+
   if (
     !canvas || !hud || !overlay || !pauseBtn || !skillBtn ||
-    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost
+    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost ||
+    !stickEl || !knobEl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -146,10 +158,13 @@ export function mountApp(root: HTMLElement): void {
     if (kind === 'none') {
       overlay!.classList.add('hidden');
       overlay!.innerHTML = '';
+      stickEl!.style.display = 'none';
       return;
     }
     overlay!.classList.remove('hidden');
     overlay!.innerHTML = html;
+    stickEl!.style.display = 'none';
+    overlay!.scrollTop = 0;
   }
 
   function guardOk(): boolean {
@@ -194,6 +209,7 @@ export function mountApp(root: HTMLElement): void {
   function openTree(): void {
     treeOpen = true;
     setOverlay('none');
+    treeHost!.hidden = false;
     treeMount = mountTree(treeHost!, {
       tree: TREE as TreeData,
       heroArchetype: heroById(heroId)?.archetype ?? '',
@@ -232,6 +248,7 @@ export function mountApp(root: HTMLElement): void {
   function openCampaign(): void {
     camOpen = true;
     setOverlay('none');
+    camHost!.hidden = false;
     camMount = mountCampaign(camHost!, {
       data: CAMPAIGN,
       modes: MODES,
@@ -286,18 +303,21 @@ export function mountApp(root: HTMLElement): void {
   function openEconomy(): void {
     ecoOpen = true;
     setOverlay('none');
+    ecoHost!.hidden = false;
     eco.open();
   }
 
   function openAchievements(): void {
     achOpen = true;
     setOverlay('none');
+    achHost!.hidden = false;
     ach.open();
   }
 
   function openSocial(): void {
     socOpen = true;
     setOverlay('none');
+    socHost!.hidden = false;
     soc.open();
   }
 
@@ -336,10 +356,11 @@ export function mountApp(root: HTMLElement): void {
     return MODES.map((m: ModeDef) => {
       const unlocked = modeUnlocked(m, p);
       const label = unlocked ? m.name : `${m.name} · ${T.modesLocked} ${m.unlock?.chapter ?? 1}`;
-      return `<button class="btn ghost" data-mode="${m.id}" ${unlocked ? '' : 'disabled'} style="opacity:${
-        unlocked ? '1' : '0.4'
-      }">
-        ${label}<br><span style="font-size:10px;opacity:.55">${modeNetLabel(m)}</span>
+      return `<button class="card ${unlocked ? '' : 'common'}" data-mode="${m.id}" ${
+        unlocked ? '' : 'disabled'
+      } style="opacity:${unlocked ? '1' : '0.42'};min-height:64px">
+        <div class="n">${label}</div>
+        <div class="d">${modeNetLabel(m)} · ${Math.round(m.durationSec / 60)} мин</div>
       </button>`;
     }).join('');
   }
@@ -354,9 +375,9 @@ export function mountApp(root: HTMLElement): void {
     const heroes = unlockedHeroes()
       .map(
         (hh) =>
-          `<button class="card ${heroId === hh.id ? 'rare' : ''}" data-hero="${hh.id}" style="min-height:56px">
+          `<button class="card ${heroId === hh.id ? 'picked rare' : ''}" data-hero="${hh.id}">
              <div class="n">${hh.name}</div>
-             <div class="d">${hh.rig.palette} · ${hh.archetype}</div>
+             <div class="d">${hh.archetype} · ${hh.rig.palette}</div>
            </button>`
       )
       .join('');
@@ -366,21 +387,41 @@ export function mountApp(root: HTMLElement): void {
       `<div class="stamp" data-admin-gate>${T.title}</div>
        <div class="title">${T.title}</div>
        <div class="sub">${T.tagline}</div>
-       <div class="sub">${nodeProgressLabel(p)} · глав закрыто ${top}/12 · импульсы ${w.impulse}</div>
+
+       <div class="hudRow" style="justify-content:center">
+         <span class="chip">${nodeProgressLabel(p)}</span>
+         <span class="chip">глав <b>${top}</b>/12</span>
+         <span class="chip">импульсы <b>${w.impulse}</b></span>
+         <span class="chip">биты <b>${w.bits}</b></span>
+       </div>
+
+       <div class="divider"></div>
+
+       <button class="btn" id="openCampaign">${T.contourOpen}</button>
        <div class="row">
-         <button class="btn" id="openCampaign">${T.contourOpen}</button>
          <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
-         <button class="btn ghost" id="openEco">${T.econOpen} · ${w.bits}</button>
+         <button class="btn ghost" id="openEco">${T.econOpen}</button>
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
-       ${finished ? '<div class="sub" style="color:#39FF88">контур пройден</div>' : ''}
-       <div class="sub">${T.modesTitle} · ${T.modesLead}</div>
+
+       ${finished ? '<div class="chip">контур пройден</div>' : ''}
+
+       <div class="divider"></div>
+
+       <div class="sub">носитель</div>
        <div class="cards">${heroes}</div>
+
+       <div class="divider"></div>
+
+       <div class="sub">${T.modesLead}</div>
        <div class="row" id="modes">${modeButtons()}</div>
-       <div class="sub">${
-         errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'
-       }</div>`
+
+       ${
+         errors.length
+           ? `<div class="notice">Опись контента: ${errors.length} замечаний — открой админку (5 тапов по названию выше) и нажми «Проверить».</div>`
+           : ''
+       }`
     );
 
     bindAdminGate();
@@ -431,6 +472,7 @@ export function mountApp(root: HTMLElement): void {
       'pause',
       `<div class="stamp">${T.title}</div>
        <div class="title">${T.pauseTitle}</div>
+       <div class="divider"></div>
        <button class="btn" id="resume">${T.pauseResume}</button>
        <button class="btn ghost" id="leave">${T.pauseLeave}</button>`
     );
@@ -459,7 +501,8 @@ export function mountApp(root: HTMLElement): void {
       'draft',
       `<div class="stamp">${T.title}</div>
        <div class="title">${T.draftTitle}</div>
-       <div class="sub">Слой ${s.level} · свободно ${s.rerollsLeft} реролла</div>
+       <div class="sub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
+       <div class="divider"></div>
        <div class="cards">${cards}</div>
        <button class="btn ghost" id="reroll">${T.draftReroll}</button>`
     );
@@ -550,9 +593,16 @@ export function mountApp(root: HTMLElement): void {
       `<div class="stamp">${T.title}</div>
        <div class="title">${win ? T.winTitle : T.loseTitle}</div>
        <div class="stat">${r.score}</div>
-       <div class="sub">Биты: ${r.bits} · Убито: ${r.kills} · Слой: ${r.level}<br>
-       ${win ? T.winBody : T.loseBody}${r.mutator ? '<br>Мутатор: ' + r.mutator : ''}<br>
-       ${T.ledger}: ${w.bits} бит · ${w.impulse} импульсов</div>
+       <div class="divider"></div>
+       <div class="hudRow" style="justify-content:center">
+         <span class="chip">биты <b>${r.bits}</b></span>
+         <span class="chip">убито <b>${r.kills}</b></span>
+         <span class="chip">слой <b>${r.level}</b></span>
+       </div>
+       <div class="sub">${win ? T.winBody : T.loseBody}${
+        r.mutator ? '<br>мутатор: ' + r.mutator : ''
+      }</div>
+       <div class="sub">в описи: <b>${w.bits}</b> бит · <b>${w.impulse}</b> импульсов</div>
        <div class="row">
          <button class="btn" id="again">${T.again}</button>
          <button class="btn ghost" id="hubNow">${T.toHub}</button>
@@ -594,6 +644,10 @@ export function mountApp(root: HTMLElement): void {
     if (!state || paused || state.status !== 'running' || state.offers) return;
     if (joy.active) return;
     joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, active: true };
+    stickEl!.style.display = 'block';
+    stickEl!.style.left = `${e.clientX}px`;
+    stickEl!.style.top = `${e.clientY}px`;
+    knobEl!.style.transform = 'translate(0px, 0px)';
     try {
       canvas.setPointerCapture(e.pointerId);
     } catch {
@@ -605,19 +659,49 @@ export function mountApp(root: HTMLElement): void {
     if (!joy.active || e.pointerId !== joy.id) return;
     const dx = e.clientX - joy.ox;
     const dy = e.clientY - joy.oy;
-    const len = Math.hypot(dx, dy);
-    const max = 64;
-    const k = len > max ? max / len : 1;
-    joy.x = (dx * k) / max;
-    joy.y = (dy * k) / max;
+    const len = Math.hypot(dx, dy) || 0.0001;
+    const k = len > STICK_RADIUS ? STICK_RADIUS / len : 1;
+    joy.x = (dx * k) / STICK_RADIUS;
+    joy.y = (dy * k) / STICK_RADIUS;
+    knobEl!.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   });
 
   const endJoy = (e: PointerEvent): void => {
-    if (e.pointerId === joy.id) joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
+    if (e.pointerId !== joy.id) return;
+    joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
+    stickEl!.style.display = 'none';
+    knobEl!.style.transform = 'translate(0px, 0px)';
   };
   canvas.addEventListener('pointerup', endJoy);
   canvas.addEventListener('pointercancel', endJoy);
   canvas.addEventListener('pointerleave', endJoy);
+
+  function updateHud(s: RunState): void {
+    const mode = MODE_BY_ID.get(s.modeId);
+    const total = mode?.durationSec ?? 180;
+    const left = Math.max(0, Math.round(total - s.t));
+    const hpPct = Math.max(0, Math.min(100, Math.round((s.player.hp / s.player.stats.hp) * 100)));
+    const bossTag = s.bossId ? '<span class="chip warn">надзиратель</span>' : '';
+
+    hud!.innerHTML = `
+      <div class="hudRow">
+        <span class="chip">слой <b>${s.level}</b></span>
+        <span class="chip">биты <b>${s.bits}</b></span>
+        <span class="chip">${left} с</span>
+        ${bossTag}
+      </div>
+      <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>`;
+
+    const act = ACTIVE_BY_ID.get(s.activeId);
+    if (act) {
+      const ready = s.activeCd <= 0;
+      skillEl.disabled = !ready;
+      skillEl.textContent = ready ? act.name.slice(0, 5) : `${Math.ceil(s.activeCd)}`;
+    } else {
+      skillEl.disabled = true;
+      skillEl.textContent = '—';
+    }
+  }
 
   let last = performance.now();
   function frame(now: number): void {
@@ -633,17 +717,10 @@ export function mountApp(root: HTMLElement): void {
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
 
     if (state && !anyPanel()) {
-      const act = ACTIVE_BY_ID.get(state.activeId);
-      skillEl.style.opacity = state.activeCd > 0 ? '0.4' : '1';
-      skillEl.textContent = act ? act.name.slice(0, 4) : '—';
-      const boss = state.bossId ? ` · ${T.bossTitle}` : '';
-      hud!.innerHTML = `<span>Слой ${state.level}${boss}</span><span>Биты ${state.bits}</span><span>${Math.max(
-        0,
-        Math.round(state.player.hp)
-      )}</span>`;
+      updateHud(state);
       if (state.offers && overlayKind !== 'draft') showDraft(state);
       if (state.status !== 'running' && overlayKind !== 'result') showResult(state);
-    } else {
+    } else if (!state) {
       hud!.innerHTML = '';
     }
 
