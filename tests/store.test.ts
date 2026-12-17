@@ -1,0 +1,123 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { LocalRepo } from '../src/store/localRepo';
+import { RepoError } from '../src/store/code';
+import { freshSave } from '../src/store/db';
+import { ITEM_DEFS } from '../src/store/defs';
+import { commitRun } from '../src/store/progress';
+import { setRepo } from '../src/store/index';
+import type { RunResult } from '../src/sim/run';
+
+const shim: Record<string, string> = {};
+
+beforeEach(() => {
+  (globalThis as unknown as { localStorage: unknown }).localStorage = {
+    getItem: (k: string) => (k in shim ? (shim[k] as string) : null),
+    setItem: (k: string, v: string) => {
+      shim[k] = v;
+    },
+    removeItem: (k: string) => {
+      delete shim[k];
+    },
+  };
+});
+
+describe('кошелёк', () => {
+  it('не уходит в минус', () => {
+    const r = new LocalRepo(freshSave());
+    r.credit('bits', 100, 'run');
+    r.spend('bits', 60, 'shop');
+    expect(r.wallet().bits).toBe(40);
+    expect(() => r.spend('bits', 50, 'shop')).toThrow(RepoError);
+  });
+
+  it('импульсы не выдаются из магазина', () => {
+    const r = new LocalRepo(freshSave());
+    expect(() => r.credit('impulse', 10, 'shop')).toThrow(RepoError);
+    expect(r.credit('impulse', 10, 'run').impulse).toBe(10);
+  });
+});
+
+describe('тираж', () => {
+  it('пятое ядро не появляется в мире', () => {
+    const r = new LocalRepo(freshSave());
+    const def = ITEM_DEFS.find((d) => d.id === 'kern_panic');
+    expect(def?.maxSupply).toBe(4);
+
+    for (let i = 0; i < 4; i++) {
+      const inst = r.grantItem('kern_panic', 'boss');
+      const d = r.state;
+      const idx = d.items.findIndex((x) => x.id === inst.id);
+      if (idx >= 0) d.items[idx]!.tradableAfter = 0;
+      r.transfer(inst.id, `owner_${i + 2}`);
+    }
+    expect(r.state.items.length).toBe(4);
+    expect(() => r.grantItem('kern_panic', 'boss')).toThrow(RepoError);
+  });
+
+  it('эпик нельзя держать вдвоём', () => {
+    const r = new LocalRepo(freshSave());
+    const first = r.grantItem('art_rust_water', 'boss');
+    expect(() => r.grantItem('art_rust_water', 'boss')).toThrow(RepoError);
+    r.state.items.find((i) => i.id === first.id)!.tradableAfter = 0;
+    r.transfer(first.id, 'other');
+    expect(r.grantItem('art_rust_water', 'boss').ownerId).toBe(r.state.player.id);
+  });
+
+  it('системное не передаётся', () => {
+    const r = new LocalRepo(freshSave());
+    const inst = r.grantItem('frag_common', 'run');
+    r.state.items.find((i) => i.id === inst.id)!.tradableAfter = 0;
+    expect(() => r.transfer(inst.id, 'other')).toThrow(RepoError);
+  });
+});
+
+describe('сохранение', () => {
+  it('экспорт и импорт дают тот же профиль', () => {
+    const a = new LocalRepo(freshSave());
+    a.credit('bits', 321, 'run');
+    a.grantItem('art_warden_veil', 'boss');
+    const text = a.exportFile();
+
+    const b = new LocalRepo(freshSave());
+    b.importFile(text);
+    expect(b.state.player.id).toBe(a.state.player.id);
+    expect(b.wallet().bits).toBe(321);
+    expect(b.state.items.length).toBe(1);
+  });
+
+  it('подменённый файл не принимается', () => {
+    const a = new LocalRepo(freshSave());
+    a.credit('bits', 50, 'run');
+    const text = a.exportFile();
+    const lines = text.split('\n');
+    const broken = `${lines[0]}\n${(lines[1] ?? '')}AA==`;
+    const b = new LocalRepo(freshSave());
+    expect(() => b.importFile(broken)).toThrow(RepoError);
+  });
+});
+
+describe('забег', () => {
+  it('погибший не выносит биты, выживший выносит', () => {
+    const r = new LocalRepo(freshSave());
+    setRepo(r);
+
+    const make = (status: 'won' | 'dead'): RunResult => ({
+      score: 400,
+      bits: 90,
+      kills: 40,
+      level: 6,
+      seconds: 180,
+      status,
+      timeline: [],
+      mutator: null,
+    });
+
+    const dead = commitRun(make('dead'), { mode: 'flow', seed: 1 });
+    expect(dead.bits).toBe(0);
+    const won = commitRun(make('won'), { mode: 'flow', seed: 2 });
+    expect(won.bits).toBe(90);
+    expect(won.total).toBe(90);
+    expect(r.state.stats['runs.total']).toBe(2);
+    expect(r.wallet().impulse).toBeGreaterThan(0);
+  });
+});
