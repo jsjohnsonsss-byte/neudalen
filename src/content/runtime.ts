@@ -1,4 +1,4 @@
-import type { CardDef, EnemyDef, HeroDef } from '../sim/types';
+import type { CardDef, CampaignData, EnemyDef, HeroDef, ModeDef } from '../sim/types';
 import { resolveHero, type RawHero } from '../sim/heroes';
 import matrixJson from './matrix.json';
 import modifierJson from './modifiers.json';
@@ -29,6 +29,8 @@ export interface ContentPack {
   cardsAdded: CardDef[];
   heroes: Record<string, Partial<HeroDef>>;
   heroesAdded: HeroDef[];
+  modes: Record<string, Partial<ModeDef>>;
+  campaign: CampaignData | null;
   matrix: MatrixDef;
   modifiers: ModifierRule[];
   sprites: Record<string, string>;
@@ -67,6 +69,8 @@ export function basePack(): ContentPack {
     cardsAdded: [],
     heroes: {},
     heroesAdded: [],
+    modes: {},
+    campaign: null,
     matrix: JSON.parse(JSON.stringify(BASE_MATRIX)) as MatrixDef,
     modifiers: JSON.parse(JSON.stringify(BASE_MODIFIERS)) as ModifierRule[],
     sprites: {},
@@ -88,6 +92,8 @@ export function normalizePack(raw: unknown): ContentPack | null {
     cardsAdded: p.cardsAdded ?? [],
     heroes: p.heroes ?? {},
     heroesAdded: p.heroesAdded ?? [],
+    modes: p.modes ?? {},
+    campaign: p.campaign ?? null,
     matrix: p.matrix,
     modifiers: p.modifiers,
     sprites: p.sprites ?? {},
@@ -149,4 +155,16 @@ export function mergeHeroes(base: HeroDef[], pack: ContentPack | null): HeroDef[
     for (const hh of pack.heroesAdded) if (!out.some((x) => x.id === hh.id)) out.push(hh);
   }
   return out;
+}
+
+export function mergeModes(base: ModeDef[], pack: ContentPack | null): ModeDef[] {
+  return base.map((m) => {
+    const p = pack?.modes?.[m.id];
+    return p ? ({ ...m, ...p } as ModeDef) : m;
+  });
+}
+
+export function mergeCampaign(base: CampaignData, pack: ContentPack | null): CampaignData {
+  if (!pack?.campaign) return base;
+  return pack.campaign;
 }
