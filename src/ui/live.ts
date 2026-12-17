@@ -1,5 +1,5 @@
 import {
-  botFinal, botNameFor, isLiveMode, liveModeIds, mySide, roomCode,
+  botFinal, botNameFor, isLiveMode, liveModeIds, mySide,
   type LiveRoom,
 } from '../sim/live';
 import { MODE_BY_ID, MODES } from '../sim/content';
@@ -207,7 +207,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
     open(): void {
       host.hidden = false;
       render();
-      void roomCode;
+      
     },
     close(): void {
       host.hidden = true;
