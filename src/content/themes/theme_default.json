@@ -16,7 +16,17 @@
     "space.unit": "4px"
   },
   "overrides": [
-    { "target": "btn.play", "mode": "text", "label": { "show": true, "size": 16, "color": "#E6EDF3", "offsetY": 0 }, "hit": { "w": 220, "h": 52 } },
-    { "target": "btn.back", "mode": "text", "label": { "show": true, "size": 12, "color": "#FF2E88", "offsetY": 0 }, "hit": { "w": 96, "h": 40 } }
+    {
+      "target": "btn.play",
+      "mode": "text",
+      "label": { "show": true, "size": 16, "color": "#E6EDF3", "offsetY": 0 },
+      "hit": { "w": 220, "h": 52 }
+    },
+    {
+      "target": "btn.back",
+      "mode": "text",
+      "label": { "show": true, "size": 12, "color": "#FF2E88", "offsetY": 0 },
+      "hit": { "w": 96, "h": 48 }
+    }
   ]
 }
