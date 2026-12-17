@@ -1,0 +1,90 @@
+{
+  "chapters": [
+    { "id": "ch1", "index": 1, "name": "Первый слой", "unlockMode": "flow", "nodes": [
+      { "id": "ch1_1", "kind": "silent", "silent": "record", "title": "Журнал Ядра", "line": "Запись 0001. Целостность 61%. Деградация продолжается." },
+      { "id": "ch1_2", "kind": "battle", "title": "Мусорный слой", "line": "Первое, что видно — то, что выбросили.", "mode": "campaign", "target": 60, "reward": { "bits": 40 } },
+      { "id": "ch1_3", "kind": "battle", "title": "Течение", "line": "Фрагменты держатся вместе. Пока.", "mode": "campaign", "target": 90, "reward": { "bits": 50 } },
+      { "id": "ch1_4", "kind": "boss", "title": "Ядро Паники", "line": "Оно называет себя ядром.", "boss": "boss_panic_core", "mode": "campaign", "reward": { "bits": 120, "impulse": 20 } }
+    ] },
+
+    { "id": "ch2", "index": 2, "name": "Переполнение", "unlockMode": "pressure", "nodes": [
+      { "id": "ch2_1", "kind": "battle", "title": "Буфер", "line": "Сброс не проходит. Данные копятся.", "mode": "flow", "target": 80, "reward": { "bits": 40 } },
+      { "id": "ch2_2", "kind": "silent", "silent": "rest", "title": "Тихий канал", "line": "Ничего не происходит. Это тоже запись." },
+      { "id": "ch2_3", "kind": "battle", "title": "Давление", "line": "Плотность врагов растёт.", "mode": "pressure", "target": 70, "reward": { "bits": 50 } },
+      { "id": "ch2_4", "kind": "boss", "title": "Переполнение", "line": "Оно растёт, пожирая собственный мусор.", "boss": "boss_overflow", "mode": "campaign", "reward": { "bits": 130, "impulse": 20 } }
+    ] },
+
+    { "id": "ch3", "index": 3, "name": "Корень", "unlockMode": "dark", "nodes": [
+      { "id": "ch3_1", "kind": "battle", "title": "Слепой слой", "line": "Свет здесь не сохраняется.", "mode": "dark", "target": 80, "reward": { "bits": 45 } },
+      { "id": "ch3_2", "kind": "silent", "silent": "record", "title": "Права уровня", "line": "Найдена запись старше тебя. Автор не указан." },
+      { "id": "ch3_3", "kind": "battle", "title": "Обгон", "line": "Кто-то бежит рядом. Ты его не видишь.", "mode": "race", "target": 120, "reward": { "bits": 55 } },
+      { "id": "ch3_4", "kind": "boss", "title": "Корень", "line": "Он забирает то, что ты собрал.", "boss": "boss_root", "mode": "campaign", "reward": { "bits": 140, "impulse": 22 } }
+    ] },
+
+    { "id": "ch4", "index": 4, "name": "Сторож", "unlockMode": "node", "nodes": [
+      { "id": "ch4_1", "kind": "battle", "title": "Терминал", "line": "Узел держится, пока ты рядом.", "mode": "node", "target": 100, "reward": { "bits": 50 } },
+      { "id": "ch4_2", "kind": "elite", "title": "Патруль", "line": "Они ходят по одному маршруту. Всегда.", "mode": "node", "target": 140, "reward": { "bits": 70, "impulse": 8 } },
+      { "id": "ch4_3", "kind": "battle", "title": "Шлюз", "line": "Проход открыт не для тебя.", "mode": "flow", "target": 90, "reward": { "bits": 50 } },
+      { "id": "ch4_4", "kind": "boss", "title": "Сторожевой Пёс", "line": "Он считает до твоей ошибки.", "boss": "boss_warden_dog", "mode": "campaign", "reward": { "bits": 150, "impulse": 24 } }
+    ] },
+
+    { "id": "ch5", "index": 5, "name": "Холодное хранилище", "unlockMode": "chase", "nodes": [
+      { "id": "ch5_1", "kind": "silent", "silent": "choose", "title": "Две двери", "line": "Одна запись закроется навсегда." },
+      { "id": "ch5_2", "kind": "battle", "title": "Погоня", "line": "Охотник не устаёт.", "mode": "chase", "target": 90, "reward": { "bits": 60 } },
+      { "id": "ch5_3", "kind": "boss", "title": "Холодное Хранилище", "line": "Внутри всё ещё что-то дышит.", "boss": "boss_cold_vault", "mode": "campaign", "reward": { "bits": 160, "impulse": 26 } }
+    ] },
+
+    { "id": "ch6", "index": 6, "name": "Наследие", "unlockMode": "raid", "nodes": [
+      { "id": "ch6_1", "kind": "battle", "title": "Общий надзиратель", "line": "Один на всех. Пока.", "mode": "raid", "target": 130, "reward": { "bits": 60 } },
+      { "id": "ch6_2", "kind": "battle", "title": "Старые записи", "line": "Они не признают новых.", "mode": "flow", "target": 95, "reward": { "bits": 55 } },
+      { "id": "ch6_3", "kind": "silent", "silent": "record", "title": "Чужой почерк", "line": "Индекс подписан не тобой. И не удалён." },
+      { "id": "ch6_4", "kind": "boss", "title": "Наследие", "line": "Только те, что были до тебя.", "boss": "boss_legacy", "mode": "campaign", "reward": { "bits": 170, "impulse": 28 } }
+    ] },
+
+    { "id": "ch7", "index": 7, "name": "Нулевой указатель", "unlockMode": "mutation", "nodes": [
+      { "id": "ch7_1", "kind": "battle", "title": "Сбой", "line": "Правила сдвинулись без объявления.", "mode": "mutation", "target": 100, "reward": { "bits": 60 } },
+      { "id": "ch7_2", "kind": "battle", "title": "Тьма", "line": "Ошибка научилась двигаться.", "mode": "dark", "target": 95, "reward": { "bits": 60 } },
+      { "id": "ch7_3", "kind": "silent", "silent": "rest", "title": "Пустая запись", "line": "Обращение к пустоте. Ответа нет." },
+      { "id": "ch7_4", "kind": "boss", "title": "Нулевой Указатель", "line": "Иногда ответ всё же приходит.", "boss": "boss_null_pointer", "mode": "campaign", "reward": { "bits": 180, "impulse": 30 } }
+    ] },
+
+    { "id": "ch8", "index": 8, "name": "Откат", "unlockMode": "duel", "nodes": [
+      { "id": "ch8_1", "kind": "battle", "title": "Двойник", "line": "Сборка напоминает твою.", "mode": "duel", "target": 120, "reward": { "bits": 70 } },
+      { "id": "ch8_2", "kind": "silent", "silent": "record", "title": "Две минуты назад", "line": "Ты помнишь больше, чем система." },
+      { "id": "ch8_3", "kind": "boss", "title": "Откат", "line": "Состояние откатано. Ты — нет.", "boss": "boss_rollback", "mode": "campaign", "reward": { "bits": 190, "impulse": 32 } }
+    ] },
+
+    { "id": "ch9", "index": 9, "name": "Взаимная блокировка", "unlockMode": "archive", "nodes": [
+      { "id": "ch9_1", "kind": "elite", "title": "Два потока", "line": "Они держат друг друга.", "mode": "archive", "target": 130, "reward": { "bits": 80, "impulse": 8 } },
+      { "id": "ch9_2", "kind": "battle", "title": "Опись", "line": "Редкие записи выходят из тени.", "mode": "archive", "target": 110, "reward": { "bits": 70 } },
+      { "id": "ch9_3", "kind": "silent", "silent": "choose", "title": "Что сохранить", "line": "Опись не примет всё." },
+      { "id": "ch9_4", "kind": "boss", "title": "Взаимная Блокировка", "line": "Ты между ними.", "boss": "boss_mutual_lock", "mode": "campaign", "reward": { "bits": 200, "impulse": 34 } }
+    ] },
+
+    { "id": "ch10", "index": 10, "name": "Песочница", "unlockMode": "live_endurance", "nodes": [
+      { "id": "ch10_1", "kind": "battle", "title": "Изоляция", "line": "Правила временные. Как и ты.", "mode": "flow", "target": 100, "reward": { "bits": 60 } },
+      { "id": "ch10_2", "kind": "battle", "title": "Сжатие", "line": "Арена меньше, чем была.", "mode": "pressure", "target": 90, "reward": { "bits": 60 } },
+      { "id": "ch10_3", "kind": "silent", "silent": "record", "title": "Копия копии", "line": "Твой билд ей нравится. Она его записала." },
+      { "id": "ch10_4", "kind": "boss", "title": "Песочница", "line": "Твой билд ей нравится. Он ей и принадлежит.", "boss": "boss_sandbox", "mode": "campaign", "reward": { "bits": 210, "impulse": 36 } }
+    ] },
+
+    { "id": "ch11", "index": 11, "name": "Рефактор", "unlockMode": "live_race", "nodes": [
+      { "id": "ch11_1", "kind": "battle", "title": "Перестройка", "line": "Каждый узел помнит своё место.", "mode": "raid", "target": 150, "reward": { "bits": 80 } },
+      { "id": "ch11_2", "kind": "elite", "title": "Права", "line": "Тот, кому оставили права.", "mode": "raid", "target": 190, "reward": { "bits": 90, "impulse": 10 } },
+      { "id": "ch11_3", "kind": "boss", "title": "Рефактор", "line": "Структура перестраивается на ходу.", "boss": "boss_refactor", "mode": "campaign", "reward": { "bits": 220, "impulse": 38 } },
+      { "id": "ch11_4", "kind": "boss", "title": "Сборщик Мусора", "line": "Он не злой. Он выполняет задание.", "boss": "boss_gc", "mode": "campaign", "reward": { "bits": 240, "impulse": 40 } }
+    ] },
+
+    { "id": "ch12", "index": 12, "name": "Админ", "nodes": [
+      { "id": "ch12_1", "kind": "battle", "title": "Последний канал", "line": "Дальше только он.", "mode": "flow", "target": 120, "reward": { "bits": 80 } },
+      { "id": "ch12_2", "kind": "battle", "title": "Проверка сборки", "line": "Он решает, что останется.", "mode": "duel", "target": 150, "reward": { "bits": 90 } },
+      { "id": "ch12_3", "kind": "boss", "title": "Админ", "line": "Права полные. Причина не указана.", "boss": "boss_admin", "mode": "campaign", "reward": { "bits": 400, "impulse": 60 } }
+    ] }
+  ],
+
+  "endings": [
+    { "key": "keep", "title": "Хранитель", "line": "Ядро остановлено. Система цела. Ты остался снаружи.", "status": "st_ending_keep", "fx": "fx_spawn_silent", "unlockMode": "archive" },
+    { "key": "restart", "title": "Запись 0001", "line": "Цикл повторяется. Ты стал первой записью нового журнала.", "status": "st_ending_restart", "fx": "fx_spawn_glitch" },
+    { "key": "delete", "title": "Внешний", "line": "Система очищена. Ты вышел наружу. Обратной записи нет.", "status": "st_ending_delete", "fx": "fx_spawn_boot" }
+  ]
+}
