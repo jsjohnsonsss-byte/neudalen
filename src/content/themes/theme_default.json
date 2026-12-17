@@ -1,0 +1,22 @@
+{
+  "id": "default",
+  "tokens": {
+    "bg.base": "#0B0E14",
+    "bg.panel": "#121826",
+    "bg.field": "#0F1420",
+    "text.primary": "#E6EDF3",
+    "text.dim": "#8C97A8",
+    "accent.ok": "#39FF88",
+    "accent.bad": "#FF2E88",
+    "accent.warn": "#E8C46A",
+    "stroke.base": "#2A3446",
+    "stroke.soft": "#1B2233",
+    "radius": "8px",
+    "font.ui": "ui-monospace, monospace",
+    "space.unit": "4px"
+  },
+  "overrides": [
+    { "target": "btn.play", "mode": "text", "label": { "show": true, "size": 16, "color": "#E6EDF3", "offsetY": 0 }, "hit": { "w": 220, "h": 52 } },
+    { "target": "btn.back", "mode": "text", "label": { "show": true, "size": 12, "color": "#FF2E88", "offsetY": 0 }, "hit": { "w": 96, "h": 40 } }
+  ]
+}
