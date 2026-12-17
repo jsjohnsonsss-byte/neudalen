@@ -4,6 +4,49 @@
   { "id": "art_warden_veil", "name": "Плащ Стража", "rarity": "rare", "slot": "aura", "maxSupply": 100, "tradable": true },
   { "id": "art_rust_water", "name": "Ржавая Вода", "rarity": "epic", "slot": "aura", "maxSupply": 20, "tradable": true },
   { "id": "art_first_word", "name": "Первое Слово", "rarity": "unique", "slot": "nameplate", "maxSupply": 1, "tradable": true },
-  { "id": "cos_trail_ember", "name": "Тлеющий След", "rarity": "common", "slot": "trail", "maxSupply": null, "tradable": false },
-  { "id": "frag_common", "name": "Фрагмент", "rarity": "common", "slot": "consumable", "maxSupply": null, "tradable": false }
+  { "id": "frag_common", "name": "Фрагмент", "rarity": "common", "slot": "consumable", "maxSupply": null, "tradable": false },
+
+  { "id": "cos_aura_orbit_common", "name": "Кольцо Отсчёта", "rarity": "common", "slot": "aura", "maxSupply": null, "tradable": true },
+  { "id": "cos_aura_orbit_violet", "name": "Кольцо Смещения", "rarity": "uncommon", "slot": "aura", "maxSupply": 500, "tradable": true },
+  { "id": "cos_aura_pulse_ember", "name": "Пульс Огарка", "rarity": "rare", "slot": "aura", "maxSupply": 100, "tradable": true },
+  { "id": "cos_aura_halo_epic", "name": "Ореол Доступа", "rarity": "epic", "slot": "aura", "maxSupply": 20, "tradable": true },
+  { "id": "cos_aura_embers_mythic", "name": "Угли Архива", "rarity": "mythic", "slot": "aura", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_trail_ember", "name": "Тлеющий След", "rarity": "common", "slot": "trail", "maxSupply": null, "tradable": true },
+  { "id": "cos_trail_void", "name": "След Провала", "rarity": "uncommon", "slot": "trail", "maxSupply": 500, "tradable": true },
+  { "id": "cos_trail_frost", "name": "Наледь", "rarity": "rare", "slot": "trail", "maxSupply": 100, "tradable": true },
+  { "id": "cos_trail_signal", "name": "Отклик", "rarity": "epic", "slot": "trail", "maxSupply": 20, "tradable": true },
+  { "id": "cos_trail_prism", "name": "Разложение", "rarity": "mythic", "slot": "trail", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_killfx_static", "name": "Сухой Щелчок", "rarity": "common", "slot": "killfx", "maxSupply": null, "tradable": true },
+  { "id": "cos_killfx_ash", "name": "Пепел", "rarity": "uncommon", "slot": "killfx", "maxSupply": 500, "tradable": true },
+  { "id": "cos_killfx_quarantine", "name": "Карантин", "rarity": "rare", "slot": "killfx", "maxSupply": 100, "tradable": true },
+  { "id": "cos_killfx_volt", "name": "Разряд", "rarity": "epic", "slot": "killfx", "maxSupply": 20, "tradable": true },
+  { "id": "cos_killfx_singularity", "name": "Схлопывание", "rarity": "mythic", "slot": "killfx", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_spawnfx_fade", "name": "Проявление", "rarity": "uncommon", "slot": "spawnfx", "maxSupply": 500, "tradable": true },
+  { "id": "cos_spawnfx_boot", "name": "Инициация", "rarity": "rare", "slot": "spawnfx", "maxSupply": 100, "tradable": true },
+  { "id": "cos_spawnfx_signal", "name": "Вход в канал", "rarity": "epic", "slot": "spawnfx", "maxSupply": 20, "tradable": true },
+  { "id": "cos_spawnfx_gold", "name": "Золотая Запись", "rarity": "mythic", "slot": "spawnfx", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_plate_ash", "name": "Серая Плашка", "rarity": "common", "slot": "nameplate", "maxSupply": null, "tradable": true },
+  { "id": "cos_plate_thin", "name": "Тонкая Линия", "rarity": "uncommon", "slot": "nameplate", "maxSupply": 500, "tradable": true },
+  { "id": "cos_plate_glow", "name": "Свечение", "rarity": "rare", "slot": "nameplate", "maxSupply": 100, "tradable": true },
+  { "id": "cos_plate_anim", "name": "Бегущая Рамка", "rarity": "epic", "slot": "nameplate", "maxSupply": 20, "tradable": true },
+  { "id": "cos_plate_gold", "name": "Печать Сервера", "rarity": "mythic", "slot": "nameplate", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_pet_drone_small", "name": "Сборщик", "rarity": "uncommon", "slot": "pet", "maxSupply": 500, "tradable": true },
+  { "id": "cos_pet_eye", "name": "Око", "rarity": "rare", "slot": "pet", "maxSupply": 100, "tradable": true },
+  { "id": "cos_pet_mirror", "name": "Слепок", "rarity": "epic", "slot": "pet", "maxSupply": 20, "tradable": true },
+  { "id": "cos_pet_archive", "name": "Хранитель Описи", "rarity": "mythic", "slot": "pet", "maxSupply": 4, "tradable": true },
+
+  { "id": "cos_filter_scan", "name": "Сканлайны", "rarity": "common", "slot": "filter", "maxSupply": null, "tradable": true },
+  { "id": "cos_filter_vignette", "name": "Туман по Краям", "rarity": "uncommon", "slot": "filter", "maxSupply": 500, "tradable": true },
+  { "id": "cos_filter_chroma", "name": "Расслоение", "rarity": "rare", "slot": "filter", "maxSupply": 100, "tradable": true },
+  { "id": "cos_filter_void", "name": "Пустое Поле", "rarity": "epic", "slot": "filter", "maxSupply": 20, "tradable": true },
+
+  { "id": "cos_pose_calm", "name": "Спокойствие", "rarity": "common", "slot": "pose", "maxSupply": null, "tradable": true },
+  { "id": "cos_pose_pulse", "name": "Пульс Победы", "rarity": "uncommon", "slot": "pose", "maxSupply": 500, "tradable": true },
+  { "id": "cos_pose_storm", "name": "Разряд на Подиуме", "rarity": "rare", "slot": "pose", "maxSupply": 100, "tradable": true },
+  { "id": "cos_pose_sun", "name": "Солнце Архива", "rarity": "epic", "slot": "pose", "maxSupply": 20, "tradable": true }
 ]
