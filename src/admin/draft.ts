@@ -1,12 +1,14 @@
-import { BASE_CARDS, BASE_ENEMIES, HEROES, MODES } from '../sim/content';
+import { BASE_CARDS, BASE_ENEMIES, BASE_MODES, BASE_CAMPAIGN, HEROES, MODES } from '../sim/content';
 import {
-  ARCHETYPES, RAW_HEROES, basePack, loadPublished, mergeCards, mergeEnemies, mergeHeroes,
-  savePublished, type ContentPack,
+  ARCHETYPES, RAW_HEROES, basePack, loadPublished, mergeCampaign, mergeCards,
+  mergeEnemies, mergeHeroes, mergeModes, savePublished, type ContentPack,
 } from '../content/runtime';
 import { resolveHero } from '../sim/heroes';
 import { validatePack } from './validate';
 import type { Report } from './report';
-import type { CardDef, CodexEntry, EnemyDef, HeroDef } from '../sim/types';
+import type {
+  CampaignChapter, CampaignData, CampaignNode, CardDef, EnemyDef, HeroDef, ModeDef,
+} from '../sim/types';
 
 const CODEX_LINES = 'neudalen.codex.lines';
 
@@ -34,9 +36,7 @@ export class AdminDraft {
   static load(): AdminDraft {
     const published = loadPublished();
     const d = new AdminDraft(structuredClone(basePack()));
-    if (published) {
-      d.pack = structuredClone(published);
-    }
+    if (published) d.pack = structuredClone(published);
     try {
       const raw = ls()?.getItem(CODEX_LINES);
       if (raw) d.codexLines = JSON.parse(raw) as Record<string, [string, string]>;
@@ -55,15 +55,13 @@ export class AdminDraft {
   }
 
   setCodexLine(id: string, index: 0 | 1, value: string): void {
-    const entry: CodexEntry | undefined = undefined;
-    void entry;
     const cur = this.codexLines[id] ?? ['', ''];
     cur[index] = value;
     this.codexLines[id] = cur;
     this.saveCodex();
   }
 
-  merged(): { enemies: EnemyDef[]; cards: CardDef[]; heroes: HeroDef[] } {
+  merged(): { enemies: EnemyDef[]; cards: CardDef[]; heroes: HeroDef[]; modes: ModeDef[] } {
     return {
       enemies: mergeEnemies(BASE_ENEMIES, this.pack),
       cards: mergeCards(BASE_CARDS, this.pack),
@@ -71,7 +69,12 @@ export class AdminDraft {
         RAW_HEROES.map((rh) => resolveHero(rh, ARCHETYPES.find((a) => a.id === rh.archetype))),
         this.pack
       ),
+      modes: mergeModes(BASE_MODES, this.pack),
     };
+  }
+
+  campaign(): CampaignData {
+    return mergeCampaign(BASE_CAMPAIGN, this.pack);
   }
 
   patchEnemy(id: string, patch: Partial<EnemyDef>): void {
@@ -98,27 +101,56 @@ export class AdminDraft {
     this.pack.cards[id] = { ...current, ...patch };
   }
 
-  addCard(def: CardDef): void {
-    const merged = this.merged().cards;
-    if (merged.some((c) => c.id === def.id)) {
-      this.pack.cards[def.id] = { ...def };
-      return;
-    }
-    this.pack.cardsAdded.push(def);
-  }
-
   patchHero(id: string, patch: Partial<HeroDef>): void {
     const current = this.pack.heroes[id] ?? {};
     this.pack.heroes[id] = { ...current, ...patch };
   }
 
-  addHero(def: HeroDef): void {
-    const merged = this.merged().heroes;
-    if (merged.some((hh) => hh.id === def.id)) {
-      this.pack.heroes[def.id] = { ...def };
-      return;
-    }
-    this.pack.heroesAdded.push(def);
+  patchMode(id: string, patch: Partial<ModeDef>): void {
+    const current = this.pack.modes[id] ?? {};
+    this.pack.modes[id] = { ...current, ...patch };
+  }
+
+  private ensureCampaign(): CampaignData {
+    if (!this.pack.campaign) this.pack.campaign = JSON.parse(JSON.stringify(BASE_CAMPAIGN)) as CampaignData;
+    return this.pack.campaign;
+  }
+
+  patchChapter(index: number, patch: Partial<CampaignChapter>): void {
+    const data = this.ensureCampaign();
+    const ch = data.chapters.find((c) => c.index === index);
+    if (!ch) return;
+    Object.assign(ch, patch);
+  }
+
+  patchNode(chapterIndex: number, nodeId: string, patch: Partial<CampaignNode>): void {
+    const data = this.ensureCampaign();
+    const ch = data.chapters.find((c) => c.index === chapterIndex);
+    if (!ch) return;
+    const node = ch.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    Object.assign(node, patch);
+  }
+
+  addNode(chapterIndex: number): void {
+    const data = this.ensureCampaign();
+    const ch = data.chapters.find((c) => c.index === chapterIndex);
+    if (!ch) return;
+    ch.nodes.push({
+      id: `${ch.id}_n${ch.nodes.length + 1}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'battle',
+      title: 'Новый узел',
+      line: 'Описание узла.',
+      mode: 'flow',
+      reward: { bits: 40 },
+    });
+  }
+
+  removeNode(chapterIndex: number, nodeId: string): void {
+    const data = this.ensureCampaign();
+    const ch = data.chapters.find((c) => c.index === chapterIndex);
+    if (!ch) return;
+    ch.nodes = ch.nodes.filter((n) => n.id !== nodeId);
   }
 
   setMatrixValue(attacker: string, target: string, value: number): void {
@@ -138,15 +170,17 @@ export class AdminDraft {
   }
 
   validate(): Report {
-    const { enemies, cards, heroes } = this.merged();
+    const { enemies, cards, heroes, modes } = this.merged();
     return validatePack(this.pack, {
       enemies,
       cards,
       heroes,
-      modes: MODES,
+      modes,
+      campaign: this.campaign(),
       baseEnemies: BASE_ENEMIES,
       baseCards: BASE_CARDS,
       baseHeroes: HEROES,
+      baseModes: MODES,
     });
   }
 
