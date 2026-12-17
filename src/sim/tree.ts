@@ -1,5 +1,5 @@
 import type {
-  CardDef, ModOp, StatKey, TreeBranchTpl,
+  CardDef, HeroDef, ModOp, StatKey, TreeBranchTpl,
   TreeNode, TreeNodeType, TreeTemplate, TreeLane,
 } from './types';
 
@@ -70,15 +70,9 @@ function nodeOps(br: TreeBranchTpl, tier: number, type: TreeNodeType, tpl: TreeT
     const value = 1 + (tpl.leafMul - 1) * (1 + 0.1 * (tier - 1));
     return [{ stat: br.stat, op: 'mul', value: Number(value.toFixed(4)) }];
   }
-  if (type === 'mod') {
-    return [{ stat: br.stat, op: 'mul', value: 1.02 }];
-  }
-  if (type === 'cross') {
-    return tpl.crossBonus.map((o) => ({ ...o }));
-  }
-  if (type === 'capstone') {
-    return [{ stat: br.stat, op: 'mul', value: tpl.capstoneMul }];
-  }
+  if (type === 'mod') return [{ stat: br.stat, op: 'mul', value: 1.02 }];
+  if (type === 'cross') return tpl.crossBonus.map((o) => ({ ...o }));
+  if (type === 'capstone') return [{ stat: br.stat, op: 'mul', value: tpl.capstoneMul }];
   return [];
 }
 
@@ -93,7 +87,17 @@ export interface TreeData {
   template: TreeTemplate;
 }
 
-export function buildTree(tpl: TreeTemplate, cards: readonly CardDef[]): TreeData {
+function heroIdFor(heroes: readonly HeroDef[], archetype: string, index: number): string {
+  const list = heroes.filter((hh) => hh.archetype === archetype).sort((a, b) => a.index - b.index);
+  const pick = list[index - 1] ?? list[0];
+  return pick?.id ?? '';
+}
+
+export function buildTree(
+  tpl: TreeTemplate,
+  cards: readonly CardDef[],
+  heroes: readonly HeroDef[]
+): TreeData {
   const nodes = new Map<string, TreeNode>();
   const byBranch = new Map<string, TreeNode[]>();
 
@@ -140,7 +144,8 @@ export function buildTree(tpl: TreeTemplate, cards: readonly CardDef[]): TreeDat
             node.cardId = pool[h(`${id}:card`) % pool.length];
           }
           if (type === 'hero') {
-            node.heroId = `${br.archetype}_0${tpl.heroIndex}`;
+            const hid = heroIdFor(heroes, br.archetype, tpl.heroIndex);
+            if (hid) node.heroId = hid;
           }
           if (type === 'mod') {
             node.modifiers = ['el_fire_affinity'];
@@ -156,6 +161,7 @@ export function buildTree(tpl: TreeTemplate, cards: readonly CardDef[]): TreeDat
       }
 
       const xId = nodeId(br.id, tier, 'X', 0);
+      const prevX = tier === 1 ? [] : [nodeId(br.id, tier - 1, 'X', 0)];
       const xNode: TreeNode = {
         id: xId,
         branch: br.id,
@@ -166,7 +172,7 @@ export function buildTree(tpl: TreeTemplate, cards: readonly CardDef[]): TreeDat
         name: nodeName(br, tier, 'X', 0, 'cross'),
         icon: ICONS.cross,
         cost: costOf(tpl, tier, 'X'),
-        requires: tier === 1 ? [] : [nodeId(br.id, tier - 1, 'X', 0)],
+        requires: prevX,
         ops: tpl.crossBonus.map((o) => ({ ...o })),
         desc: 'Открывает следующий ярус.',
       };
@@ -212,7 +218,8 @@ export function openTier(tree: TreeData, owned: Set<string>): number {
   for (let t = 1; t <= 10; t++) {
     let reached = false;
     for (const [, list] of tree.byBranch) {
-      if (owned.has(nodeId(list[0]!.branch, t, 'X', 0))) reached = true;
+      const first = list[0];
+      if (first && owned.has(nodeId(first.branch, t, 'X', 0))) reached = true;
     }
     if (reached) open = Math.min(10, t + 1);
     else break;
@@ -271,9 +278,7 @@ export interface TreeGuide {
 
 export function guideLine(tree: TreeData, owned: Set<string>, archetype: string): TreeGuide {
   const br = tree.template.branches.find((b) => b.archetype === archetype);
-  if (!br) {
-    return { line: 'Проводник: ветвь не выбрана.', highlight: [] };
-  }
+  if (!br) return { line: 'Проводник: ветвь не выбрана.', highlight: [] };
   const tier = openTier(tree, owned);
   const candidates = tierNodes(tree, br.id, tier)
     .filter((n) => canBuy(n, owned))
