@@ -1,4 +1,6 @@
-import type { ArtifactDef, ArtifactDrop, ArtifactTemplate, Rarity } from './types';
+import type {
+  ArtifactDef, ArtifactDrop, ArtifactTemplate, ArtifactTierRow, Rarity,
+} from './types';
 import type { Rng } from './rng';
 
 function h(s: string): number {
@@ -58,6 +60,7 @@ export function rollItem(
 export function rollParams(def: ArtifactDef, rng: Rng): Record<string, number | string> {
   const out: Record<string, number | string> = {};
   const keys = Object.keys(def.rollPool);
+  if (keys.length === 0) return out;
   for (let i = 0; i < def.rolls; i++) {
     const key = keys[rng.int(0, keys.length - 1)];
     if (!key) continue;
@@ -68,7 +71,12 @@ export function rollParams(def: ArtifactDef, rng: Rng): Record<string, number | 
   return out;
 }
 
-export function dropTableFor(drop: ArtifactDrop): { tier: Rarity; w: number; itemId: string }[] {
+export interface ArtifactTierRef {
+  tier: Rarity;
+  itemId: string;
+}
+
+export function dropTableFor(drop: ArtifactDrop): ArtifactTierRow[] {
   return drop.table;
 }
 
@@ -82,11 +90,6 @@ export function pickTier(drop: ArtifactDrop, rng: Rng): ArtifactTierRef | null {
   }
   const last = drop.table[drop.table.length - 1];
   return last ? { tier: last.tier, itemId: last.itemId } : null;
-}
-
-export interface ArtifactTierRef {
-  tier: Rarity;
-  itemId: string;
 }
 
 export interface DropResult {
@@ -112,7 +115,8 @@ export function rollDrop(
   const ref = pickTier(drop, rng);
   if (!ref) return { defId: null, tier: null, rolls: {}, pityHit: false };
 
-  const def = artifacts.find((a) => a.id === ref.itemId) ?? rollItem(artifacts, ref.tier, rng);
+  const def =
+    artifacts.find((a) => a.id === ref.itemId) ?? rollItem(artifacts, ref.tier, rng);
   if (!def) return { defId: null, tier: null, rolls: {}, pityHit: false };
   return { defId: def.id, tier: def.tier, rolls: rollParams(def, rng), pityHit: false };
 }
