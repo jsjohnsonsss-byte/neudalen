@@ -1,0 +1,32 @@
+[
+  {
+    "id": "heavy_core",
+    "note": "Тяжёлое ядро: медленнее, но крепче",
+    "when": { "stat": "mass", "gte": 150 },
+    "apply": [
+      { "stat": "speed", "op": "mul", "value": 0.82 },
+      { "stat": "armor", "op": "add", "value": 0.1 }
+    ]
+  },
+  {
+    "id": "light_core",
+    "note": "Лёгкое ядро: быстрее, но хрупче",
+    "when": { "stat": "mass", "lte": 35 },
+    "apply": [
+      { "stat": "speed", "op": "mul", "value": 1.2 },
+      { "stat": "hp", "op": "mul", "value": 0.85 }
+    ]
+  },
+  {
+    "id": "el_fire_affinity",
+    "note": "Огненная жила: сильнее по био",
+    "when": { "tag": "element.fire" },
+    "apply": [{ "stat": "dmg", "op": "mul", "value": 1.05 }]
+  },
+  {
+    "id": "ice_on_ice",
+    "note": "Лёд бьёт лёд слабее",
+    "when": { "attackerTag": "element.ice", "targetTag": "element.ice" },
+    "apply": [{ "stat": "dmg", "op": "mul", "value": 0.9 }]
+  }
+]
