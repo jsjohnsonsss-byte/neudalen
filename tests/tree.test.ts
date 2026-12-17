@@ -9,7 +9,7 @@ beforeEach(() => {
 });
 
 import {
-  CARDS, TREE, TREE_TEMPLATE, defaultUnlockedCards, validateContent,
+  CARDS, HEROES, TREE, TREE_TEMPLATE, defaultUnlockedCards, validateContent,
 } from '../src/sim/content';
 import {
   buildTree, canBuy, costOf, describeOps, guideLine, nodeId, openTier,
@@ -37,7 +37,9 @@ describe('древо: структура', () => {
     for (let t = 1; t <= 10; t++) {
       const all = Array.from(TREE.nodes.values()).filter((n) => n.tier === t);
       const leaves = all.filter((n) => n.type === 'leaf').length;
-      const choice = all.filter((n) => n.type === 'mod' || n.type === 'card' || n.type === 'capstone').length;
+      const choice = all.filter(
+        (n) => n.type === 'mod' || n.type === 'card' || n.type === 'capstone'
+      ).length;
       expect(choice).toBeGreaterThan(0);
       expect(leaves / all.length).toBeLessThanOrEqual(0.4);
     }
@@ -92,7 +94,10 @@ describe('древо: покупка', () => {
   it('операции древа усиливают носителя', () => {
     const owned = new Set<string>([nodeId('strike', 1, 'A', 1), nodeId('strike', 1, 'A', 2)]);
     const plain = createRun(1, 'flow', { heroId: 'hero_scan_01' });
-    const boosted = createRun(1, 'flow', { heroId: 'hero_scan_01', bonusOps: treeBonusOps(TREE, owned) });
+    const boosted = createRun(1, 'flow', {
+      heroId: 'hero_scan_01',
+      bonusOps: treeBonusOps(TREE, owned),
+    });
     expect(boosted.player.stats.dmg).toBeGreaterThan(plain.player.stats.dmg);
     refreshStats(boosted);
     expect(boosted.player.stats.dmg).toBeGreaterThan(plain.player.stats.dmg);
@@ -100,10 +105,13 @@ describe('древо: покупка', () => {
 
   it('узел-карта и узел-носитель выдают разблокировки', () => {
     const list = TREE.byBranch.get('strike') ?? [];
-    const un = treeUnlocks(TREE, new Set<string>([
-      list.find((n) => n.type === 'card')!.id,
-      list.find((n) => n.type === 'hero')!.id,
-    ]));
+    const un = treeUnlocks(
+      TREE,
+      new Set<string>([
+        list.find((n) => n.type === 'card')!.id,
+        list.find((n) => n.type === 'hero')!.id,
+      ])
+    );
     expect(un.cards.length).toBe(1);
     expect(un.heroes.length).toBe(1);
     expect(CARDS.some((c) => c.id === un.cards[0])).toBe(true);
@@ -167,8 +175,14 @@ describe('древо: связка с картами', () => {
     const offers = buildOffers(
       CARDS,
       {
-        level: 9, taken: {}, lastRun: {}, dryDrafts: 0,
-        mainTag: 'kinetic', luck: 0, weights: {}, unlocked: ['card_dmg_01'],
+        level: 9,
+        taken: {},
+        lastRun: {},
+        dryDrafts: 0,
+        mainTag: 'kinetic',
+        luck: 0,
+        weights: {},
+        unlocked: ['card_dmg_01'],
       },
       new Rng(5)
     );
@@ -190,13 +204,23 @@ describe('древо: связка с картами', () => {
     const list = TREE.byBranch.get('spark') ?? TREE.byBranch.get('strike') ?? [];
     const node = list.find((n) => n.type === 'card');
     expect(node).toBeDefined();
+    expect(node!.cardId).toBeDefined();
     const unlocked = [...defaultUnlockedCards(), node!.cardId!];
     const rng = new Rng(77);
     const seen = new Set<string>();
     for (let i = 0; i < 40; i++) {
       const offers = buildOffers(
         CARDS,
-        { level: 18, taken: {}, lastRun: {}, dryDrafts: 0, mainTag: node!.cardId!, luck: 100, weights: {}, unlocked },
+        {
+          level: 18,
+          taken: {},
+          lastRun: {},
+          dryDrafts: 0,
+          mainTag: node!.cardId!,
+          luck: 100,
+          weights: {},
+          unlocked,
+        },
         rng
       );
       for (const o of offers) seen.add(o.id);
@@ -206,10 +230,16 @@ describe('древо: связка с картами', () => {
   });
 
   it('генератор древа детерминирован', () => {
-    const a = buildTree(TREE_TEMPLATE, CARDS);
-    const b = buildTree(TREE_TEMPLATE, CARDS);
-    expect(Array.from(a.nodes.keys()).sort().join(',')).toBe(Array.from(b.nodes.keys()).sort().join(','));
-    expect(a.nodes.get(nodeId('flow', 4, 'C', 2))!.name).toBe(b.nodes.get(nodeId('flow', 4, 'C', 2))!.name);
-    expect(a.nodes.get(nodeId('flow', 4, 'C', 2))!.cardId).toBe(b.nodes.get(nodeId('flow', 4, 'C', 2))!.cardId);
+    const a = buildTree(TREE_TEMPLATE, CARDS, HEROES);
+    const b = buildTree(TREE_TEMPLATE, CARDS, HEROES);
+    expect(Array.from(a.nodes.keys()).sort().join(',')).toBe(
+      Array.from(b.nodes.keys()).sort().join(',')
+    );
+    expect(a.nodes.get(nodeId('flow', 4, 'C', 2))!.name).toBe(
+      b.nodes.get(nodeId('flow', 4, 'C', 2))!.name
+    );
+    expect(a.nodes.get(nodeId('flow', 4, 'C', 2))!.cardId).toBe(
+      b.nodes.get(nodeId('flow', 4, 'C', 2))!.cardId
+    );
   });
 });
