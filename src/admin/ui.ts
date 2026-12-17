@@ -1,4 +1,7 @@
-import { ATTACKS, ACTIVES, BOSSES, CODEX_BY_ID, CONTENT_VERSION, HEROES, MODES, PALETTES } from '../sim/content';
+import {
+  ACTIVES, ATTACKS, BASE_MODES, BEHAVIOR_IDS_LIST, BOSSES, BOSS_BY_ID,
+  CARD_BY_ID, CODEX_BY_ID, CONTENT_VERSION, HEROES, MODES, PALETTES, TREE,
+} from './bindings';
 import { BEHAVIORS } from '../sim/behavior';
 import { AdminDraft } from './draft';
 import { renderReportHtml, type Report } from './report';
@@ -6,9 +9,11 @@ import { el, label, note, numInput, rangeInput, row, selInput, tagsInput, txtInp
 import { inspectSprite } from './sprite';
 import { drawRig } from '../render/rig';
 import { getSprite } from '../render/sprites';
-import type { EnemyDef, HeroDef, PaletteDef } from '../sim/types';
+import type { CampaignNode, EnemyDef, HeroDef, ModeDef, PaletteDef } from '../sim/types';
 
-type AdminTab = 'enemies' | 'heroes' | 'cards' | 'matrix' | 'modifiers' | 'publish';
+type AdminTab =
+  | 'enemies' | 'heroes' | 'cards' | 'modes' | 'campaign'
+  | 'tree' | 'matrix' | 'modifiers' | 'publish';
 
 const FAMILIES = ['malware', 'garbage', 'daemons', 'threads', 'bots', 'firewall', 'glitch', 'cryptid', 'admin'];
 const TIERS = ['trash', 'normal', 'elite', 'miniboss'];
@@ -18,12 +23,12 @@ const BEHAVIOR_IDS = BEHAVIORS.map((b) => b.id);
 const HEADS = ['hex', 'dot', 'ring', 'poly'];
 const TORSOS = ['taper', 'block', 'thin'];
 const CORES = ['ring', 'dot', 'broken'];
+const NETS = ['none', 'seed', 'pass'];
+const WINS = ['extract', 'survive', 'score', 'boss', 'records'];
+const NODE_KINDS = ['battle', 'elite', 'boss', 'silent'];
+const SILENTS = ['record', 'choose', 'rest'];
 
-const ENEMY_TABS = [
-  'Основное', 'Спрайт', 'Форма', 'Хитбокс', 'Поведение',
-  'Баланс', 'Характеристики', 'Кодекс', 'Публикация',
-];
-
+const ENEMY_TABS = ['Основное', 'Спрайт', 'Форма', 'Хитбокс', 'Поведение', 'Баланс', 'Характеристики', 'Кодекс', 'Публикация'];
 const HERO_TABS = ['Основное', 'Риг', 'Спрайт', 'Баланс', 'Публикация'];
 
 const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
@@ -31,6 +36,9 @@ const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', da
 function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK;
 }
+
+const TREE_TIER_COUNT = 10;
+const LANE_LIST = ['A', 'B', 'C', 'X'] as const;
 
 function injectStyle(): void {
   if (document.getElementById('admStyle')) return;
@@ -92,6 +100,9 @@ function injectStyle(): void {
   .admTable td, .admTable th { border:1px solid #1B2233; padding:4px 6px; text-align:center; }
   .admTable th { opacity:.6; font-weight:400; }
   .admSpriteOk { color:#39FF88; } .admSpriteBad { color:#FF2E88; }
+  .admCard { border:1px solid #1B2233; border-radius:8px; padding:10px; background:#0F1420; margin-bottom:8px; }
+  .admCardHead { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .admCardHead .grow { flex:1; font-size:12px; }
   `;
   document.head.appendChild(st);
 }
@@ -106,6 +117,9 @@ export function mountAdmin(
   let tab: AdminTab = 'enemies';
   let report: Report | null = null;
   let filterFamily = 'all';
+  let treeBranch = TREE.template.branches[0]?.id ?? 'strike';
+  let treeTier = 1;
+  let campChapter = 1;
 
   function render(): void {
     host.innerHTML = '';
@@ -148,7 +162,10 @@ export function mountAdmin(
       ['enemies', 'Сущности'],
       ['heroes', 'Носители'],
       ['cards', 'Карты'],
-      ['matrix', 'Матрица стихий'],
+      ['modes', 'Режимы'],
+      ['campaign', 'Контур'],
+      ['tree', 'Тракт'],
+      ['matrix', 'Матрица'],
       ['modifiers', 'Модификаторы'],
       ['publish', 'Публикация'],
     ];
@@ -166,6 +183,9 @@ export function mountAdmin(
     if (tab === 'enemies') body.appendChild(renderEnemies());
     else if (tab === 'heroes') body.appendChild(renderHeroes());
     else if (tab === 'cards') body.appendChild(renderCards());
+    else if (tab === 'modes') body.appendChild(renderModes());
+    else if (tab === 'campaign') body.appendChild(renderCampaign());
+    else if (tab === 'tree') body.appendChild(renderTree());
     else if (tab === 'matrix') body.appendChild(renderMatrix());
     else if (tab === 'modifiers') body.appendChild(renderModifiers());
     else body.appendChild(renderPublish());
@@ -184,7 +204,7 @@ export function mountAdmin(
         render();
       })
     );
-    filt.appendChild(note(`в описи: ${merged.length} · боссов в реестре: ${BOSSES.length} · атак: ${ATTACKS.length}`));
+    filt.appendChild(note(`сущностей ${merged.length} · боссов ${BOSSES.length} · атак ${ATTACKS.length}`));
     wrap.appendChild(filt);
 
     const grid = el('div', 'admGrid');
@@ -193,9 +213,7 @@ export function mountAdmin(
       const b = el('button', 'admEnt');
       b.appendChild(el('div', '', e.name));
       b.appendChild(el('div', 'id', e.id));
-      b.appendChild(
-        el('div', 'meta', `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`)
-      );
+      b.appendChild(el('div', 'meta', `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`));
       b.addEventListener('click', () => openEnemy(e.id));
       grid.appendChild(b);
     }
@@ -204,7 +222,7 @@ export function mountAdmin(
     const addBtn = el('button', 'admBtn', '+ новая сущность');
     addBtn.addEventListener('click', () => {
       const id = `new_${Math.random().toString(36).slice(2, 8)}`;
-      const def: EnemyDef = {
+      draft.addEnemy({
         id,
         name: 'Новая сущность',
         family: 'malware',
@@ -219,8 +237,7 @@ export function mountAdmin(
         color: '#FF2E88',
         behavior: 'seek_direct',
         form: { symmetry: 6, jitter: 12, spikes: 0, spin: 0.4 },
-      };
-      draft.addEnemy(def);
+      });
       render();
       openEnemy(id);
     });
@@ -231,18 +248,13 @@ export function mountAdmin(
   function renderHeroes(): HTMLElement {
     const wrap = el('div');
     const merged = draft.merged().heroes;
-    wrap.appendChild(
-      note(`носителей в описи: ${merged.length} · архетипов 10 · активов ${ACTIVES.length} · палитр ${PALETTES.length}`)
-    );
-
+    wrap.appendChild(note(`носителей ${merged.length} · активов ${ACTIVES.length} · палитр ${PALETTES.length}`));
     const grid = el('div', 'admGrid');
     for (const hh of merged) {
       const b = el('button', 'admEnt');
       b.appendChild(el('div', '', hh.name));
       b.appendChild(el('div', 'id', hh.id));
-      b.appendChild(
-        el('div', 'meta', `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`)
-      );
+      b.appendChild(el('div', 'meta', `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`));
       b.addEventListener('click', () => openHero(hh.id));
       grid.appendChild(b);
     }
@@ -258,11 +270,171 @@ export function mountAdmin(
       const b = el('button', 'admEnt');
       b.appendChild(el('div', '', c.name));
       b.appendChild(el('div', 'id', c.id));
-      b.appendChild(el('div', 'meta', `${c.cat} · ${c.rarity} · вес ${c.weight}`));
+      b.appendChild(el('div', 'meta', `${c.cat} · ${c.rarity} · вес ${c.weight}${c.default ? ' · старт' : ''}`));
       b.addEventListener('click', () => openCard(c.id));
       grid.appendChild(b);
     }
     wrap.appendChild(grid);
+    return wrap;
+  }
+
+  function renderModes(): HTMLElement {
+    const wrap = el('div');
+    const merged = draft.merged().modes;
+    wrap.appendChild(note(`режимов ${merged.length} · база ${BASE_MODES.length} · сетевых ${merged.filter((m) => m.net === 'seed').length}`));
+
+    for (const m of merged) {
+      const card = el('div', 'admCard');
+      const head = el('div', 'admCardHead');
+      head.appendChild(el('div', 'grow', `${m.name} · ${m.id}`));
+      const badge = el('div', 'meta', `${m.net ?? 'none'} · контур ${m.unlock?.chapter ?? 1}`);
+      badge.style.fontSize = '10px';
+      badge.style.opacity = '0.6';
+      head.appendChild(badge);
+      card.appendChild(head);
+
+      card.appendChild(row('Название', txtInput(m.name, (v) => draft.patchMode(m.id, { name: v }))));
+      card.appendChild(row('Длительность', numInput(m.durationSec, 20, 900, 10, (v) => draft.patchMode(m.id, { durationSec: v }))));
+      card.appendChild(row('Победа на', numInput(m.winSec, 10, 900, 10, (v) => draft.patchMode(m.id, { winSec: v }))));
+      card.appendChild(row('Одновременно', numInput(m.maxConcurrent, 10, 200, 5, (v) => draft.patchMode(m.id, { maxConcurrent: v }))));
+      card.appendChild(row('Множитель', numInput(m.modeMult, 0.5, 3, 0.05, (v) => draft.patchMode(m.id, { modeMult: v }))));
+      card.appendChild(row('Мутатор', numInput(m.mutatorChance, 0, 1, 0.05, (v) => draft.patchMode(m.id, { mutatorChance: v }))));
+      card.appendChild(row('Сеть', selInput(m.net ?? 'none', NETS, (v) => draft.patchMode(m.id, { net: v as ModeDef['net'] }))));
+      card.appendChild(row('Условие', selInput(m.win?.type ?? 'survive', WINS, (v) =>
+        draft.patchMode(m.id, { win: { type: v as NonNullable<ModeDef['win']>['type'], value: m.win?.value } })
+      )));
+      card.appendChild(row('Контур', numInput(m.unlock?.chapter ?? 1, 1, 12, 1, (v) => draft.patchMode(m.id, { unlock: { chapter: v } }))));
+      card.appendChild(row('Биты', numInput(m.rewards?.repeat?.bits ?? 0, 0, 2000, 5, (v) =>
+        draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), bits: v } } })
+      )));
+      card.appendChild(row('Импульсы', numInput(m.rewards?.repeat?.impulse ?? 0, 0, 300, 1, (v) =>
+        draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), impulse: v } } })
+      )));
+      card.appendChild(row('Пул', tagsInput(m.enemyPool, (v) => draft.patchMode(m.id, { enemyPool: v }))));
+
+      wrap.appendChild(card);
+    }
+    return wrap;
+  }
+
+  function renderCampaign(): HTMLElement {
+    const wrap = el('div');
+    const data = draft.campaign();
+    wrap.appendChild(note(`глав ${data.chapters.length} · финалов ${data.endings.length}`));
+
+    const chSel = el('div', 'admBar');
+    chSel.style.position = 'static';
+    chSel.appendChild(
+      selInput(String(campChapter), data.chapters.map((c) => String(c.index)), (v) => {
+        campChapter = Number(v);
+        render();
+      })
+    );
+    wrap.appendChild(chSel);
+
+    const ch = data.chapters.find((c) => c.index === campChapter);
+    if (!ch) return wrap;
+
+    const head = el('div', 'admCard');
+    head.appendChild(row('Имя главы', txtInput(ch.name, (v) => draft.patchChapter(ch.index, { name: v }))));
+    head.appendChild(row('Открывает', txtInput(ch.unlockMode ?? '', (v) => draft.patchChapter(ch.index, { unlockMode: v }))));
+    wrap.appendChild(head);
+
+    for (const n of ch.nodes) {
+      const card = el('div', 'admCard');
+      const h = el('div', 'admCardHead');
+      h.appendChild(el('div', 'grow', `${n.id} · ${n.kind}`));
+      const del = el('button', 'admBtn bad', 'Убрать');
+      del.addEventListener('click', () => {
+        draft.removeNode(ch.index, n.id);
+        render();
+      });
+      h.appendChild(del);
+      card.appendChild(h);
+
+      card.appendChild(row('Заголовок', txtInput(n.title, (v) => draft.patchNode(ch.index, n.id, { title: v }))));
+      card.appendChild(row('Строка', txtInput(n.line, (v) => draft.patchNode(ch.index, n.id, { line: v }))));
+      card.appendChild(row('Вид', selInput(n.kind, NODE_KINDS, (v) => draft.patchNode(ch.index, n.id, { kind: v as CampaignNode['kind'] }))));
+      card.appendChild(row('Режим', txtInput(n.mode ?? '', (v) => draft.patchNode(ch.index, n.id, { mode: v }))));
+      card.appendChild(row('Босс', txtInput(n.boss ?? '', (v) => draft.patchNode(ch.index, n.id, { boss: v }))));
+      card.appendChild(row('Тихий', selInput(n.silent ?? 'record', SILENTS, (v) => draft.patchNode(ch.index, n.id, { silent: v as CampaignNode['silent'] }))));
+      card.appendChild(row('Цель', numInput(n.target ?? 0, 0, 5000, 10, (v) => draft.patchNode(ch.index, n.id, { target: v }))));
+      card.appendChild(row('Биты', numInput(n.reward?.bits ?? 0, 0, 5000, 10, (v) =>
+        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), bits: v } })
+      )));
+      card.appendChild(row('Импульсы', numInput(n.reward?.impulse ?? 0, 0, 500, 1, (v) =>
+        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), impulse: v } })
+      )));
+      card.appendChild(row('Карта', txtInput(n.reward?.card ?? '', (v) =>
+        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), card: v || undefined } })
+      )));
+      card.appendChild(row('Носитель', txtInput(n.reward?.hero ?? '', (v) =>
+        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), hero: v || undefined } })
+      )));
+
+      wrap.appendChild(card);
+    }
+
+    const addNode = el('button', 'admBtn', '+ узел в главу');
+    addNode.addEventListener('click', () => {
+      draft.addNode(ch.index);
+      render();
+    });
+    wrap.appendChild(addNode);
+
+    wrap.appendChild(label('Финалы'));
+    for (const e of data.endings) {
+      const card = el('div', 'admCard');
+      card.appendChild(note(`${e.key} · ${e.title} · статус ${e.status}`));
+      wrap.appendChild(card);
+    }
+
+    wrap.appendChild(note('Ссылки на боссов и карты проверяются гейтами G-REF-05…08 при публикации.'));
+    return wrap;
+  }
+
+  function renderTree(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(note(`всего узлов ${TREE.nodes.size} · стоимость считается по шаблону и не редактируется вручную`));
+
+    const sel = el('div', 'admBar');
+    sel.style.position = 'static';
+    sel.appendChild(
+      selInput(treeBranch, TREE.template.branches.map((b) => b.id), (v) => {
+        treeBranch = v;
+        render();
+      })
+    );
+    sel.appendChild(
+      selInput(String(treeTier), Array.from({ length: TREE_TIER_COUNT }, (_, i) => String(i + 1)), (v) => {
+        treeTier = Number(v);
+        render();
+      })
+    );
+    wrap.appendChild(sel);
+
+    const list = (TREE.byBranch.get(treeBranch) ?? []).filter((n) => n.tier === treeTier);
+    for (const lane of LANE_LIST) {
+      const laneNodes = list.filter((n) => n.lane === lane).sort((a, b) => a.pos - b.pos);
+      if (laneNodes.length === 0) continue;
+      wrap.appendChild(label(`дорожка ${lane}`));
+      for (const n of laneNodes) {
+        const card = el('div', 'admCard');
+        card.appendChild(note(`${n.id} · ${n.type} · ${n.cost} импульсов · требует ${n.requires.join(', ') || '—'}`));
+        card.appendChild(row('Имя', txtInput(n.name, (v) => {
+          const node = TREE.nodes.get(n.id);
+          if (node) node.name = v;
+        })));
+        card.appendChild(row('Описание', txtInput(n.desc, (v) => {
+          const node = TREE.nodes.get(n.id);
+          if (node) node.desc = v;
+        })));
+        card.appendChild(note(n.cardId ? `карта: ${n.cardId}` : n.heroId ? `носитель: ${n.heroId}` : 'без выдачи'));
+        wrap.appendChild(card);
+      }
+    }
+
+    wrap.appendChild(note('Правки узлов живут до перезагрузки: структура генерируется из шаблона. Меняй шаблон и публикуй.'));
     return wrap;
   }
 
@@ -293,6 +465,7 @@ export function mountAdmin(
     body.appendChild(row('Стаков', numInput(card.stack, 1, 20, 1, (v) => draft.patchCard(id, { stack: v }))));
     body.appendChild(row('С уровня', numInput(card.minLevel, 1, 30, 1, (v) => draft.patchCard(id, { minLevel: v }))));
     body.appendChild(row('Теги', tagsInput(card.tags, (v) => draft.patchCard(id, { tags: v }))));
+    body.appendChild(row('Стартовая', txtInput(card.default ? 'да' : 'нет', (v) => draft.patchCard(id, { default: v.trim().toLowerCase() === 'да' }))));
 
     body.appendChild(label('Эффекты (JSON)'));
     const ta = el('textarea', 'admInput');
@@ -307,7 +480,6 @@ export function mountAdmin(
       }
     });
     body.appendChild(ta);
-    body.appendChild(note('Формат: [{"stat":"dmg","op":"mul","value":1.12}]'));
 
     ov.appendChild(body);
     host.appendChild(ov);
@@ -320,7 +492,6 @@ export function mountAdmin(
 
     let activeTab = 0;
     const ov = el('div', 'admOverlay');
-
     const bar = el('div', 'admModalBar');
     bar.appendChild(el('div', 'grow', def.name));
     const checkBtn = el('button', 'admBtn', 'Проверить');
@@ -340,11 +511,11 @@ export function mountAdmin(
     const tabs = el('div', 'admTabs');
     const body = el('div', 'admBody');
 
-    function redrawBody(): void {
+    function redraw(): void {
       body.innerHTML = '';
       const fresh = draft.merged().enemies.find((e) => e.id === id) ?? def;
       if (activeTab === 0) body.appendChild(tabBasic(fresh));
-      else if (activeTab === 1) body.appendChild(tabSprite(fresh.id, fresh.color, previewFor(fresh)));
+      else if (activeTab === 1) body.appendChild(spriteBlock(fresh.id, previewFor(fresh), fresh.color));
       else if (activeTab === 2) body.appendChild(tabForm(fresh));
       else if (activeTab === 3) body.appendChild(tabHitbox(fresh));
       else if (activeTab === 4) body.appendChild(tabBehavior(fresh));
@@ -359,14 +530,14 @@ export function mountAdmin(
       b.addEventListener('click', () => {
         activeTab = i;
         tabs.querySelectorAll('.admTab').forEach((n, k) => n.classList.toggle('on', k === i));
-        redrawBody();
+        redraw();
       });
       tabs.appendChild(b);
     });
 
     ov.appendChild(tabs);
     ov.appendChild(body);
-    redrawBody();
+    redraw();
     host.appendChild(ov);
   }
 
@@ -377,7 +548,6 @@ export function mountAdmin(
 
     let activeTab = 0;
     const ov = el('div', 'admOverlay');
-
     const bar = el('div', 'admModalBar');
     bar.appendChild(el('div', 'grow', def.name));
     const checkBtn = el('button', 'admBtn', 'Проверить');
@@ -397,12 +567,12 @@ export function mountAdmin(
     const tabs = el('div', 'admTabs');
     const body = el('div', 'admBody');
 
-    function redrawBody(): void {
+    function redraw(): void {
       body.innerHTML = '';
       const fresh = draft.merged().heroes.find((x) => x.id === id) ?? def;
       if (activeTab === 0) body.appendChild(heroBasic(fresh));
       else if (activeTab === 1) body.appendChild(heroRig(fresh));
-      else if (activeTab === 2) body.appendChild(tabSprite(fresh.id, paletteOf(fresh.rig.palette).main, heroPreview(fresh)));
+      else if (activeTab === 2) body.appendChild(spriteBlock(fresh.id, heroPreview(fresh), paletteOf(fresh.rig.palette).main));
       else if (activeTab === 3) body.appendChild(heroBalance(fresh));
       else body.appendChild(heroPublish(fresh));
     }
@@ -412,14 +582,14 @@ export function mountAdmin(
       b.addEventListener('click', () => {
         activeTab = i;
         tabs.querySelectorAll('.admTab').forEach((n, k) => n.classList.toggle('on', k === i));
-        redrawBody();
+        redraw();
       });
       tabs.appendChild(b);
     });
 
     ov.appendChild(tabs);
     ov.appendChild(body);
-    redrawBody();
+    redraw();
     host.appendChild(ov);
   }
 
@@ -432,8 +602,7 @@ export function mountAdmin(
       g.fillRect(0, 0, canvas.width, canvas.height);
 
       const url = draft.pack.sprites[e.id];
-      const mode = draft.pack.spriteMode[e.id] ?? 'procedural';
-      if (mode === 'uploaded' && url) {
+      if ((draft.pack.spriteMode[e.id] ?? 'procedural') === 'uploaded' && url) {
         const img = getSprite(url);
         if (img) {
           g.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -487,8 +656,7 @@ export function mountAdmin(
       g.fillRect(0, 0, canvas.width, canvas.height);
 
       const url = draft.pack.sprites[hh.id];
-      const mode = draft.pack.spriteMode[hh.id] ?? 'procedural';
-      if (mode === 'uploaded' && url) {
+      if ((draft.pack.spriteMode[hh.id] ?? 'procedural') === 'uploaded' && url) {
         const img = getSprite(url);
         if (img) {
           g.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -496,8 +664,7 @@ export function mountAdmin(
         }
       }
 
-      const pal = paletteOf(hh.rig.palette);
-      drawRig(g, hh.rig, pal, {
+      drawRig(g, hh.rig, paletteOf(hh.rig.palette), {
         x: canvas.width / 2,
         y: canvas.height / 2 + 10,
         scale: 3.2,
@@ -506,10 +673,6 @@ export function mountAdmin(
         alpha: 1,
         flash: 0,
       });
-
-      g.fillStyle = 'rgba(230,237,243,0.35)';
-      g.font = '12px ui-monospace, monospace';
-      g.fillText(hh.id, 10, canvas.height - 12);
     };
   }
 
@@ -520,8 +683,7 @@ export function mountAdmin(
   ): HTMLElement {
     const w = el('div');
     w.appendChild(label('Спрайт'));
-    const mode = draft.pack.spriteMode[id] ?? 'procedural';
-    w.appendChild(note(`режим отрисовки: ${mode === 'uploaded' ? 'спрайт' : 'контур / риг'}`));
+    w.appendChild(note(`режим: ${(draft.pack.spriteMode[id] ?? 'procedural') === 'uploaded' ? 'спрайт' : 'контур / риг'}`));
 
     const canvas = el('canvas', 'admPreview');
     canvas.width = 256;
@@ -551,7 +713,7 @@ export function mountAdmin(
             checksBox.appendChild(note('спрайт принят, контур остаётся запасным'));
             preview(canvas);
           } else {
-            checksBox.appendChild(note('загрузка отклонена: исправь замечания выше'));
+            checksBox.appendChild(note('загрузка отклонена'));
           }
         })
         .catch(() => {
@@ -570,12 +732,8 @@ export function mountAdmin(
       preview(canvas);
     });
     w.appendChild(remove);
-    w.appendChild(note(`цвет контура: ${color} · условия: 256×256, альфа, персонаж в 80%, до 400 КБ`));
+    w.appendChild(note(`цвет контура ${color} · 256×256, альфа, 80%, до 400 КБ`));
     return w;
-  }
-
-  function tabSprite(id: string, color: string, preview: (canvas: HTMLCanvasElement) => void): HTMLElement {
-    return spriteBlock(id, preview, color);
   }
 
   function tabBasic(e: EnemyDef): HTMLElement {
@@ -601,16 +759,14 @@ export function mountAdmin(
 
     const upd = (patch: Partial<EnemyDef['form']>): void => {
       const cur = draft.merged().enemies.find((x) => x.id === e.id)?.form ?? e.form;
-      const next = { ...cur, ...patch };
-      draft.patchEnemy(e.id, { form: next });
+      draft.patchEnemy(e.id, { form: { ...cur, ...patch } });
       paint(canvas);
     };
 
     w.appendChild(row('Симметрия', rangeInput(e.form.symmetry, 3, 12, 1, (v) => upd({ symmetry: v }))));
-    w.appendChild(row('Дрожание, %', rangeInput(e.form.jitter, 0, 45, 1, (v) => upd({ jitter: v }))));
+    w.appendChild(row('Дрожание', rangeInput(e.form.jitter, 0, 45, 1, (v) => upd({ jitter: v }))));
     w.appendChild(row('Шипы', rangeInput(e.form.spikes, 0, 12, 1, (v) => upd({ spikes: v }))));
     w.appendChild(row('Вращение', rangeInput(e.form.spin, 0, 2, 0.1, (v) => upd({ spin: v }))));
-    w.appendChild(note('Форма — запасной вариант: если спрайт не загружен, игра рисует контур.'));
     return w;
   }
 
@@ -618,7 +774,6 @@ export function mountAdmin(
     const w = el('div');
     w.appendChild(label('Хитбокс'));
     w.appendChild(row('Радиус', numInput(e.radius, 4, 120, 1, (v) => draft.patchEnemy(e.id, { radius: v }))));
-    w.appendChild(note('Пока круг по радиусу. Полигон и точка опоры — позже.'));
     return w;
   }
 
@@ -626,25 +781,11 @@ export function mountAdmin(
     const w = el('div');
     w.appendChild(label('Поведение'));
     w.appendChild(
-      row(
-        'Пресет',
-        selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) =>
-          draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] })
-        )
-      )
+      row('Пресет', selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) => draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] })))
     );
-    const list = el('div', 'admCheck');
     for (const b of BEHAVIORS) {
-      list.appendChild(
-        note(
-          `${b.id} · скорость ×${b.speedMul} · дистанция ${b.keepDist}${b.shot ? ' · стрельба' : ''}${
-            b.dash ? ' · рывок' : ''
-          }${b.spawnOnDeath ? ' · делится' : ''}`
-        )
-      );
+      w.appendChild(note(`${b.id} · ×${b.speedMul} · дист ${b.keepDist}${b.shot ? ' · стрельба' : ''}${b.dash ? ' · рывок' : ''}${b.spawnOnDeath ? ' · делится' : ''}`));
     }
-    w.appendChild(list);
-    w.appendChild(note('Пресеты общие для всех сущностей: правка поведения меняет тысячи врагов сразу.'));
     return w;
   }
 
@@ -663,8 +804,7 @@ export function mountAdmin(
     const w = el('div');
     w.appendChild(label('Характеристики и теги'));
     w.appendChild(row('Теги', tagsInput(e.tags, (v) => draft.patchEnemy(e.id, { tags: v }))));
-    w.appendChild(note('Теги управляют матрицей стихий и модификаторами: element.fire, element.ice, terrain.ash.'));
-    w.appendChild(note('Масса и предрасположенности настраиваются в разделе «Модификаторы».'));
+    w.appendChild(note('Теги управляют матрицей стихий: element.fire, element.ice, terrain.ash.'));
     return w;
   }
 
@@ -673,41 +813,36 @@ export function mountAdmin(
     w.appendChild(label('Кодекс'));
     const entry = CODEX_BY_ID.get(id);
     if (!entry) {
-      w.appendChild(note('Запись не найдена: сущность не попала в опись.'));
+      w.appendChild(note('запись не найдена'));
       return w;
     }
-    w.appendChild(note(`номер: ${entry.number} · тип: ${entry.kind} · семейство: ${entry.family}`));
-    w.appendChild(note(`открытие: ${entry.unlock.type} = ${String(entry.unlock.value)}`));
+    w.appendChild(note(`номер ${entry.number} · ${entry.kind} · открытие ${entry.unlock.type} = ${String(entry.unlock.value)}`));
     w.appendChild(row('Строка 1', txtInput(entry.lines[0], (v) => draft.setCodexLine(id, 0, v))));
     w.appendChild(row('Строка 2', txtInput(entry.lines[1], (v) => draft.setCodexLine(id, 1, v))));
-    w.appendChild(note('До 90 знаков на строку. Тон сухой, без эпитетов.'));
     return w;
   }
 
   function tabPublishEntity(e: EnemyDef): HTMLElement {
     const w = el('div');
     w.appendChild(label('Публикация'));
-    w.appendChild(note(`сущность: ${e.id}`));
-    w.appendChild(note(`версия контента: ${draft.pack.version}`));
+    w.appendChild(note(`сущность ${e.id} · версия ${draft.pack.version}`));
     const del = el('button', 'admBtn bad', 'Удалить сущность');
     del.addEventListener('click', () => {
       draft.removeEnemy(e.id);
       render();
     });
     w.appendChild(del);
-    w.appendChild(note('Удаление проверяется гейтом G-REF-01: если на сущность ссылается режим, публикация заблокируется.'));
     return w;
   }
 
   function heroBasic(hh: HeroDef): HTMLElement {
     const w = el('div');
     w.appendChild(label('Основное'));
-    w.appendChild(note(`архетип: ${hh.archetype} · индекс ${hh.index} · ${hh.rarity} · тег ${hh.tag}`));
+    w.appendChild(note(`архетип ${hh.archetype} · индекс ${hh.index} · ${hh.rarity} · тег ${hh.tag}`));
     w.appendChild(row('Имя', txtInput(hh.name, (v) => draft.patchHero(hh.id, { name: v }))));
     w.appendChild(row('Лор 1', txtInput(hh.lore[0], (v) => draft.patchHero(hh.id, { lore: [v, hh.lore[1]] }))));
     w.appendChild(row('Лор 2', txtInput(hh.lore[1], (v) => draft.patchHero(hh.id, { lore: [hh.lore[0], v] }))));
     w.appendChild(row('Актив', selInput(hh.activeId, ACTIVES.map((a) => a.id), (v) => draft.patchHero(hh.id, { activeId: v }))));
-    w.appendChild(note('Актив — одна кнопка в забеге. Меняется без кода.'));
     return w;
   }
 
@@ -723,8 +858,7 @@ export function mountAdmin(
 
     const cur = draft.merged().heroes.find((x) => x.id === hh.id) ?? hh;
     const upd = (patch: Partial<HeroDef['rig']>): void => {
-      const next = { ...cur.rig, ...patch };
-      draft.patchHero(hh.id, { rig: next });
+      draft.patchHero(hh.id, { rig: { ...cur.rig, ...patch } });
       paint(canvas);
     };
 
@@ -738,7 +872,6 @@ export function mountAdmin(
     w.appendChild(row('Качание', rangeInput(cur.rig.sway, 0, 12, 1, (v) => upd({ sway: v }))));
     w.appendChild(row('Шаг', rangeInput(cur.rig.stride, 0, 40, 1, (v) => upd({ stride: v }))));
     w.appendChild(row('Дыхание', rangeInput(cur.rig.bob, 0, 8, 1, (v) => upd({ bob: v }))));
-    w.appendChild(note('Спрайт подключается на вкладке «Спрайт» и заменяет риг, риг остаётся запасным.'));
     return w;
   }
 
@@ -762,24 +895,20 @@ export function mountAdmin(
     ];
     for (const [key, name, min, max, step] of stats) {
       w.appendChild(
-        row(
-          name,
-          numInput(cur.stats[key], min, max, step, (v) =>
-            draft.patchHero(hh.id, { stats: { ...cur.stats, [key]: v } })
-          )
-        )
+        row(name, numInput(cur.stats[key], min, max, step, (v) =>
+          draft.patchHero(hh.id, { stats: { ...cur.stats, [key]: v } })
+        ))
       );
     }
-    w.appendChild(note('Бюджет всех 50 носителей должен отличаться не более чем на 18% — это проверяется при публикации.'));
+    w.appendChild(note('Бюджет всех носителей не должен отличаться больше чем на 18%.'));
     return w;
   }
 
   function heroPublish(hh: HeroDef): HTMLElement {
     const w = el('div');
     w.appendChild(label('Публикация'));
-    w.appendChild(note(`носитель: ${hh.id}`));
-    w.appendChild(note(`версия контента: ${draft.pack.version}`));
-    w.appendChild(note(`всего носителей: ${HEROES.length} · режимов: ${MODES.length}`));
+    w.appendChild(note(`носитель ${hh.id} · версия ${draft.pack.version}`));
+    w.appendChild(note(`всего носителей ${HEROES.length} · режимов ${MODES.length} · боссов ${BOSSES.length}`));
     return w;
   }
 
@@ -798,9 +927,8 @@ export function mountAdmin(
       tr.appendChild(el('td', '', a));
       for (const b of els) {
         const td = el('td');
-        if (a === b) {
-          td.textContent = '—';
-        } else {
+        if (a === b) td.textContent = '—';
+        else {
           const inp = numInput(draft.pack.matrix.vs[a]?.[b] ?? 1, 0.5, 2, 0.05, (v) => draft.setMatrixValue(a, b, v));
           inp.style.minHeight = '28px';
           inp.style.fontSize = '11px';
@@ -870,7 +998,6 @@ export function mountAdmin(
       render();
     });
     w.appendChild(add);
-    w.appendChild(note('Условия: stat, tag, attackerTag, targetTag, phase, hpPct, combo. Действия: add, mul, set.'));
     return w;
   }
 
@@ -880,8 +1007,9 @@ export function mountAdmin(
     const merged = draft.merged();
     w.appendChild(
       note(
-        `опубликованная версия: v${draft.pack.version} · черновик: v${draft.pack.version + 1} · ` +
-          `сущностей ${merged.enemies.length} · носителей ${merged.heroes.length} · карт ${merged.cards.length}`
+        `версия v${draft.pack.version} → черновик v${draft.pack.version + 1} · ` +
+          `сущностей ${merged.enemies.length} · носителей ${merged.heroes.length} · ` +
+          `карт ${merged.cards.length} · режимов ${merged.modes.length}`
       )
     );
 
@@ -900,8 +1028,14 @@ export function mountAdmin(
     } else {
       w.appendChild(note('Нажми «Проверить», чтобы увидеть отчёт до применения.'));
     }
+
+    w.appendChild(note(`боссы в реестре: ${BOSSES.map((b) => b.id).slice(0, 4).join(', ')} и другие`));
     return w;
   }
+
+  void BOSS_BY_ID;
+  void CARD_BY_ID;
+  void BEHAVIOR_IDS_LIST;
 
   return {
     open(): void {
