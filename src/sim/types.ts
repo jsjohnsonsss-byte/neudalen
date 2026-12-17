@@ -143,3 +143,115 @@ export interface CodexEntry {
   color: string;
   form: EnemyForm;
 }
+
+export interface HeroStats {
+  hp: number;
+  speed: number;
+  dmg: number;
+  rate: number;
+  area: number;
+  range: number;
+  crit: number;
+  pickup: number;
+  armor: number;
+  luck: number;
+  mass: number;
+  regen: number;
+}
+
+export interface ArchetypeDef {
+  id: string;
+  name: string;
+  note: string;
+  stats: HeroStats;
+}
+
+export interface RigParams {
+  head: 'hex' | 'dot' | 'ring' | 'poly';
+  torso: 'taper' | 'block' | 'thin';
+  core: 'ring' | 'dot' | 'broken';
+  limbs: number;
+  palette: string;
+  height: number;
+  shoulders: number;
+  cape: boolean;
+  sway: number;
+  stride: number;
+  bob: number;
+}
+
+export interface PaletteDef {
+  id: string;
+  main: string;
+  accent: string;
+  dark: string;
+}
+
+export interface PassiveDef {
+  id: string;
+  note: string;
+  ops?: ModOp[];
+  rerolls?: number;
+  offers?: number;
+}
+
+export interface ActiveDef {
+  id: string;
+  name: string;
+  cooldownSec: number;
+  durationSec: number;
+  ops: ModOp[];
+  instant?: 'reroll';
+  note: string;
+}
+
+export interface HeroMul {
+  hp?: number;
+  speed?: number;
+  dmg?: number;
+  rate?: number;
+  area?: number;
+  range?: number;
+  crit?: number;
+  pickup?: number;
+  armor?: number;
+  luck?: number;
+  mass?: number;
+  regen?: number;
+}
+
+export interface HeroDef {
+  id: string;
+  name: string;
+  archetype: string;
+  index: number;
+  rarity: Rarity;
+  unlock: { type: 'default' | 'achievement' | 'shop' | 'season' | 'clan' | 'mythic' };
+  tag: string;
+  mul: HeroMul;
+  stats: HeroStats;
+  passive: PassiveDef;
+  activeId: string;
+  startItem: string;
+  rig: RigParams;
+  lore: [string, string];
+}
+
+export type FxRenderer =
+  | 'glitchIn' | 'glitchOut' | 'rift'
+  | 'materialize' | 'bootUp' | 'dissolve' | 'fade';
+
+export interface FxDef {
+  renderer: FxRenderer;
+  durMs: number;
+  params: Record<string, number | string>;
+}
+
+export interface FxSet {
+  default: FxDef;
+  byFamily: Partial<Record<Family, FxDef>>;
+  hero: FxDef;
+  boss: FxDef;
+  despawn: FxDef;
+  lowFx: FxDef;
+}
