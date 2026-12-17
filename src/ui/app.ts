@@ -9,7 +9,7 @@ import {
 } from '../sim/content';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
-  chapterOf, endingOf, eligibleModes, highestCleared, isCampaignFinished,
+  chapterOf, endingOf, highestCleared, isCampaignFinished,
   modeNetLabel, modeUnlocked, nodeProgressLabel,
 } from '../sim/campaign';
 import { commitRun } from '../store/progress';
@@ -18,9 +18,19 @@ import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 import { mountTree } from './tree';
 import { mountCampaign } from './campaign';
+import { mountEconomy } from './economy';
+import { mountAchievements } from './achievements';
 import type { CampaignNode, ModeDef } from '../sim/types';
 
-interface Joy { id: number; ox: number; oy: number; x: number; y: number; active: boolean }
+interface Joy {
+  id: number;
+  ox: number;
+  oy: number;
+  x: number;
+  y: number;
+  active: boolean;
+}
+
 type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
 export function mountApp(root: HTMLElement): void {
@@ -34,9 +44,11 @@ export function mountApp(root: HTMLElement): void {
       <button class="pause" id="pause">II</button>
       <button class="pause" id="skill" style="top:auto;bottom:20px;right:16px;width:64px;height:64px;border-radius:32px;font-size:11px">AC</button>
       <div class="overlay" id="overlay"></div>
-      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
       <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
       <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17" hidden></div>
+      <div class="ecoHost" id="eco" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div class="achHost" id="ach" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
@@ -47,7 +59,12 @@ export function mountApp(root: HTMLElement): void {
   const adminHost = root.querySelector<HTMLElement>('#admin');
   const treeHost = root.querySelector<HTMLElement>('#tree');
   const camHost = root.querySelector<HTMLElement>('#cam');
-  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost || !treeHost || !camHost) return;
+  const ecoHost = root.querySelector<HTMLElement>('#eco');
+  const achHost = root.querySelector<HTMLElement>('#ach');
+  if (
+    !canvas || !hud || !overlay || !pauseBtn || !skillBtn ||
+    !adminHost || !treeHost || !camHost || !ecoHost || !achHost
+  ) return;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -59,6 +76,8 @@ export function mountApp(root: HTMLElement): void {
   let adminOpen = false;
   let treeOpen = false;
   let camOpen = false;
+  let ecoOpen = false;
+  let achOpen = false;
   let overlayKind: OverlayKind = 'none';
   let screenEnteredAt = performance.now();
   let lastCommitted: RunState | null = null;
@@ -66,12 +85,34 @@ export function mountApp(root: HTMLElement): void {
   let passPending: { score: number; heroId: string; seed: number } | null = null;
   let pendingCampaign: { chapter: number; node: number } | null = null;
 
+  function anyPanel(): boolean {
+    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen;
+  }
+
   const admin = mountAdmin(adminHost, {
     onClose: () => {
       adminOpen = false;
       adminHost.hidden = true;
       state = null;
       paused = false;
+      showHub();
+    },
+  });
+
+  const eco = mountEconomy(ecoHost, {
+    onClose: () => {
+      ecoOpen = false;
+      ecoHost.hidden = true;
+      ecoHost.innerHTML = '';
+      showHub();
+    },
+  });
+
+  const ach = mountAchievements(achHost, {
+    onClose: () => {
+      achOpen = false;
+      achHost.hidden = true;
+      achHost.innerHTML = '';
       showHub();
     },
   });
@@ -109,14 +150,18 @@ export function mountApp(root: HTMLElement): void {
   window.addEventListener('resize', resize);
   resize();
 
-  function startRun(modeId: string, extra?: { bossId?: string; nodeId?: string; chapter?: number; node?: number }): void {
+  function startRun(
+    modeId: string,
+    extra?: { bossId?: string; nodeId?: string; chapter?: number; node?: number; seed?: number }
+  ): void {
     const owned = new Set(repo.state.prog.nodes);
     const bonusOps = treeBonusOps(TREE as TreeData, owned);
     const unlocked = Array.from(new Set([...defaultUnlockedCards(), ...repo.state.prog.cards]));
-    pendingCampaign = extra?.chapter !== undefined && extra?.node !== undefined
-      ? { chapter: extra.chapter, node: extra.node }
-      : null;
-    state = createRun(Math.floor(Math.random() * 1e9), modeId, {
+    pendingCampaign =
+      extra?.chapter !== undefined && extra?.node !== undefined
+        ? { chapter: extra.chapter, node: extra.node }
+        : null;
+    state = createRun(extra?.seed ?? Math.floor(Math.random() * 1e9), modeId, {
       heroId,
       bonusOps,
       unlockedCards: unlocked,
@@ -177,12 +222,11 @@ export function mountApp(root: HTMLElement): void {
       modes: MODES,
       progress: progress(),
       onEnter: (node: CampaignNode, chapter: number, index: number) => {
-        const mode = node.mode ?? 'campaign';
         camOpen = false;
         camHost!.hidden = true;
         camHost!.innerHTML = '';
         camMount = null;
-        startRun(mode, {
+        startRun(node.mode ?? 'campaign', {
           bossId: node.boss,
           nodeId: node.id,
           chapter,
@@ -195,9 +239,12 @@ export function mountApp(root: HTMLElement): void {
         if (node.reward?.card) repo.unlockCard(node.reward.card);
         if (node.reward?.hero) repo.unlockHero(node.reward.hero);
         const ch = chapterOf(CAMPAIGN, chapter);
-        const nextNode = index + 1 >= (ch?.nodes.length ?? 0) ? 0 : index + 1;
-        const nextChapter = index + 1 >= (ch?.nodes.length ?? 0) ? chapter + 1 : chapter;
-        repo.campaignAdvance(Math.min(12, nextChapter), nextNode, node.id);
+        const last = index + 1 >= (ch?.nodes.length ?? 0);
+        repo.campaignAdvance(
+          last ? Math.min(12, chapter + 1) : chapter,
+          last ? 0 : index + 1,
+          node.id
+        );
         camMount?.open();
       },
       onEnding: (key: string) => {
@@ -219,6 +266,18 @@ export function mountApp(root: HTMLElement): void {
       },
     });
     camMount.open();
+  }
+
+  function openEconomy(): void {
+    ecoOpen = true;
+    setOverlay('none');
+    eco.open();
+  }
+
+  function openAchievements(): void {
+    achOpen = true;
+    setOverlay('none');
+    ach.open();
   }
 
   function openAdmin(): void {
@@ -265,7 +324,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function showHub(): void {
-    if (treeOpen || camOpen || adminOpen) return;
+    if (anyPanel()) return;
     const p = progress();
     const top = highestCleared(CAMPAIGN, p);
     const finished = isCampaignFinished(CAMPAIGN, p);
@@ -290,6 +349,8 @@ export function mountApp(root: HTMLElement): void {
        <div class="row">
          <button class="btn" id="openCampaign">${T.contourOpen}</button>
          <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
+         <button class="btn ghost" id="openEco">${T.econOpen} · ${w.bits}</button>
+         <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
        </div>
        ${finished ? '<div class="sub" style="color:#39FF88">контур пройден</div>' : ''}
        <div class="sub">${T.modesTitle} · ${T.modesLead}</div>
@@ -304,10 +365,17 @@ export function mountApp(root: HTMLElement): void {
       if (!guardOk()) return;
       openCampaign();
     });
-
     overlay!.querySelector<HTMLButtonElement>('#openTree')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openTree();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openEco')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openEconomy();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openAch')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openAchievements();
     });
 
     overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
@@ -328,8 +396,6 @@ export function mountApp(root: HTMLElement): void {
         startRun(id);
       });
     });
-
-    void eligibleModes;
   }
 
   function showPause(): void {
@@ -356,8 +422,10 @@ export function mountApp(root: HTMLElement): void {
   function showDraft(s: RunState): void {
     if (!s.offers) return;
     const cards = s.offers
-      .map((c, i) => `<button class="card ${c.rarity}" data-i="${i}">
-        <div class="n">${c.name}</div><div class="d">${c.desc}</div></button>`)
+      .map(
+        (c, i) => `<button class="card ${c.rarity}" data-i="${i}">
+          <div class="n">${c.name}</div><div class="d">${c.desc}</div></button>`
+      )
       .join('');
     setOverlay(
       'draft',
@@ -388,9 +456,10 @@ export function mountApp(root: HTMLElement): void {
 
     if (lastCommitted !== s) {
       lastCommitted = s;
-      commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
-      if (win && mode?.rewards?.repeat?.card) repo.unlockCard(mode.rewards.repeat.card);
-      if (win && mode?.rewards?.repeat?.hero) repo.unlockHero(mode.rewards.repeat.hero);
+      const res = commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
+      if (res.ticketReady) {
+        /* банкнота доступна: билет выдаётся на экране оборота */
+      }
     }
 
     if (mode?.net === 'pass' && win) {
@@ -403,7 +472,7 @@ export function mountApp(root: HTMLElement): void {
            <div class="stat">${r.score}</div>
            <div class="sub">${T.modesPassHandoff}</div>
            <button class="btn" id="passNext">${T.modesPassSecond}</button>
-           <button class="btn ghost" id="hub">${T.toHub}</button>`
+           <button class="btn ghost" id="hubNow">${T.toHub}</button>`
         );
         overlay!.querySelector<HTMLButtonElement>('#passNext')?.addEventListener('click', () => {
           if (!guardOk()) return;
@@ -413,7 +482,7 @@ export function mountApp(root: HTMLElement): void {
           lastCommitted = null;
           setOverlay('none');
         });
-        overlay!.querySelector<HTMLButtonElement>('#hub')?.addEventListener('click', () => {
+        overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
           if (!guardOk()) return;
           passPending = null;
           state = null;
@@ -421,8 +490,10 @@ export function mountApp(root: HTMLElement): void {
         });
         return;
       }
+
       const firstScore = passPending.score;
       const best = Math.max(firstScore, r.score);
+      passPending = null;
       setOverlay(
         'result',
         `<div class="stamp">${T.title}</div>
@@ -431,17 +502,16 @@ export function mountApp(root: HTMLElement): void {
          <div class="sub">первый ${firstScore} · второй ${r.score}</div>
          <div class="row">
            <button class="btn" id="again">${T.again}</button>
-           <button class="btn ghost" id="hub">${T.toHub}</button>
+           <button class="btn ghost" id="hubNow">${T.toHub}</button>
          </div>`
       );
-      passPending = null;
       overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
         if (!guardOk()) return;
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
         lastCommitted = null;
         setOverlay('none');
       });
-      overlay!.querySelector<HTMLButtonElement>('#hub')?.addEventListener('click', () => {
+      overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
         if (!guardOk()) return;
         state = null;
         showHub();
@@ -460,7 +530,7 @@ export function mountApp(root: HTMLElement): void {
        ${T.ledger}: ${w.bits} бит · ${w.impulse} импульсов</div>
        <div class="row">
          <button class="btn" id="again">${T.again}</button>
-         <button class="btn ghost" id="hub">${T.toHub}</button>
+         <button class="btn ghost" id="hubNow">${T.toHub}</button>
        </div>`
     );
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
@@ -474,7 +544,7 @@ export function mountApp(root: HTMLElement): void {
       lastCommitted = null;
       setOverlay('none');
     });
-    overlay!.querySelector<HTMLButtonElement>('#hub')?.addEventListener('click', () => {
+    overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
       if (!guardOk()) return;
       state = null;
       showHub();
@@ -482,24 +552,28 @@ export function mountApp(root: HTMLElement): void {
   }
 
   pauseBtn.addEventListener('click', () => {
-    if (adminOpen || treeOpen || camOpen) return;
+    if (anyPanel()) return;
     if (!state || state.status !== 'running' || state.offers) return;
     paused = true;
     showPause();
   });
 
   skillBtn.addEventListener('click', () => {
-    if (adminOpen || treeOpen || camOpen) return;
+    if (anyPanel()) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     wantActive = true;
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (adminOpen || treeOpen || camOpen) return;
+    if (anyPanel()) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     if (joy.active) return;
     joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, active: true };
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* канал ввода недоступен */
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -525,7 +599,7 @@ export function mountApp(root: HTMLElement): void {
     const dt = Math.min(33, now - last);
     last = now;
 
-    if (!adminOpen && !treeOpen && !camOpen && state && !paused && state.status === 'running' && !state.offers) {
+    if (!anyPanel() && state && !paused && state.status === 'running' && !state.offers) {
       const input: Input = { mx: joy.x, my: joy.y, active: wantActive };
       wantActive = false;
       stepRun(state, input, dt);
@@ -533,12 +607,15 @@ export function mountApp(root: HTMLElement): void {
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
 
-    if (state && !adminOpen && !treeOpen && !camOpen) {
+    if (state && !anyPanel()) {
       const act = ACTIVE_BY_ID.get(state.activeId);
       skillBtn.style.opacity = state.activeCd > 0 ? '0.4' : '1';
       skillBtn.textContent = act ? act.name.slice(0, 4) : '—';
       const boss = state.bossId ? ` · ${T.bossTitle}` : '';
-      hud!.innerHTML = `<span>Слой ${state.level}${boss}</span><span>Биты ${state.bits}</span><span>${Math.max(0, Math.round(state.player.hp))}</span>`;
+      hud!.innerHTML = `<span>Слой ${state.level}${boss}</span><span>Биты ${state.bits}</span><span>${Math.max(
+        0,
+        Math.round(state.player.hp)
+      )}</span>`;
       if (state.offers && overlayKind !== 'draft') showDraft(state);
       if (state.status !== 'running' && overlayKind !== 'result') showResult(state);
     } else {
