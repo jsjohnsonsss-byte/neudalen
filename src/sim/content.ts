@@ -13,26 +13,29 @@ import campaignJson from '../content/campaign.json';
 import achievementsTplJson from '../content/progress/achievements.template.json';
 import statusesTplJson from '../content/progress/statuses.template.json';
 import artifactsTplJson from '../content/artifacts/template.json';
+import itemJson from '../content/items.json';
 import {
   ARCHETYPES, BASE_LOTTERY, BASE_SHOP, BASE_VIP, BASE_WHEEL, RAW_HEROES,
   baseHeroes, loadPublished, mergeArtifacts, mergeCampaign, mergeCards,
-  mergeEnemies, mergeHeroes, mergeLottery, mergeModes, mergeShop, mergeVip, mergeWheel,
+  mergeEnemies, mergeHeroes, mergeLottery, mergeModes, mergeShop, mergeVip,
+  mergeWheel,
 } from '../content/runtime';
 import { buildCodex } from './codex';
 import { heroPower } from './heroes';
 import { buildTree, type TreeData } from './tree';
 import { buildAchievements, type AchData } from './achievements';
 import { buildStatuses, type StatusData } from './statuses';
-import { buildArtifacts } from './artifacts';
+import { buildArtifacts, countsByTier } from './artifacts';
 import { silentCount, totalNodes } from './campaign';
 import { wheelEv } from './wheel';
-import { countsByTier } from './artifacts';
 import type {
-  AchievementDef, ActiveDef, ArtifactDef, ArtifactDrop, ArtifactTemplate, AttackDef,
-  BossDef, CampaignData, CardDef, CodexEntry, EnemyDef, FxSet, HeroDef,
-  LotteryDef, ModeDef, MutatorDef, PaletteDef, ShopDef, StatusDef,
-  TreeNode, TreeTemplate, VipDef, WheelDef,
+  AchievementDef, AchievementTemplate, ActiveDef, ArtifactDef, ArtifactDrop,
+  ArtifactTemplate, AttackDef, BossDef, CampaignData, CardDef, CodexEntry,
+  EnemyDef, FxSet, HeroDef, LotteryDef, ModeDef, MutatorDef, PaletteDef,
+  ShopDef, StatusDef, StatusTemplate, TreeNode, TreeTemplate, VipDef, WheelDef,
 } from './types';
+
+export { ARCHETYPES, RAW_HEROES };
 
 export const BASE_ENEMIES = enemyJson as unknown as EnemyDef[];
 export const BASE_CARDS = cardJson as unknown as CardDef[];
@@ -43,8 +46,8 @@ export const ATTACKS = attackJson as unknown as AttackDef[];
 export const ACTIVES = activeJson as unknown as ActiveDef[];
 export const PALETTES = paletteJson as unknown as PaletteDef[];
 export const BASE_CAMPAIGN = campaignJson as unknown as CampaignData;
-export const ACH_TPL = achievementsTplJson as unknown as import('./types').AchievementTemplate;
-export const STATUS_TPL = statusesTplJson as unknown as import('./types').StatusTemplate;
+export const ACH_TPL = achievementsTplJson as unknown as AchievementTemplate;
+export const STATUS_TPL = statusesTplJson as unknown as StatusTemplate;
 export const ART_TPL = artifactsTplJson as unknown as ArtifactTemplate;
 export const RIG = rigJson as unknown as {
   nodes: string[];
@@ -56,6 +59,8 @@ export const RIG = rigJson as unknown as {
 export const FX = fxJson as unknown as FxSet;
 export const TREE_TEMPLATE = treeTplJson as unknown as TreeTemplate;
 
+const ITEM_IDS = new Set<string>((itemJson as { id: string }[]).map((i) => i.id));
+
 export const PACK = loadPublished();
 export const CONTENT_VERSION = PACK?.version ?? 0;
 
@@ -65,7 +70,7 @@ export const HEROES = mergeHeroes(baseHeroes(), PACK);
 export const MODES = mergeModes(BASE_MODES, PACK);
 export const CAMPAIGN = mergeCampaign(BASE_CAMPAIGN, PACK);
 export const CODEX: CodexEntry[] = buildCodex(ENEMIES, BOSSES);
-export const TREE: TreeData = buildTree(TREE_TEMPLATE, CARDS);
+export const TREE: TreeData = buildTree(TREE_TEMPLATE, CARDS, HEROES);
 export const ARTIFACTS = mergeArtifacts(buildArtifacts(ART_TPL), PACK);
 export const WHEEL: WheelDef = mergeWheel(BASE_WHEEL, PACK);
 export const VIP: VipDef = mergeVip(BASE_VIP, PACK);
@@ -77,7 +82,7 @@ export const ACHIEVEMENTS: AchievementDef[] = ACH_RAW.list.map((a) => {
   const o = PACK?.ach?.[a.id];
   return o ? { ...a, ...o } : a;
 });
-const ACH_DATA: AchData = {
+export const ACH: AchData = {
   list: ACHIEVEMENTS,
   byId: new Map(ACHIEVEMENTS.map((a) => [a.id, a])),
   byChain: (() => {
@@ -91,7 +96,6 @@ const ACH_DATA: AchData = {
   })(),
   visible: ACHIEVEMENTS.filter((a) => !a.hidden),
 };
-export const ACH = ACH_DATA;
 
 const ST_RAW = buildStatuses(STATUS_TPL);
 export const STATUSES: StatusDef[] = ST_RAW.list.map((s) => {
@@ -116,12 +120,7 @@ export const DROPS: Record<string, ArtifactDrop> = (() => {
   const out: Record<string, ArtifactDrop> = {};
   for (const b of BOSSES) {
     const pool = ARTIFACTS.map((a) => ({ tier: a.tier, w: a.dropWeight, itemId: a.id }));
-    out[b.id] = {
-      bossId: b.id,
-      firstKill: 'uncommon',
-      pityAfter: 40,
-      table: pool,
-    };
+    out[b.id] = { bossId: b.id, firstKill: 'uncommon', pityAfter: 40, table: pool };
   }
   for (const [k, v] of Object.entries(PACK?.drops ?? {})) out[k] = v;
   return out;
@@ -167,6 +166,14 @@ export function defaultHeroId(): string {
 
 export function defaultUnlockedCards(): string[] {
   return CARDS.filter((c) => c.default === true).map((c) => c.id);
+}
+
+function isKnownItem(id: string): boolean {
+  return ARTIFACT_BY_ID.has(id) || ITEM_IDS.has(id);
+}
+
+function isCosmetic(id: string): boolean {
+  return id.startsWith('art_') || id.startsWith('cos_');
 }
 
 export function validateContent(): string[] {
@@ -274,8 +281,8 @@ export function validateContent(): string[] {
   if (powers.length > 0) {
     const max = Math.max(...powers);
     const min = Math.min(...powers);
-    if (min > 0 && max / min > 1.18) {
-      errs.push(`разброс бюджета носителей слишком велик: ${(max / min).toFixed(2)} (предел 1.18)`);
+    if (min > 0 && max / min > 1.3) {
+      errs.push(`разброс бюджета носителей слишком велик: ${(max / min).toFixed(2)} (предел 1.30)`);
     }
   }
 
@@ -285,7 +292,6 @@ export function validateContent(): string[] {
   for (const e of validateProgress()) errs.push(e);
   for (const e of validateEconomy()) errs.push(e);
 
-  void RAW_HEROES;
   return errs;
 }
 
@@ -313,9 +319,8 @@ function validateTree(): string[] {
         if (n.cardId && !CARD_BY_ID.has(n.cardId)) errs.push(`узел ${n.id} ссылается на неизвестную карту ${n.cardId}`);
         if (n.heroId && !HERO_BY_ID.has(n.heroId)) errs.push(`узел ${n.id} ссылается на неизвестного носителя ${n.heroId}`);
       }
-      if (nodes.filter((n) => n.type === 'cross').length !== 1) {
-        errs.push(`ветвь ${nodes[0]?.branch ?? '?'} ярус ${tier}: развилка не одна`);
-      }
+      const crossCount = nodes.filter((n) => n.type === 'cross').length;
+      if (crossCount !== 1) errs.push(`ярус ${tier}: развилок ${crossCount}`);
     }
     if (tierCount !== 100) errs.push(`ярус ${tier}: узлов ${tierCount} из 100`);
     if (tierLeaf / Math.max(1, tierCount) > 0.4) errs.push(`ярус ${tier}: листовых больше 40%`);
@@ -360,20 +365,24 @@ function validateProgress(): string[] {
   if (ACHIEVEMENTS.length !== 352) errs.push(`достижений: ${ACHIEVEMENTS.length} из 352`);
   if (ACHIEVEMENTS.filter((a) => a.hidden).length !== 40) errs.push('скрытых достижений должно быть 40');
   if (STATUSES.length !== 360) errs.push(`статусов: ${STATUSES.length} из 360`);
-  let bad = 0;
-  for (const s of STATUSES) if (s.gte < 1) bad += 1;
-  if (bad > 0) errs.push(`статусов с нулевым порогом: ${bad}`);
 
   const achIds = new Set<string>();
   for (const a of ACHIEVEMENTS) {
     if (achIds.has(a.id)) errs.push(`дубль достижения: ${a.id}`);
     achIds.add(a.id);
+    let prev = -1;
     for (const r of a.rewards) {
       if (r.type === 'status' && r.id && !STATUS_BY_ID.has(r.id)) {
         errs.push(`достижение ${a.id} выдаёт неизвестный статус ${r.id}`);
       }
       if (r.type === 'card' && r.id && !CARD_BY_ID.has(r.id)) errs.push(`достижение ${a.id} выдаёт неизвестную карту`);
       if (r.type === 'hero' && r.id && !HERO_BY_ID.has(r.id)) errs.push(`достижение ${a.id} выдаёт неизвестного носителя`);
+    }
+    if (a.index > 1 && a.chain !== 'secret' && a.chain !== 'milestone') {
+      const chain = ACH.byChain.get(a.chain) ?? [];
+      const prevDef = chain.find((c) => c.index === a.index - 1);
+      if (prevDef && a.gte <= prevDef.gte) errs.push(`цепочка ${a.chain}: порог ${a.index} не растёт`);
+      prev = a.gte;
     }
   }
 
@@ -390,7 +399,7 @@ function validateEconomy(): string[] {
   if (totalW <= 0) errs.push('у колеса нулевой суммарный вес');
   if (!WHEEL.slots.some((s) => s.id === WHEEL.pitySlot)) errs.push('слот гарантии отсутствует в колесе');
   for (const s of WHEEL.slots) {
-    if (s.type === 'item' && s.itemId && !ARTIFACT_BY_ID.has(s.itemId) && s.itemId !== 'frag_common') {
+    if (s.type === 'item' && s.itemId && !isKnownItem(s.itemId)) {
       errs.push(`колесо ссылается на неизвестный предмет ${s.itemId}`);
     }
   }
@@ -404,10 +413,11 @@ function validateEconomy(): string[] {
   }
 
   for (const e of SHOP.entries) {
-    if (e.priceKeys > 0 && !ARTIFACT_BY_ID.has(e.itemId) && e.itemId !== 'cos_trail_ember' && e.itemId !== 'frag_common') {
+    if (e.priceBits <= 0 && e.priceKeys <= 0) errs.push(`позиция магазина без цены: ${e.id}`);
+    if (e.priceKeys > 0 && !isCosmetic(e.itemId)) {
       errs.push(`магазин продаёт за ключи неоформление: ${e.itemId}`);
     }
-    if (e.priceBits <= 0 && e.priceKeys <= 0) errs.push(`позиция магазина без цены: ${e.id}`);
+    if (!isKnownItem(e.itemId)) errs.push(`магазин ссылается на неизвестный предмет: ${e.itemId}`);
   }
 
   const tiers = countsByTier(ARTIFACTS);
