@@ -1,0 +1,12 @@
+[
+  { "id": "void", "main": "#8A7BFF", "accent": "#E6EDF3", "dark": "#1B2233" },
+  { "id": "phosphor", "main": "#39FF88", "accent": "#CFFFE0", "dark": "#0F2A1D" },
+  { "id": "signal", "main": "#4C7DFF", "accent": "#C7D6FF", "dark": "#121A2E" },
+  { "id": "ice", "main": "#3FD1C1", "accent": "#D6FFFA", "dark": "#0E2A2A" },
+  { "id": "volt", "main": "#FFE066", "accent": "#FFF6C2", "dark": "#2A2410" },
+  { "id": "bio", "main": "#7BD66A", "accent": "#E4FFD9", "dark": "#16280F" },
+  { "id": "rust", "main": "#FF9F3D", "accent": "#FFE0BE", "dark": "#2A1B0E" },
+  { "id": "ash", "main": "#9AA7B8", "accent": "#E6EDF3", "dark": "#1B2233" },
+  { "id": "fire", "main": "#FF2E88", "accent": "#FFD1E3", "dark": "#2A0F1C" },
+  { "id": "kinetic", "main": "#E8C46A", "accent": "#FFF0C9", "dark": "#2A2410" }
+]
