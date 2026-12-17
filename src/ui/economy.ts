@@ -1,10 +1,9 @@
 import { T } from '../content/strings';
-import { SHOP, VIP, WHEEL, LOTTERY, MODE_BY_ID } from '../sim/content';
-import { wheelChances, wheelEv } from '../sim/wheel';
-import { sectionRows, sections, priceOf, canBuy, dailyOf } from '../sim/shop';
+import { LOTTERY, SHOP, VIP, WHEEL } from '../sim/content';
+import { canBuy, priceOf, sectionRows } from '../sim/shop';
 import { odds } from '../sim/lottery';
+import { wheelChances, wheelEv } from '../sim/wheel';
 import { getRepo } from '../store';
-import type { Reward } from '../sim/types';
 import type { SpinOutcome } from '../store/repo';
 import type { LotteryTicket } from '../sim/lottery';
 
@@ -19,25 +18,25 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'ecoStyle';
   st.textContent = `
-  .ecoRoot { position:absolute; inset:0; z-index:18; background:#0B0E14; color:#E6EDF3;
+  .ecoRoot { position:absolute; inset:0; z-index:18; background:var(--bg-base,#0B0E14); color:var(--text-primary,#E6EDF3);
     font-family: ui-monospace, monospace; display:flex; flex-direction:column; }
-  .ecoTop { padding:10px 12px; border-bottom:1px solid #1B2233; display:flex; gap:10px; align-items:center; }
+  .ecoTop { padding:10px 12px; border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
   .ecoTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .ecoBtn { min-height:38px; padding:0 12px; border-radius:6px; border:1px solid #2A3446;
-    background:#121826; color:#E6EDF3; font-family:inherit; font-size:12px; }
+  .ecoBtn { min-height:38px; padding:0 12px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446);
+    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
   .ecoBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
   .ecoBtn.bad { border-color:rgba(255,46,136,.45); }
   .ecoBtn[disabled] { opacity:.35; }
-  .ecoTabs { display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid #1B2233; overflow-x:auto; }
+  .ecoTabs { display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid var(--stroke-soft,#1B2233); overflow-x:auto; }
   .ecoScroll { flex:1; overflow-y:auto; padding:12px; display:grid; gap:8px; }
   .ecoRow { display:flex; gap:8px; align-items:center; justify-content:space-between;
-    border:1px solid #1B2233; border-radius:8px; padding:8px 10px; background:#0F1420; }
+    border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; padding:8px 10px; background:var(--bg-field,#0F1420); }
   .ecoRow .nm { flex:1; font-size:12px; }
   .ecoRow .sub { font-size:10px; opacity:.55; }
   .ecoRow .pr { font-size:11px; color:#39FF88; white-space:nowrap; }
   .ecoNote { font-size:11px; opacity:.55; line-height:1.5; }
   .ecoToast { position:fixed; left:12px; right:12px; bottom:14px; z-index:25; padding:10px 12px;
-    border-radius:6px; font-size:12px; background:#121826; border:1px solid #2A3446; }
+    border-radius:6px; font-size:12px; background:var(--bg-panel,#121826); border:1px solid var(--stroke-base,#2A3446); }
   .ecoToast.ok { border-color:rgba(57,255,136,.55); color:#39FF88; }
   .ecoToast.bad { border-color:rgba(255,46,136,.55); color:#FF2E88; }
   `;
@@ -67,7 +66,6 @@ export function mountEconomy(
   function render(): void {
     const repo = getRepo();
     const w = repo.wallet();
-    const st = repo.state;
 
     const tabs: [Tab, string][] = [
       ['wheel', T.wheelTab],
@@ -91,7 +89,9 @@ export function mountEconomy(
           <button class="ecoBtn bad" id="ecoClose">${T.back}</button>
         </div>
         <div class="ecoTabs">
-          ${tabs.map(([id, name]) => `<button class="ecoBtn ${tab === id ? 'on' : ''}" data-tab="${id}">${name}</button>`).join('')}
+          ${tabs
+            .map(([id, name]) => `<button class="ecoBtn ${tab === id ? 'on' : ''}" data-tab="${id}">${name}</button>`)
+            .join('')}
         </div>
         <div class="ecoScroll">${body}</div>
         ${toast ? `<div class="ecoToast ${toast.ok ? 'ok' : 'bad'}">${toast.text}</div>` : ''}
@@ -106,11 +106,9 @@ export function mountEconomy(
     });
 
     if (tab === 'wheel') bindWheel();
-    else bindShop();
+    if (tab === 'shop' || tab === 'market') bindShop();
     if (tab === 'ticket') bindTicket();
     if (tab === 'vip') bindVip();
-
-    void st;
   }
 
   function wheelBody(): string {
@@ -121,46 +119,56 @@ export function mountEconomy(
     const freeLeft = Math.max(0, WHEEL.freeSpins - (st.used - st.adUsed));
     const adLeft = Math.max(0, WHEEL.adSpins - st.adUsed);
     const pity = Math.max(0, WHEEL.pityAfter - st.pity);
-    const last = lastSpin
-      ? `<div class="ecoNote">последний: ${lastSpin.result.slotId} · +${lastSpin.rewards.map((r) => `${r.amount ?? r.id ?? ''}`).join(', ')}</div>`
-      : '';
+
+    let lastLine = '';
+    if (lastSpin) {
+      const got = lastSpin.rewards
+        .map((r) => `${r.type}${r.amount ? ' ' + r.amount : ''}${r.id ? ' ' + r.id : ''}`)
+        .join(', ');
+      lastLine = `<div class="ecoNote">последний: ${lastSpin.result.slotId} · ${got}</div>`;
+    }
 
     const rows = chances
       .map((c) => {
         const slot = WHEEL.slots.find((s) => s.id === c.id);
-        return `<div class="ecoRow"><div class="nm">${c.id}<div class="sub">${slot?.type ?? ''}</div></div><div class="pr">${c.pct}%</div></div>`;
+        return `<div class="ecoRow"><div class="nm">${c.id}<div class="sub">${
+          slot?.type ?? ''
+        }</div></div><div class="pr">${c.pct}%</div></div>`;
       })
       .join('');
 
     return `
       <div class="ecoNote">${T.wheelChances} · ${T.wheelEv}: ${ev.toFixed(1)} бит · ${T.wheelPity}: ${pity}</div>
-      <div class="ecoRow"><div class="nm">свободные спины<div class="sub">${freeLeft} из ${WHEEL.freeSpins}</div></div>
+      <div class="ecoRow"><div class="nm">свободные спины<div class="sub">${freeLeft} из ${
+        WHEEL.freeSpins
+      }</div></div>
         <button class="ecoBtn on" id="spinFree" ${freeLeft > 0 ? '' : 'disabled'}>${T.wheelSpinFree}</button></div>
       <div class="ecoRow"><div class="nm">спины за рекламу<div class="sub">${adLeft} из ${WHEEL.adSpins}</div></div>
         <button class="ecoBtn" id="spinAd" ${adLeft > 0 ? '' : 'disabled'}>${T.wheelSpinAd}</button></div>
-      <div class="ecoRow"><div class="nm">лимит в сутки<div class="sub">${st.used} из ${WHEEL.dailyCap}</div></div></div>
-      ${last}
+      <div class="ecoRow"><div class="nm">лимит в сутки<div class="sub">${st.used} из ${
+        WHEEL.dailyCap
+      }</div></div></div>
+      ${lastLine}
       <div class="ecoNote">шансы</div>
       ${rows}`;
   }
 
   function bindWheel(): void {
     const repo = getRepo();
-    host.querySelector<HTMLButtonElement>('#spinFree')?.addEventListener('click', () => doSpin('free'));
-    host.querySelector<HTMLButtonElement>('#spinAd')?.addEventListener('click', () => doSpin('ad'));
 
     function doSpin(kind: 'free' | 'ad'): void {
       try {
         const res = repo.wheelSpin(kind);
         lastSpin = res;
-        const text = res.result.pityHit ? 'гарантия сработала' : `выпало: ${res.result.slotId}`;
-        flash(text, true);
-        render();
+        flash(res.result.pityHit ? 'гарантия сработала' : `выпало: ${res.result.slotId}`, true);
       } catch (e) {
         flash(e instanceof Error ? e.message : T.wheelLimit, false);
-        render();
       }
+      render();
     }
+
+    host.querySelector<HTMLButtonElement>('#spinFree')?.addEventListener('click', () => doSpin('free'));
+    host.querySelector<HTMLButtonElement>('#spinAd')?.addEventListener('click', () => doSpin('ad'));
   }
 
   function shopBody(section: string): string {
@@ -177,7 +185,9 @@ export function mountEconomy(
         return `<div class="ecoRow">
           <div class="nm">${e.itemId}<div class="sub">${e.section} · лимит ${e.limitPerDay}</div></div>
           <div class="pr">${pr}</div>
-          <button class="ecoBtn ${ok ? 'on' : ''}" data-buy="${e.id}" ${ok ? '' : 'disabled'}>${T.shopBuy}</button>
+          <button class="ecoBtn ${ok ? 'on' : ''}" data-buy="${e.id}" ${ok ? '' : 'disabled'}>${
+            T.shopBuy
+          }</button>
         </div>`;
       })
       .join('');
@@ -205,23 +215,38 @@ export function mountEconomy(
     const repo = getRepo();
     const st = repo.state.lottery;
     const o = odds(LOTTERY);
+
     const tickets = st.tickets
-      .map((t) => `<div class="ecoRow"><div class="nm">${T.ticketNumber} ${t.number}<div class="sub">${new Date(t.at).toISOString().slice(0, 10)}</div></div></div>`)
+      .map(
+        (t) =>
+          `<div class="ecoRow"><div class="nm">${T.ticketNumber} ${t.number}<div class="sub">${new Date(t.at)
+            .toISOString()
+            .slice(0, 10)}</div></div></div>`
+      )
       .join('');
 
-    const last = lastTicket
-      ? `<div class="ecoNote">взята банкнота ${last.number}</div>`
-      : '';
+    let lastLine = '';
+    if (lastTicket) lastLine = `<div class="ecoNote">взята банкнота ${lastTicket.number}</div>`;
 
     return `
-      <div class="ecoNote">${T.ticketPool}: ${LOTTERY.poolBits} бит · ${T.ticketDraw}: воскресенье ${LOTTERY.drawHourUtc}:00 UTC</div>
-      <div class="ecoNote">${T.ticketOdds}: 5 → 1:${Math.round(1 / o.five)} · 4 → 1:${Math.round(1 / o.four)} · 3 → 1:${Math.round(1 / o.three)}</div>
-      <div class="ecoRow"><div class="nm">${T.ticketBuy}<div class="sub">${LOTTERY.adsPerTicket} ${T.ticketAds} · ${LOTTERY.runsPerTicket} ${T.ticketRuns}</div></div>
+      <div class="ecoNote">${T.ticketPool}: ${LOTTERY.poolBits} бит · ${T.ticketDraw}: воскресенье ${
+        LOTTERY.drawHourUtc
+      }:00 UTC</div>
+      <div class="ecoNote">${T.ticketOdds}: 5 → 1:${Math.round(1 / o.five)} · 4 → 1:${Math.round(
+        1 / o.four
+      )} · 3 → 1:${Math.round(1 / o.three)}</div>
+      <div class="ecoRow"><div class="nm">${T.ticketBuy}<div class="sub">${
+        LOTTERY.adsPerTicket
+      } ${T.ticketAds} · ${LOTTERY.runsPerTicket} ${T.ticketRuns}</div></div>
         <button class="ecoBtn on" id="ticketAd">${T.ticketBuy}</button></div>
-      <div class="ecoRow"><div class="nm">до лимита<div class="sub">${st.tickets.length} из ${LOTTERY.weeklyCap} в неделю</div></div></div>
-      ${last}
+      <div class="ecoRow"><div class="nm">до лимита<div class="sub">${st.tickets.length} из ${
+        LOTTERY.weeklyCap
+      } в неделю</div></div></div>
+      ${lastLine}
       ${tickets || `<div class="ecoNote">${T.ticketNone}</div>`}
-      <div class="ecoNote">доли: ${LOTTERY.splitFive * 100}/${LOTTERY.splitFour * 100}/${LOTTERY.splitThree * 100} · приз только внутренний, реальные деньги не участвуют</div>`;
+      <div class="ecoNote">доли: ${LOTTERY.splitFive * 100}/${LOTTERY.splitFour * 100}/${
+        LOTTERY.splitThree * 100
+      } · приз только внутренний, реальные деньги не участвуют</div>`;
   }
 
   function bindTicket(): void {
@@ -253,7 +278,9 @@ export function mountEconomy(
       .join('');
 
     return `
-      <div class="ecoNote">${active ? `${T.vipActive} ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')}` : 'допуск закрыт'}</div>
+      <div class="ecoNote">${
+        active ? `${T.vipActive} ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')}` : 'допуск закрыт'
+      }</div>
       <div class="ecoNote">допуск даёт только удобство. Силы, урона и дропа в нём нет.</div>
       ${tiers}`;
   }
@@ -284,9 +311,3 @@ export function mountEconomy(
     },
   };
 }
-
-void dailyOf;
-void sections;
-void MODE_BY_ID;
-void LOTTERY;
-void Reward;
