@@ -1,5 +1,5 @@
 import {
-  BASE_CAMPAIGN, BASE_CARDS, BASE_ENEMIES, BASE_MODES, HEROES, MODES,
+  BASE_CAMPAIGN, BASE_CARDS, BASE_ENEMIES, BASE_MODES, HEROES, MODES, ART_TPL,
 } from '../sim/content';
 import {
   ARCHETYPES, BASE_LOTTERY, BASE_SHOP, BASE_VIP, BASE_WHEEL, RAW_HEROES,
@@ -9,7 +9,6 @@ import {
 } from '../content/runtime';
 import { resolveHero } from '../sim/heroes';
 import { buildArtifacts } from '../sim/artifacts';
-import { ART_TPL } from '../sim/content';
 import { validatePack } from './validate';
 import type { Report } from './report';
 import type {
@@ -127,7 +126,9 @@ export class AdminDraft {
 
   patchDrop(bossId: string, tier: string, weight: number): void {
     const base = buildArtifacts(ART_TPL);
-    const row = base.filter((a) => a.tier === tier).map((a) => ({ tier: a.tier, w: weight, itemId: a.id }));
+    const row = base
+      .filter((a) => a.tier === tier)
+      .map((a) => ({ tier: a.tier, weight, itemId: a.id }));
     const prev = this.pack.drops[bossId];
     this.pack.drops[bossId] = {
       bossId,
@@ -146,17 +147,17 @@ export class AdminDraft {
   }
 
   patchEnemy(id: string, patch: Partial<EnemyDef>): void {
+    const added = this.pack.enemiesAdded.find((e) => e.id === id);
+    if (added) {
+      Object.assign(added, patch);
+      return;
+    }
     const current = this.pack.enemies[id] ?? {};
     this.pack.enemies[id] = { ...current, ...patch };
   }
 
   addEnemy(def: EnemyDef): void {
-    const merged = this.merged().enemies;
-    const removed = new Set(this.pack.enemiesRemoved ?? []);
-    if (merged.some((e) => e.id === def.id) || removed.has(def.id)) {
-      throw new Error(`S-DUP: идентификатор «${def.id}» уже занят`);
-    }
-    this.pack.enemiesAdded.push(def);
+    this.pack.enemiesAdded.push({ ...def });
   }
 
   removeEnemy(id: string): void {
