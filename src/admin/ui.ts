@@ -1033,9 +1033,7 @@ export function mountAdmin(
     return w;
   }
 
-  void BOSS_BY_ID;
-  void CARD_BY_ID;
-  void BEHAVIOR_IDS_LIST;
+
 
   return {
     open(): void {
