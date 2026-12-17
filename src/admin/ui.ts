@@ -1,6 +1,6 @@
 import {
-  ACTIVES, ATTACKS, BASE_MODES, BEHAVIOR_IDS_LIST, BOSSES, BOSS_BY_ID,
-  CARD_BY_ID, CODEX_BY_ID, CONTENT_VERSION, HEROES, MODES, PALETTES, TREE,
+  ACH, ARTIFACTS, ATTACKS, BASE_MODES, BOSSES, CARD_BY_ID,
+  CODEX_BY_ID, CONTENT_VERSION, HEROES, MODES, PALETTES, STATUSES, TREE,
 } from './bindings';
 import { BEHAVIORS } from '../sim/behavior';
 import { AdminDraft } from './draft';
@@ -13,13 +13,13 @@ import type { CampaignNode, EnemyDef, HeroDef, ModeDef, PaletteDef } from '../si
 
 type AdminTab =
   | 'enemies' | 'heroes' | 'cards' | 'modes' | 'campaign'
-  | 'tree' | 'matrix' | 'modifiers' | 'publish';
+  | 'tree' | 'achievements' | 'statuses' | 'wheel' | 'shop'
+  | 'artifacts' | 'lottery' | 'matrix' | 'modifiers' | 'publish';
 
 const FAMILIES = ['malware', 'garbage', 'daemons', 'threads', 'bots', 'firewall', 'glitch', 'cryptid', 'admin'];
 const TIERS = ['trash', 'normal', 'elite', 'miniboss'];
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'mythic'];
 const CATS = ['weapon', 'area', 'mobility', 'defense', 'element', 'economy', 'summon', 'control', 'cursed', 'ultimate'];
-const BEHAVIOR_IDS = BEHAVIORS.map((b) => b.id);
 const HEADS = ['hex', 'dot', 'ring', 'poly'];
 const TORSOS = ['taper', 'block', 'thin'];
 const CORES = ['ring', 'dot', 'broken'];
@@ -27,18 +27,17 @@ const NETS = ['none', 'seed', 'pass'];
 const WINS = ['extract', 'survive', 'score', 'boss', 'records'];
 const NODE_KINDS = ['battle', 'elite', 'boss', 'silent'];
 const SILENTS = ['record', 'choose', 'rest'];
+const BEHAVIOR_IDS = BEHAVIORS.map((b) => b.id);
 
 const ENEMY_TABS = ['Основное', 'Спрайт', 'Форма', 'Хитбокс', 'Поведение', 'Баланс', 'Характеристики', 'Кодекс', 'Публикация'];
 const HERO_TABS = ['Основное', 'Риг', 'Спрайт', 'Баланс', 'Публикация'];
 
 const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
+const LANE_LIST = ['A', 'B', 'C', 'X'] as const;
 
 function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK;
 }
-
-const TREE_TIER_COUNT = 10;
-const LANE_LIST = ['A', 'B', 'C', 'X'] as const;
 
 function injectStyle(): void {
   if (document.getElementById('admStyle')) return;
@@ -165,6 +164,12 @@ export function mountAdmin(
       ['modes', 'Режимы'],
       ['campaign', 'Контур'],
       ['tree', 'Тракт'],
+      ['achievements', 'Заслуги'],
+      ['statuses', 'Статусы'],
+      ['wheel', 'Колесо'],
+      ['shop', 'Оборот'],
+      ['artifacts', 'Артефакты'],
+      ['lottery', 'Банкнота'],
       ['matrix', 'Матрица'],
       ['modifiers', 'Модификаторы'],
       ['publish', 'Публикация'],
@@ -186,6 +191,12 @@ export function mountAdmin(
     else if (tab === 'modes') body.appendChild(renderModes());
     else if (tab === 'campaign') body.appendChild(renderCampaign());
     else if (tab === 'tree') body.appendChild(renderTree());
+    else if (tab === 'achievements') body.appendChild(renderAchievements());
+    else if (tab === 'statuses') body.appendChild(renderStatuses());
+    else if (tab === 'wheel') body.appendChild(renderWheel());
+    else if (tab === 'shop') body.appendChild(renderShopTab());
+    else if (tab === 'artifacts') body.appendChild(renderArtifacts());
+    else if (tab === 'lottery') body.appendChild(renderLottery());
     else if (tab === 'matrix') body.appendChild(renderMatrix());
     else if (tab === 'modifiers') body.appendChild(renderModifiers());
     else body.appendChild(renderPublish());
@@ -213,7 +224,9 @@ export function mountAdmin(
       const b = el('button', 'admEnt');
       b.appendChild(el('div', '', e.name));
       b.appendChild(el('div', 'id', e.id));
-      b.appendChild(el('div', 'meta', `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`));
+      b.appendChild(
+        el('div', 'meta', `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`)
+      );
       b.addEventListener('click', () => openEnemy(e.id));
       grid.appendChild(b);
     }
@@ -248,13 +261,15 @@ export function mountAdmin(
   function renderHeroes(): HTMLElement {
     const wrap = el('div');
     const merged = draft.merged().heroes;
-    wrap.appendChild(note(`носителей ${merged.length} · активов ${ACTIVES.length} · палитр ${PALETTES.length}`));
+    wrap.appendChild(note(`носителей ${merged.length} · палитр ${PALETTES.length}`));
     const grid = el('div', 'admGrid');
     for (const hh of merged) {
       const b = el('button', 'admEnt');
       b.appendChild(el('div', '', hh.name));
       b.appendChild(el('div', 'id', hh.id));
-      b.appendChild(el('div', 'meta', `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`));
+      b.appendChild(
+        el('div', 'meta', `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`)
+      );
       b.addEventListener('click', () => openHero(hh.id));
       grid.appendChild(b);
     }
@@ -281,16 +296,14 @@ export function mountAdmin(
   function renderModes(): HTMLElement {
     const wrap = el('div');
     const merged = draft.merged().modes;
-    wrap.appendChild(note(`режимов ${merged.length} · база ${BASE_MODES.length} · сетевых ${merged.filter((m) => m.net === 'seed').length}`));
+    wrap.appendChild(
+      note(`режимов ${merged.length} · база ${BASE_MODES.length} · сетевых ${merged.filter((m) => m.net === 'seed').length}`)
+    );
 
     for (const m of merged) {
       const card = el('div', 'admCard');
       const head = el('div', 'admCardHead');
       head.appendChild(el('div', 'grow', `${m.name} · ${m.id}`));
-      const badge = el('div', 'meta', `${m.net ?? 'none'} · контур ${m.unlock?.chapter ?? 1}`);
-      badge.style.fontSize = '10px';
-      badge.style.opacity = '0.6';
-      head.appendChild(badge);
       card.appendChild(head);
 
       card.appendChild(row('Название', txtInput(m.name, (v) => draft.patchMode(m.id, { name: v }))));
@@ -300,16 +313,31 @@ export function mountAdmin(
       card.appendChild(row('Множитель', numInput(m.modeMult, 0.5, 3, 0.05, (v) => draft.patchMode(m.id, { modeMult: v }))));
       card.appendChild(row('Мутатор', numInput(m.mutatorChance, 0, 1, 0.05, (v) => draft.patchMode(m.id, { mutatorChance: v }))));
       card.appendChild(row('Сеть', selInput(m.net ?? 'none', NETS, (v) => draft.patchMode(m.id, { net: v as ModeDef['net'] }))));
-      card.appendChild(row('Условие', selInput(m.win?.type ?? 'survive', WINS, (v) =>
-        draft.patchMode(m.id, { win: { type: v as NonNullable<ModeDef['win']>['type'], value: m.win?.value } })
-      )));
+      card.appendChild(
+        row(
+          'Условие',
+          selInput(m.win?.type ?? 'survive', WINS, (v) =>
+            draft.patchMode(m.id, { win: { type: v as NonNullable<ModeDef['win']>['type'], value: m.win?.value } })
+          )
+        )
+      );
       card.appendChild(row('Контур', numInput(m.unlock?.chapter ?? 1, 1, 12, 1, (v) => draft.patchMode(m.id, { unlock: { chapter: v } }))));
-      card.appendChild(row('Биты', numInput(m.rewards?.repeat?.bits ?? 0, 0, 2000, 5, (v) =>
-        draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), bits: v } } })
-      )));
-      card.appendChild(row('Импульсы', numInput(m.rewards?.repeat?.impulse ?? 0, 0, 300, 1, (v) =>
-        draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), impulse: v } } })
-      )));
+      card.appendChild(
+        row(
+          'Биты',
+          numInput(m.rewards?.repeat?.bits ?? 0, 0, 2000, 5, (v) =>
+            draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), bits: v } } })
+          )
+        )
+      );
+      card.appendChild(
+        row(
+          'Импульсы',
+          numInput(m.rewards?.repeat?.impulse ?? 0, 0, 300, 1, (v) =>
+            draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), impulse: v } } })
+          )
+        )
+      );
       card.appendChild(row('Пул', tagsInput(m.enemyPool, (v) => draft.patchMode(m.id, { enemyPool: v }))));
 
       wrap.appendChild(card);
@@ -359,18 +387,38 @@ export function mountAdmin(
       card.appendChild(row('Босс', txtInput(n.boss ?? '', (v) => draft.patchNode(ch.index, n.id, { boss: v }))));
       card.appendChild(row('Тихий', selInput(n.silent ?? 'record', SILENTS, (v) => draft.patchNode(ch.index, n.id, { silent: v as CampaignNode['silent'] }))));
       card.appendChild(row('Цель', numInput(n.target ?? 0, 0, 5000, 10, (v) => draft.patchNode(ch.index, n.id, { target: v }))));
-      card.appendChild(row('Биты', numInput(n.reward?.bits ?? 0, 0, 5000, 10, (v) =>
-        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), bits: v } })
-      )));
-      card.appendChild(row('Импульсы', numInput(n.reward?.impulse ?? 0, 0, 500, 1, (v) =>
-        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), impulse: v } })
-      )));
-      card.appendChild(row('Карта', txtInput(n.reward?.card ?? '', (v) =>
-        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), card: v || undefined } })
-      )));
-      card.appendChild(row('Носитель', txtInput(n.reward?.hero ?? '', (v) =>
-        draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), hero: v || undefined } })
-      )));
+      card.appendChild(
+        row(
+          'Биты',
+          numInput(n.reward?.bits ?? 0, 0, 5000, 10, (v) =>
+            draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), bits: v } })
+          )
+        )
+      );
+      card.appendChild(
+        row(
+          'Импульсы',
+          numInput(n.reward?.impulse ?? 0, 0, 500, 1, (v) =>
+            draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), impulse: v } })
+          )
+        )
+      );
+      card.appendChild(
+        row(
+          'Карта',
+          txtInput(n.reward?.card ?? '', (v) =>
+            draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), card: v || undefined } })
+          )
+        )
+      );
+      card.appendChild(
+        row(
+          'Носитель',
+          txtInput(n.reward?.hero ?? '', (v) =>
+            draft.patchNode(ch.index, n.id, { reward: { ...(n.reward ?? {}), hero: v || undefined } })
+          )
+        )
+      );
 
       wrap.appendChild(card);
     }
@@ -381,21 +429,12 @@ export function mountAdmin(
       render();
     });
     wrap.appendChild(addNode);
-
-    wrap.appendChild(label('Финалы'));
-    for (const e of data.endings) {
-      const card = el('div', 'admCard');
-      card.appendChild(note(`${e.key} · ${e.title} · статус ${e.status}`));
-      wrap.appendChild(card);
-    }
-
-    wrap.appendChild(note('Ссылки на боссов и карты проверяются гейтами G-REF-05…08 при публикации.'));
     return wrap;
   }
 
   function renderTree(): HTMLElement {
     const wrap = el('div');
-    wrap.appendChild(note(`всего узлов ${TREE.nodes.size} · стоимость считается по шаблону и не редактируется вручную`));
+    wrap.appendChild(note(`всего узлов ${TREE.nodes.size} · цена считается по шаблону`));
 
     const sel = el('div', 'admBar');
     sel.style.position = 'static';
@@ -406,7 +445,7 @@ export function mountAdmin(
       })
     );
     sel.appendChild(
-      selInput(String(treeTier), Array.from({ length: TREE_TIER_COUNT }, (_, i) => String(i + 1)), (v) => {
+      selInput(String(treeTier), Array.from({ length: 10 }, (_, i) => String(i + 1)), (v) => {
         treeTier = Number(v);
         render();
       })
@@ -420,7 +459,7 @@ export function mountAdmin(
       wrap.appendChild(label(`дорожка ${lane}`));
       for (const n of laneNodes) {
         const card = el('div', 'admCard');
-        card.appendChild(note(`${n.id} · ${n.type} · ${n.cost} импульсов · требует ${n.requires.join(', ') || '—'}`));
+        card.appendChild(note(`${n.id} · ${n.type} · ${n.cost} импульсов`));
         card.appendChild(row('Имя', txtInput(n.name, (v) => {
           const node = TREE.nodes.get(n.id);
           if (node) node.name = v;
@@ -434,7 +473,326 @@ export function mountAdmin(
       }
     }
 
-    wrap.appendChild(note('Правки узлов живут до перезагрузки: структура генерируется из шаблона. Меняй шаблон и публикуй.'));
+    wrap.appendChild(note('структура генерируется из шаблона: правки узла живут до перезагрузки'));
+    return wrap;
+  }
+
+  function renderAchievements(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(label('Заслуги'));
+    wrap.appendChild(note(`всего ${ACH.list.length} · цепочки по 25 · скрытые отдельно`));
+
+    const chains = ['depth', 'hunt', 'build', 'nohit', 'speed', 'social', 'collection', 'economy', 'season', 'clan', 'mastery'];
+    for (const chain of chains) {
+      const list = ACH.byChain.get(chain) ?? [];
+      if (list.length === 0) continue;
+      wrap.appendChild(label(`цепочка ${chain} · ${list.length}`));
+      for (const a of list.slice(0, 25)) {
+        const card = el('div', 'admCard');
+        card.appendChild(note(`${a.id} · ${a.stat}`));
+        card.appendChild(row('Имя', txtInput(a.name, (v) => draft.patchAch(a.id, { name: v }))));
+        card.appendChild(row('Порог', numInput(a.gte, 1, 10000000, 1, (v) => draft.patchAch(a.id, { gte: v }))));
+        wrap.appendChild(card);
+      }
+    }
+
+    wrap.appendChild(label('скрытые'));
+    for (const a of ACH.list.filter((x) => x.hidden)) {
+      const card = el('div', 'admCard');
+      card.appendChild(note(`${a.id} · ${a.stat}`));
+      card.appendChild(row('Имя', txtInput(a.name, (v) => draft.patchAch(a.id, { name: v }))));
+      card.appendChild(row('Порог', numInput(a.gte, 1, 10000000, 1, (v) => draft.patchAch(a.id, { gte: v }))));
+      wrap.appendChild(card);
+    }
+    return wrap;
+  }
+
+  function renderStatuses(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(label('Статусы'));
+    wrap.appendChild(note(`всего ${STATUSES.length} · 10 рангов`));
+
+    for (let rank = 1; rank <= 10; rank++) {
+      const list = STATUSES.filter((s) => s.rank === rank);
+      wrap.appendChild(label(`ранг ${rank} · ${list.length}`));
+      for (const s of list.slice(0, 12)) {
+        const card = el('div', 'admCard');
+        card.appendChild(note(`${s.id} · ${s.stat} · ${s.frame}`));
+        card.appendChild(row('Имя', txtInput(s.name, (v) => draft.patchStatus(s.id, { name: v }))));
+        card.appendChild(row('Порог', numInput(s.gte, 1, 10000000, 1, (v) => draft.patchStatus(s.id, { gte: v }))));
+        wrap.appendChild(card);
+      }
+    }
+    return wrap;
+  }
+
+  function renderWheel(): HTMLElement {
+    const wrap = el('div');
+    const wheel = draft.wheel();
+    wrap.appendChild(label('Колесо'));
+    wrap.appendChild(
+      note(`лимит ${wheel.dailyCap} · свободных ${wheel.freeSpins} · за рекламу ${wheel.adSpins} · гарантия ${wheel.pityAfter}`)
+    );
+
+    const cap = el('div', 'admCard');
+    cap.appendChild(row('Лимит в сутки', numInput(wheel.dailyCap, 1, 50, 1, (v) => draft.setWheel({ ...wheel, dailyCap: v }))));
+    cap.appendChild(row('Свободных', numInput(wheel.freeSpins, 0, 50, 1, (v) => draft.setWheel({ ...wheel, freeSpins: v }))));
+    cap.appendChild(row('За рекламу', numInput(wheel.adSpins, 0, 50, 1, (v) => draft.setWheel({ ...wheel, adSpins: v }))));
+    cap.appendChild(row('Гарантия через', numInput(wheel.pityAfter, 1, 500, 1, (v) => draft.setWheel({ ...wheel, pityAfter: v }))));
+    wrap.appendChild(cap);
+
+    wrap.appendChild(label('слоты'));
+    for (const s of wheel.slots) {
+      const card = el('div', 'admCard');
+      card.appendChild(note(`${s.id} · ${s.type} · evBits ${s.evBits}`));
+      card.appendChild(
+        row(
+          'Вес',
+          numInput(s.weight, 0, 10000, 1, (v) => {
+            const next = wheel.slots.map((x) => (x.id === s.id ? { ...x, weight: v } : x));
+            draft.setWheel({ ...wheel, slots: next });
+          })
+        )
+      );
+      card.appendChild(
+        row(
+          'Сумма',
+          numInput(s.amount, 0, 10000, 1, (v) => {
+            const next = wheel.slots.map((x) => (x.id === s.id ? { ...x, amount: v } : x));
+            draft.setWheel({ ...wheel, slots: next });
+          })
+        )
+      );
+      card.appendChild(
+        row(
+          'evBits',
+          numInput(s.evBits, 0, 5000, 1, (v) => {
+            const next = wheel.slots.map((x) => (x.id === s.id ? { ...x, evBits: v } : x));
+            draft.setWheel({ ...wheel, slots: next });
+          })
+        )
+      );
+      wrap.appendChild(card);
+    }
+    return wrap;
+  }
+
+  function renderShopTab(): HTMLElement {
+    const wrap = el('div');
+    const shop = draft.shop();
+    wrap.appendChild(label('Оборот'));
+    wrap.appendChild(note(`позиций ${shop.entries.length} · скидка дня ${Math.round(shop.dailyDiscount * 100)}%`));
+
+    for (const e of shop.entries) {
+      const card = el('div', 'admCard');
+      card.appendChild(note(`${e.id} · ${e.section} · ${e.itemId}`));
+      card.appendChild(
+        row(
+          'Биты',
+          numInput(e.priceBits, 0, 100000, 10, (v) => {
+            const next = shop.entries.map((x) => (x.id === e.id ? { ...x, priceBits: v } : x));
+            draft.setShop({ ...shop, entries: next });
+          })
+        )
+      );
+      card.appendChild(
+        row(
+          'Ключи',
+          numInput(e.priceKeys, 0, 200, 1, (v) => {
+            const next = shop.entries.map((x) => (x.id === e.id ? { ...x, priceKeys: v } : x));
+            draft.setShop({ ...shop, entries: next });
+          })
+        )
+      );
+      card.appendChild(
+        row(
+          'Лимит',
+          numInput(e.limitPerDay, 0, 50, 1, (v) => {
+            const next = shop.entries.map((x) => (x.id === e.id ? { ...x, limitPerDay: v } : x));
+            draft.setShop({ ...shop, entries: next });
+          })
+        )
+      );
+      card.appendChild(
+        row(
+          'Ротация',
+          numInput(e.rotateEveryDays, 0, 90, 1, (v) => {
+            const next = shop.entries.map((x) => (x.id === e.id ? { ...x, rotateEveryDays: v } : x));
+            draft.setShop({ ...shop, entries: next });
+          })
+        )
+      );
+      wrap.appendChild(card);
+    }
+
+    wrap.appendChild(label('Допуск'));
+    for (const t of draft.vip().tiers) {
+      wrap.appendChild(note(`${t.id} · ${t.hours} ч · ${t.priceKeys} ключей · ${t.perks.join(', ')}`));
+    }
+    return wrap;
+  }
+
+  function renderArtifacts(): HTMLElement {
+    const wrap = el('div');
+    const list = draft.artifacts();
+    wrap.appendChild(label('Артефакты'));
+    wrap.appendChild(note(`всего ${list.length} · падают только с надзирателей`));
+
+    const byTier = new Map<string, number>();
+    for (const a of list) byTier.set(a.tier, (byTier.get(a.tier) ?? 0) + 1);
+    wrap.appendChild(note([...byTier.entries()].map(([k, v]) => `${k}: ${v}`).join(' · ')));
+
+    for (const a of list.slice(0, 60)) {
+      const card = el('div', 'admCard');
+      card.appendChild(note(`${a.id} · ${a.tier} · тираж ${a.maxSupply ?? '∞'} · роллов ${a.rolls}`));
+      card.appendChild(row('Имя', txtInput(a.name, (v) => draft.patchArtifact(a.id, { name: v }))));
+      card.appendChild(row('Вес', numInput(a.dropWeight, 0, 500, 1, (v) => draft.patchArtifact(a.id, { dropWeight: v }))));
+      wrap.appendChild(card);
+    }
+
+    wrap.appendChild(note('показаны первые 60: вес влияет на дроп у всех надзирателей'));
+    return wrap;
+  }
+
+  function renderLottery(): HTMLElement {
+    const wrap = el('div');
+    const lot = draft.lottery();
+    wrap.appendChild(label('Банкнота'));
+    wrap.appendChild(
+      note(`номер ${lot.minNumber}…${lot.maxNumber} · ${lot.adsPerTicket} рекламы · ${lot.runsPerTicket} срезов · фонд ${lot.poolBits}`)
+    );
+
+    const card = el('div', 'admCard');
+    card.appendChild(row('Фонд', numInput(lot.poolBits, 0, 100000000, 10000, (v) => draft.setLottery({ ...lot, poolBits: v }))));
+    card.appendChild(row('Доля 5', numInput(lot.splitFive, 0, 1, 0.01, (v) => draft.setLottery({ ...lot, splitFive: v }))));
+    card.appendChild(row('Доля 4', numInput(lot.splitFour, 0, 1, 0.01, (v) => draft.setLottery({ ...lot, splitFour: v }))));
+    card.appendChild(row('Доля 3', numInput(lot.splitThree, 0, 1, 0.01, (v) => draft.setLottery({ ...lot, splitThree: v }))));
+    card.appendChild(row('В сутки', numInput(lot.dailyCap, 0, 50, 1, (v) => draft.setLottery({ ...lot, dailyCap: v }))));
+    card.appendChild(row('В неделю', numInput(lot.weeklyCap, 0, 100, 1, (v) => draft.setLottery({ ...lot, weeklyCap: v }))));
+    wrap.appendChild(card);
+
+    wrap.appendChild(note('приз только внутренний: реальные деньги не участвуют'));
+    return wrap;
+  }
+
+  function renderMatrix(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(label('Матрица стихий'));
+    const els = draft.pack.matrix.elements;
+    const table = el('table', 'admTable');
+    const head = el('tr');
+    head.appendChild(el('th', '', 'атакующий ↓ / цель →'));
+    for (const b of els) head.appendChild(el('th', '', b));
+    table.appendChild(head);
+
+    for (const a of els) {
+      const tr = el('tr');
+      tr.appendChild(el('td', '', a));
+      for (const b of els) {
+        const td = el('td');
+        if (a === b) td.textContent = '—';
+        else {
+          const inp = numInput(draft.pack.matrix.vs[a]?.[b] ?? 1, 0.5, 2, 0.05, (v) => draft.setMatrixValue(a, b, v));
+          inp.style.minHeight = '28px';
+          inp.style.fontSize = '11px';
+          td.appendChild(inp);
+        }
+        tr.appendChild(td);
+      }
+      table.appendChild(tr);
+    }
+    wrap.appendChild(table);
+    wrap.appendChild(note('1.00 — нейтрально. Предел 0.50…2.00, средний по строке не выше 1.20.'));
+    return wrap;
+  }
+
+  function renderModifiers(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(label('Модификаторы характеристик'));
+
+    draft.pack.modifiers.forEach((rule, idx) => {
+      const box = el('div', 'admCheck');
+      box.appendChild(row('Правило', txtInput(rule.id, (v) => { draft.pack.modifiers[idx]!.id = v; })));
+      box.appendChild(row('Заметка', txtInput(rule.note ?? '', (v) => { draft.pack.modifiers[idx]!.note = v; })));
+
+      const whenTa = el('textarea', 'admInput');
+      whenTa.rows = 3;
+      whenTa.value = JSON.stringify(rule.when, null, 2);
+      whenTa.addEventListener('change', () => {
+        try {
+          draft.pack.modifiers[idx]!.when = JSON.parse(whenTa.value) as Record<string, number | string>;
+          whenTa.style.borderColor = '#2A3446';
+        } catch {
+          whenTa.style.borderColor = '#FF2E88';
+        }
+      });
+      box.appendChild(row('Условия', whenTa));
+
+      const applyTa = el('textarea', 'admInput');
+      applyTa.rows = 4;
+      applyTa.value = JSON.stringify(rule.apply, null, 2);
+      applyTa.addEventListener('change', () => {
+        try {
+          draft.pack.modifiers[idx]!.apply = JSON.parse(applyTa.value) as typeof rule.apply;
+          applyTa.style.borderColor = '#2A3446';
+        } catch {
+          applyTa.style.borderColor = '#FF2E88';
+        }
+      });
+      box.appendChild(row('Действия', applyTa));
+
+      const del = el('button', 'admBtn bad', 'Убрать правило');
+      del.addEventListener('click', () => {
+        draft.pack.modifiers.splice(idx, 1);
+        render();
+      });
+      box.appendChild(del);
+      wrap.appendChild(box);
+    });
+
+    const add = el('button', 'admBtn', '+ правило');
+    add.addEventListener('click', () => {
+      draft.pack.modifiers.push({
+        id: `rule_${Math.random().toString(36).slice(2, 7)}`,
+        note: '',
+        when: { stat: 'mass', gte: 100 },
+        apply: [{ stat: 'speed', op: 'mul', value: 0.9 }],
+      });
+      render();
+    });
+    wrap.appendChild(add);
+    return wrap;
+  }
+
+  function renderPublish(): HTMLElement {
+    const wrap = el('div');
+    wrap.appendChild(label('Публикация'));
+    const merged = draft.merged();
+    wrap.appendChild(
+      note(
+        `версия v${draft.pack.version} → черновик v${draft.pack.version + 1} · ` +
+          `сущностей ${merged.enemies.length} · носителей ${merged.heroes.length} · ` +
+          `карт ${merged.cards.length} · режимов ${merged.modes.length} · артефактов ${ARTIFACTS.length}`
+      )
+    );
+
+    const btn = el('button', 'admBtn primary', 'Проверить и принять');
+    btn.addEventListener('click', () => {
+      const res = draft.publish();
+      report = res.report;
+      render();
+    });
+    wrap.appendChild(btn);
+
+    if (report) {
+      const box = el('div');
+      box.innerHTML = renderReportHtml(report);
+      wrap.appendChild(box);
+    } else {
+      wrap.appendChild(note('Нажми «Проверить», чтобы увидеть отчёт до применения.'));
+    }
+
+    wrap.appendChild(note(`заслуг ${ACH.list.length} · статусов ${STATUSES.length} · карт ${MODES.length} режимов`));
     return wrap;
   }
 
@@ -465,7 +823,6 @@ export function mountAdmin(
     body.appendChild(row('Стаков', numInput(card.stack, 1, 20, 1, (v) => draft.patchCard(id, { stack: v }))));
     body.appendChild(row('С уровня', numInput(card.minLevel, 1, 30, 1, (v) => draft.patchCard(id, { minLevel: v }))));
     body.appendChild(row('Теги', tagsInput(card.tags, (v) => draft.patchCard(id, { tags: v }))));
-    body.appendChild(row('Стартовая', txtInput(card.default ? 'да' : 'нет', (v) => draft.patchCard(id, { default: v.trim().toLowerCase() === 'да' }))));
 
     body.appendChild(label('Эффекты (JSON)'));
     const ta = el('textarea', 'admInput');
@@ -513,7 +870,7 @@ export function mountAdmin(
 
     function redraw(): void {
       body.innerHTML = '';
-      const fresh = draft.merged().enemies.find((e) => e.id === id) ?? def;
+      const fresh = draft.merged().enemies.find((e) => e.id === id) ?? def!;
       if (activeTab === 0) body.appendChild(tabBasic(fresh));
       else if (activeTab === 1) body.appendChild(spriteBlock(fresh.id, previewFor(fresh), fresh.color));
       else if (activeTab === 2) body.appendChild(tabForm(fresh));
@@ -569,7 +926,7 @@ export function mountAdmin(
 
     function redraw(): void {
       body.innerHTML = '';
-      const fresh = draft.merged().heroes.find((x) => x.id === id) ?? def;
+      const fresh = draft.merged().heroes.find((x) => x.id === id) ?? def!;
       if (activeTab === 0) body.appendChild(heroBasic(fresh));
       else if (activeTab === 1) body.appendChild(heroRig(fresh));
       else if (activeTab === 2) body.appendChild(spriteBlock(fresh.id, heroPreview(fresh), paletteOf(fresh.rig.palette).main));
@@ -683,7 +1040,9 @@ export function mountAdmin(
   ): HTMLElement {
     const w = el('div');
     w.appendChild(label('Спрайт'));
-    w.appendChild(note(`режим: ${(draft.pack.spriteMode[id] ?? 'procedural') === 'uploaded' ? 'спрайт' : 'контур / риг'}`));
+    w.appendChild(
+      note(`режим: ${(draft.pack.spriteMode[id] ?? 'procedural') === 'uploaded' ? 'спрайт' : 'контур / риг'}`)
+    );
 
     const canvas = el('canvas', 'admPreview');
     canvas.width = 256;
@@ -781,10 +1140,19 @@ export function mountAdmin(
     const w = el('div');
     w.appendChild(label('Поведение'));
     w.appendChild(
-      row('Пресет', selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) => draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] })))
+      row(
+        'Пресет',
+        selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) => draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] }))
+      )
     );
     for (const b of BEHAVIORS) {
-      w.appendChild(note(`${b.id} · ×${b.speedMul} · дист ${b.keepDist}${b.shot ? ' · стрельба' : ''}${b.dash ? ' · рывок' : ''}${b.spawnOnDeath ? ' · делится' : ''}`));
+      w.appendChild(
+        note(
+          `${b.id} · ×${b.speedMul} · дист ${b.keepDist}${b.shot ? ' · стрельба' : ''}${b.dash ? ' · рывок' : ''}${
+            b.spawnOnDeath ? ' · делится' : ''
+          }`
+        )
+      );
     }
     return w;
   }
@@ -842,7 +1210,6 @@ export function mountAdmin(
     w.appendChild(row('Имя', txtInput(hh.name, (v) => draft.patchHero(hh.id, { name: v }))));
     w.appendChild(row('Лор 1', txtInput(hh.lore[0], (v) => draft.patchHero(hh.id, { lore: [v, hh.lore[1]] }))));
     w.appendChild(row('Лор 2', txtInput(hh.lore[1], (v) => draft.patchHero(hh.id, { lore: [hh.lore[0], v] }))));
-    w.appendChild(row('Актив', selInput(hh.activeId, ACTIVES.map((a) => a.id), (v) => draft.patchHero(hh.id, { activeId: v }))));
     return w;
   }
 
@@ -895,12 +1262,15 @@ export function mountAdmin(
     ];
     for (const [key, name, min, max, step] of stats) {
       w.appendChild(
-        row(name, numInput(cur.stats[key], min, max, step, (v) =>
-          draft.patchHero(hh.id, { stats: { ...cur.stats, [key]: v } })
-        ))
+        row(
+          name,
+          numInput(cur.stats[key], min, max, step, (v) =>
+            draft.patchHero(hh.id, { stats: { ...cur.stats, [key]: v } })
+          )
+        )
       );
     }
-    w.appendChild(note('Бюджет всех носителей не должен отличаться больше чем на 18%.'));
+    w.appendChild(note('бюджет всех носителей не должен отличаться больше чем на 18%'));
     return w;
   }
 
@@ -912,128 +1282,8 @@ export function mountAdmin(
     return w;
   }
 
-  function renderMatrix(): HTMLElement {
-    const w = el('div');
-    w.appendChild(label('Матрица стихий'));
-    const els = draft.pack.matrix.elements;
-    const table = el('table', 'admTable');
-    const head = el('tr');
-    head.appendChild(el('th', '', 'атакующий ↓ / цель →'));
-    for (const b of els) head.appendChild(el('th', '', b));
-    table.appendChild(head);
-
-    for (const a of els) {
-      const tr = el('tr');
-      tr.appendChild(el('td', '', a));
-      for (const b of els) {
-        const td = el('td');
-        if (a === b) td.textContent = '—';
-        else {
-          const inp = numInput(draft.pack.matrix.vs[a]?.[b] ?? 1, 0.5, 2, 0.05, (v) => draft.setMatrixValue(a, b, v));
-          inp.style.minHeight = '28px';
-          inp.style.fontSize = '11px';
-          td.appendChild(inp);
-        }
-        tr.appendChild(td);
-      }
-      table.appendChild(tr);
-    }
-    w.appendChild(table);
-    w.appendChild(note('1.00 — нейтрально. Предел 0.50…2.00, средний по строке не выше 1.20.'));
-    return w;
-  }
-
-  function renderModifiers(): HTMLElement {
-    const w = el('div');
-    w.appendChild(label('Модификаторы характеристик'));
-
-    draft.pack.modifiers.forEach((rule, idx) => {
-      const box = el('div', 'admCheck');
-      box.appendChild(row('Правило', txtInput(rule.id, (v) => { draft.pack.modifiers[idx]!.id = v; })));
-      box.appendChild(row('Заметка', txtInput(rule.note ?? '', (v) => { draft.pack.modifiers[idx]!.note = v; })));
-
-      const whenTa = el('textarea', 'admInput');
-      whenTa.rows = 3;
-      whenTa.value = JSON.stringify(rule.when, null, 2);
-      whenTa.addEventListener('change', () => {
-        try {
-          draft.pack.modifiers[idx]!.when = JSON.parse(whenTa.value) as Record<string, number | string>;
-          whenTa.style.borderColor = '#2A3446';
-        } catch {
-          whenTa.style.borderColor = '#FF2E88';
-        }
-      });
-      box.appendChild(row('Условия', whenTa));
-
-      const applyTa = el('textarea', 'admInput');
-      applyTa.rows = 4;
-      applyTa.value = JSON.stringify(rule.apply, null, 2);
-      applyTa.addEventListener('change', () => {
-        try {
-          draft.pack.modifiers[idx]!.apply = JSON.parse(applyTa.value) as typeof rule.apply;
-          applyTa.style.borderColor = '#2A3446';
-        } catch {
-          applyTa.style.borderColor = '#FF2E88';
-        }
-      });
-      box.appendChild(row('Действия', applyTa));
-
-      const del = el('button', 'admBtn bad', 'Убрать правило');
-      del.addEventListener('click', () => {
-        draft.pack.modifiers.splice(idx, 1);
-        render();
-      });
-      box.appendChild(del);
-      w.appendChild(box);
-    });
-
-    const add = el('button', 'admBtn', '+ правило');
-    add.addEventListener('click', () => {
-      draft.pack.modifiers.push({
-        id: `rule_${Math.random().toString(36).slice(2, 7)}`,
-        note: '',
-        when: { stat: 'mass', gte: 100 },
-        apply: [{ stat: 'speed', op: 'mul', value: 0.9 }],
-      });
-      render();
-    });
-    w.appendChild(add);
-    return w;
-  }
-
-  function renderPublish(): HTMLElement {
-    const w = el('div');
-    w.appendChild(label('Публикация'));
-    const merged = draft.merged();
-    w.appendChild(
-      note(
-        `версия v${draft.pack.version} → черновик v${draft.pack.version + 1} · ` +
-          `сущностей ${merged.enemies.length} · носителей ${merged.heroes.length} · ` +
-          `карт ${merged.cards.length} · режимов ${merged.modes.length}`
-      )
-    );
-
-    const btn = el('button', 'admBtn primary', 'Проверить и принять');
-    btn.addEventListener('click', () => {
-      const res = draft.publish();
-      report = res.report;
-      render();
-    });
-    w.appendChild(btn);
-
-    if (report) {
-      const box = el('div');
-      box.innerHTML = renderReportHtml(report);
-      w.appendChild(box);
-    } else {
-      w.appendChild(note('Нажми «Проверить», чтобы увидеть отчёт до применения.'));
-    }
-
-    w.appendChild(note(`боссы в реестре: ${BOSSES.map((b) => b.id).slice(0, 4).join(', ')} и другие`));
-    return w;
-  }
-
-
+  void BEHAVIOR_IDS;
+  void ARTIFACTS;
 
   return {
     open(): void {
