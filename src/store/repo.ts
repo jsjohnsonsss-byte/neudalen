@@ -1,10 +1,5 @@
 import type { Currency, ItemInstance, RunRecord, SaveState, Wallet } from './types';
 
-export interface CommitMeta {
-  mode: string;
-  seed: number;
-}
-
 export interface Repo {
   readonly state: SaveState;
   persist(): void;
@@ -15,6 +10,7 @@ export interface Repo {
   transfer(itemId: string, toOwner: string): ItemInstance;
   addRun(r: RunRecord): void;
   unlockCard(id: string): boolean;
+  unlockHero(id: string): boolean;
   buyNode(id: string, cost: number): boolean;
   claimStatus(id: string): boolean;
   exportFile(): string;
