@@ -1,0 +1,67 @@
+export type Currency = 'bits' | 'keys' | 'impulse';
+
+export interface Wallet {
+  bits: number;
+  keys: number;
+  impulse: number;
+}
+
+export interface Player {
+  id: string;
+  code: string;
+  nick: string;
+  createdAt: number;
+  ending: string | null;
+}
+
+export interface ItemInstance {
+  id: string;
+  defId: string;
+  serial: number;
+  ownerId: string;
+  rolls: Record<string, number | string>;
+  seals: number;
+  mintedAt: number;
+  tradableAfter: number;
+}
+
+export interface LedgerEntry {
+  id: string;
+  cur: Currency;
+  delta: number;
+  reason: string;
+  at: number;
+}
+
+export interface RunRecord {
+  id: string;
+  mode: string;
+  seed: number;
+  score: number;
+  bits: number;
+  kills: number;
+  level: number;
+  seconds: number;
+  status: 'won' | 'dead';
+  mutator: string | null;
+  at: number;
+}
+
+export interface Progression {
+  nodes: string[];
+  cards: string[];
+  heroes: string[];
+  statuses: string[];
+}
+
+export interface SaveState {
+  v: number;
+  player: Player;
+  wallet: Wallet;
+  ledger: LedgerEntry[];
+  items: ItemInstance[];
+  runs: RunRecord[];
+  prog: Progression;
+  stats: Record<string, number>;
+  createdAt: number;
+}
