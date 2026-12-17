@@ -217,12 +217,12 @@ export function validateContent(): string[] {
 
   void RAW_HEROES;
   void resolveHero;
-  void TreeNodeTypeGuard;
+  
 
   return errs;
 }
 
-const TreeNodeTypeGuard = true;
+
 
 function validateTree(): string[] {
   const errs: string[] = [];
