@@ -1,5 +1,5 @@
 import {
-  freshLive, joinRoom, makeRoom, normalizeLive, otherScoreFor, recordScore,
+  freshLive, joinRoom, makeRoom, normalizeLive, recordScore,
   type LiveRoom, type LiveState,
 } from '../sim/live';
 
@@ -116,4 +116,4 @@ export class LiveStore {
   }
 }
 
-void otherScoreFor;
+
