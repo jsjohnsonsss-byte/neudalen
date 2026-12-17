@@ -109,7 +109,7 @@ export function buildTree(
       .sort();
 
     for (let tier = 1; tier <= 10; tier++) {
-      const lanes: TreeLane[] = ['A', 'B', 'C'];
+      const lanes: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
 
       for (const lane of lanes) {
         const types = tpl.lanes[lane];
