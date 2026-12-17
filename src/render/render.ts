@@ -1,8 +1,9 @@
 import type { RunState } from '../sim/run';
-import { ENEMY_BY_ID, HEROES, FX, PALETTES, PACK } from '../sim/content';
+import { ENEMY_BY_ID, HEROES, FX, PALETTES, PACK, MODE_BY_ID } from '../sim/content';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
 import { getSprite } from './sprites';
+import type { VisualState } from './visual';
 import type { EnemyDef, HeroDef, PaletteDef } from '../sim/types';
 
 const FALLBACK_PAL: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
@@ -75,14 +76,14 @@ export function cameraFor(w: number, h: number, s: RunState): Camera {
   const viewW = w / scale;
   const viewH = h / scale;
 
-  let cx = s.player.x - viewW / 2;
-  let cy = s.player.y - viewH / 2;
+  let cx: number;
+  let cy: number;
 
   if (viewW >= s.arena.w) cx = (s.arena.w - viewW) / 2;
-  else cx = Math.min(Math.max(0, cx), s.arena.w - viewW);
+  else cx = Math.min(Math.max(0, s.player.x - viewW / 2), s.arena.w - viewW);
 
   if (viewH >= s.arena.h) cy = (s.arena.h - viewH) / 2;
-  else cy = Math.min(Math.max(0, cy), s.arena.h - viewH);
+  else cy = Math.min(Math.max(0, s.player.y - viewH / 2), s.arena.h - viewH);
 
   return { scale, ox: -cx * scale, oy: -cy * scale, viewW, viewH };
 }
@@ -91,34 +92,134 @@ function heroDefOf(state: RunState): HeroDef | null {
   return HEROES.find((hh) => hh.id === state.heroId) ?? null;
 }
 
+function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = '#0B0E14';
+  ctx.fillRect(0, 0, w, h);
+
+  const grad = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.15, w / 2, h / 2, Math.max(w, h) * 0.9);
+  grad.addColorStop(0, 'rgba(57,255,136,0.035)');
+  grad.addColorStop(0.6, 'rgba(57,255,136,0.012)');
+  grad.addColorStop(1, 'rgba(11,14,20,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function drawScanlines(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  ctx.fillStyle = 'rgba(255,255,255,0.022)';
+  for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
+}
+
+function drawArenaFrame(ctx: CanvasRenderingContext2D, s: RunState, scale: number): void {
+  const pulse = 0.35 + 0.08 * Math.sin(s.t * 2.4);
+  ctx.strokeStyle = `rgba(255,46,136,${pulse.toFixed(3)})`;
+  ctx.lineWidth = 3 / scale;
+  ctx.strokeRect(0, 0, s.arena.w, s.arena.h);
+
+  ctx.strokeStyle = 'rgba(255,46,136,0.14)';
+  ctx.lineWidth = 12 / scale;
+  ctx.strokeRect(-6, -6, s.arena.w + 12, s.arena.h + 12);
+}
+
+function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  s: RunState,
+  w: number,
+  h: number,
+  insetTop: number
+): void {
+  const pad = 10;
+  const mw = 84;
+  const mh = Math.round((mw * s.arena.h) / s.arena.w);
+  const mx = w - mw - pad;
+  const my = insetTop + pad;
+
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = 'rgba(11,14,20,0.72)';
+  ctx.fillRect(mx, my, mw, mh);
+
+  ctx.strokeStyle = 'rgba(42,52,70,0.9)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
+
+  const sx = mw / s.arena.w;
+  const sy = mh / s.arena.h;
+
+  for (const e of s.enemies) {
+    if (e.isBoss) continue;
+    ctx.fillStyle = 'rgba(255,46,136,0.5)';
+    ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
+  }
+
+  for (const e of s.enemies) {
+    if (!e.isBoss) continue;
+    ctx.fillStyle = '#E8C46A';
+    ctx.fillRect(mx + e.x * sx - 2, my + e.y * sy - 2, 4, 4);
+  }
+
+  ctx.fillStyle = '#39FF88';
+  ctx.fillRect(mx + s.player.x * sx - 2, my + s.player.y * sy - 2, 4, 4);
+
+  ctx.restore();
+}
+
+function drawWaveProgress(
+  ctx: CanvasRenderingContext2D,
+  s: RunState,
+  w: number,
+  h: number,
+  insetBottom: number
+): void {
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (!mode) return;
+
+  const k = Math.max(0, Math.min(1, s.t / Math.max(1, mode.winSec)));
+  const pad = 14;
+  const barW = w - pad * 2;
+  const barH = 3;
+  const barY = h - insetBottom - barH - pad;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(42,52,70,0.9)';
+  ctx.fillRect(pad, barY, barW, barH);
+
+  const grad = ctx.createLinearGradient(pad, barY, pad + barW, barY);
+  grad.addColorStop(0, '#1FBF66');
+  grad.addColorStop(1, '#39FF88');
+  ctx.fillStyle = grad;
+  ctx.fillRect(pad, barY, barW * k, barH);
+
+  ctx.restore();
+}
+
 export function draw(
   ctx: CanvasRenderingContext2D,
   s: RunState | null,
   w: number,
   h: number,
-  nowMs: number
+  nowMs: number,
+  visual: VisualState | null
 ): void {
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#0B0E14';
-  ctx.fillRect(0, 0, w, h);
+  drawBackdrop(ctx, w, h);
 
   if (!s) {
-    ctx.fillStyle = 'rgba(57,255,136,0.06)';
-    for (let i = 0; i < 40; i++) ctx.fillRect(0, (i / 40) * h, w, 1);
+    drawScanlines(ctx, w, h);
     return;
   }
 
   const cam = cameraFor(w, h, s);
-  const left = -cam.ox / cam.scale;
-  const top = -cam.oy / cam.scale;
-  const right = left + cam.viewW;
-  const bottom = top + cam.viewH;
+  const shake = visual ? visual.shakeOffset() : { x: 0, y: 0 };
 
   ctx.save();
-  ctx.translate(cam.ox, cam.oy);
+  ctx.translate(cam.ox + shake.x, cam.oy + shake.y);
   ctx.scale(cam.scale, cam.scale);
 
-  // сетка только в видимой области
+  const left = -cam.ox / cam.scale - 40;
+  const top = -cam.oy / cam.scale - 40;
+  const right = left + cam.viewW + 80;
+  const bottom = top + cam.viewH + 80;
+
   const step = 80;
   const gx0 = Math.floor(left / step) * step;
   const gy0 = Math.floor(top / step) * step;
@@ -138,30 +239,32 @@ export function draw(
     ctx.stroke();
   }
 
-  // границы арены
-  ctx.strokeStyle = 'rgba(255,46,136,0.35)';
-  ctx.lineWidth = 3 / cam.scale;
-  ctx.strokeRect(0, 0, s.arena.w, s.arena.h);
+  drawArenaFrame(ctx, s, cam.scale);
 
-  // подбираемое
   for (const p of s.pickups) {
-    if (p.x < left - 20 || p.x > right + 20 || p.y < top - 20 || p.y > bottom + 20) continue;
-    ctx.fillStyle = '#39FF88';
+    if (p.x < left || p.x > right || p.y < top || p.y > bottom) continue;
+    ctx.fillStyle = 'rgba(57,255,136,0.85)';
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(57,255,136,0.18)';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // снаряды
   for (const b of s.bullets) {
-    if (b.x < left - 20 || b.x > right + 20 || b.y < top - 20 || b.y > bottom + 20) continue;
+    if (b.x < left || b.x > right || b.y < top || b.y > bottom) continue;
     ctx.fillStyle = '#FF2E88';
     ctx.beginPath();
-    ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,46,136,0.22)';
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // враги
   for (const e of s.enemies) {
     const def = ENEMY_BY_ID.get(e.def.id) ?? e.def;
     const pad = def.radius * 3;
@@ -181,9 +284,15 @@ export function draw(
       const scaleK = 0.55 + 0.45 * progress;
       ctx.globalAlpha = Math.max(0.15, progress);
       ctx.strokeStyle = def.color;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = e.isBoss ? 4 : 2;
       drawPoly(ctx, e.x, e.y, def.radius * scaleK, def.form.symmetry, def.form.jitter, e.uid, def.form.spin, nowMs);
       ctx.stroke();
+
+      if (e.isBoss) {
+        ctx.fillStyle = 'rgba(232,196,106,0.10)';
+        ctx.fill();
+      }
+
       if (def.form.spikes > 0) {
         for (let i = 0; i < def.form.spikes; i++) {
           const a = (i / def.form.spikes) * Math.PI * 2 + (def.form.spin * nowMs) / 1000;
@@ -193,6 +302,7 @@ export function draw(
           ctx.stroke();
         }
       }
+
       if (e.status) {
         ctx.fillStyle = 'rgba(255,120,40,0.25)';
         ctx.fill();
@@ -203,17 +313,26 @@ export function draw(
     if (progress < 1) drawSpawnFx(ctx, fx, e.x, e.y, def.radius * 1.6, progress, def.color);
 
     const hpK = Math.max(0, e.hp / e.maxHp);
-    ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.fillRect(e.x - 16, e.y - def.radius - 13, 32, 4);
+    const barW = e.isBoss ? 64 : 32;
+    const barY = e.y - def.radius - (e.isBoss ? 20 : 13);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    ctx.fillRect(e.x - barW / 2, barY, barW, e.isBoss ? 5 : 4);
     ctx.fillStyle = hpK > 0.5 ? '#39FF88' : '#FF2E88';
-    ctx.fillRect(e.x - 16, e.y - def.radius - 13, 32 * hpK, 4);
+    ctx.fillRect(e.x - barW / 2, barY, barW * hpK, e.isBoss ? 5 : 4);
   }
 
-  // носитель
   const hero = heroDefOf(s);
   if (hero) {
     const pal = paletteOf(hero.rig.palette);
     const img = spriteFor(hero.id);
+
+    const pulse = 0.24 + 0.10 * Math.sin(nowMs / 260);
+    ctx.strokeStyle = `rgba(57,255,136,${pulse.toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(s.player.x, s.player.y - 8, 26, 0, Math.PI * 2);
+    ctx.stroke();
+
     if (img) {
       const size = 72;
       ctx.drawImage(img, s.player.x - size / 2, s.player.y - size * 0.8, size, size);
@@ -235,12 +354,17 @@ export function draw(
     ctx.stroke();
   }
 
-  // радиус атаки
-  ctx.strokeStyle = 'rgba(57,255,136,0.28)';
+  ctx.strokeStyle = 'rgba(57,255,136,0.26)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(s.player.x, s.player.y, s.player.stats.range, 0, Math.PI * 2);
   ctx.stroke();
 
+  if (visual) visual.draw(ctx, cam.scale);
+
   ctx.restore();
+
+  drawScanlines(ctx, w, h);
+  drawMinimap(ctx, s, w, h, 52);
+  drawWaveProgress(ctx, s, w, h, 24);
 }
