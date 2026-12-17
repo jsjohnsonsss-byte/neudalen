@@ -1,9 +1,16 @@
-import type { CardDef, CampaignData, EnemyDef, HeroDef, ModeDef } from '../sim/types';
+import type {
+  ArtifactDef, ArtifactDrop, CampaignData, CardDef, EnemyDef, HeroDef,
+  LotteryDef, ModeDef, ShopDef, VipDef, WheelDef,
+} from '../sim/types';
 import { resolveHero, type RawHero } from '../sim/heroes';
 import matrixJson from './matrix.json';
 import modifierJson from './modifiers.json';
 import archetypeJson from './archetypes.json';
 import heroJson from './heroes.json';
+import wheelJson from './wheel.json';
+import vipJson from './vip.json';
+import shopJson from './shop.json';
+import lotteryJson from './lottery.json';
 import type { ArchetypeDef } from '../sim/types';
 
 export interface MatrixDef {
@@ -31,6 +38,14 @@ export interface ContentPack {
   heroesAdded: HeroDef[];
   modes: Record<string, Partial<ModeDef>>;
   campaign: CampaignData | null;
+  artifacts: Record<string, Partial<ArtifactDef>>;
+  drops: Record<string, ArtifactDrop>;
+  wheel: WheelDef | null;
+  vip: VipDef | null;
+  shop: ShopDef | null;
+  lottery: LotteryDef | null;
+  ach: Record<string, { name?: string; gte?: number }>;
+  statuses: Record<string, { name?: string; gte?: number }>;
   matrix: MatrixDef;
   modifiers: ModifierRule[];
   sprites: Record<string, string>;
@@ -54,6 +69,10 @@ export const BASE_MATRIX = matrixJson as unknown as MatrixDef;
 export const BASE_MODIFIERS = modifierJson as unknown as ModifierRule[];
 export const ARCHETYPES = archetypeJson as unknown as ArchetypeDef[];
 export const RAW_HEROES = heroJson as unknown as RawHero[];
+export const BASE_WHEEL = wheelJson as unknown as WheelDef;
+export const BASE_VIP = vipJson as unknown as VipDef;
+export const BASE_SHOP = shopJson as unknown as ShopDef;
+export const BASE_LOTTERY = lotteryJson as unknown as LotteryDef;
 
 export function baseHeroes(): HeroDef[] {
   return RAW_HEROES.map((rh) => resolveHero(rh, ARCHETYPES.find((a) => a.id === rh.archetype)));
@@ -71,6 +90,14 @@ export function basePack(): ContentPack {
     heroesAdded: [],
     modes: {},
     campaign: null,
+    artifacts: {},
+    drops: {},
+    wheel: null,
+    vip: null,
+    shop: null,
+    lottery: null,
+    ach: {},
+    statuses: {},
     matrix: JSON.parse(JSON.stringify(BASE_MATRIX)) as MatrixDef,
     modifiers: JSON.parse(JSON.stringify(BASE_MODIFIERS)) as ModifierRule[],
     sprites: {},
@@ -94,6 +121,14 @@ export function normalizePack(raw: unknown): ContentPack | null {
     heroesAdded: p.heroesAdded ?? [],
     modes: p.modes ?? {},
     campaign: p.campaign ?? null,
+    artifacts: p.artifacts ?? {},
+    drops: p.drops ?? {},
+    wheel: p.wheel ?? null,
+    vip: p.vip ?? null,
+    shop: p.shop ?? null,
+    lottery: p.lottery ?? null,
+    ach: p.ach ?? {},
+    statuses: p.statuses ?? {},
     matrix: p.matrix,
     modifiers: p.modifiers,
     sprites: p.sprites ?? {},
@@ -165,6 +200,28 @@ export function mergeModes(base: ModeDef[], pack: ContentPack | null): ModeDef[]
 }
 
 export function mergeCampaign(base: CampaignData, pack: ContentPack | null): CampaignData {
-  if (!pack?.campaign) return base;
-  return pack.campaign;
+  return pack?.campaign ?? base;
+}
+
+export function mergeArtifacts(base: ArtifactDef[], pack: ContentPack | null): ArtifactDef[] {
+  return base.map((a) => {
+    const p = pack?.artifacts?.[a.id];
+    return p ? ({ ...a, ...p } as ArtifactDef) : a;
+  });
+}
+
+export function mergeWheel(base: WheelDef, pack: ContentPack | null): WheelDef {
+  return pack?.wheel ?? base;
+}
+
+export function mergeVip(base: VipDef, pack: ContentPack | null): VipDef {
+  return pack?.vip ?? base;
+}
+
+export function mergeShop(base: ShopDef, pack: ContentPack | null): ShopDef {
+  return pack?.shop ?? base;
+}
+
+export function mergeLottery(base: LotteryDef, pack: ContentPack | null): LotteryDef {
+  return pack?.lottery ?? base;
 }
