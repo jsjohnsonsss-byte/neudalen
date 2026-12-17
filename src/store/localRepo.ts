@@ -20,9 +20,7 @@ export class LocalRepo implements Repo {
   }
 
   persist(): void {
-    if (!writeSave(this.s)) {
-      throw new RepoError('E_STORAGE', 'канал хранения переполнен');
-    }
+    if (!writeSave(this.s)) throw new RepoError('E_STORAGE', 'канал хранения переполнен');
   }
 
   private copy(): SaveState {
@@ -44,9 +42,7 @@ export class LocalRepo implements Repo {
   }
 
   credit(cur: Currency, amount: number, reason: string): Wallet {
-    if (!Number.isFinite(amount) || amount < 0) {
-      throw new RepoError('E_AMOUNT', 'некорректное начисление');
-    }
+    if (!Number.isFinite(amount) || amount < 0) throw new RepoError('E_AMOUNT', 'некорректное начисление');
     if (cur === 'impulse' && !IMPULSE_REASONS.includes(reason)) {
       throw new RepoError('E_IMPULSE', `импульсы не выдаются из источника: ${reason}`);
     }
@@ -58,9 +54,7 @@ export class LocalRepo implements Repo {
   }
 
   spend(cur: Currency, amount: number, reason: string): Wallet {
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new RepoError('E_AMOUNT', 'некорректное списание');
-    }
+    if (!Number.isFinite(amount) || amount <= 0) throw new RepoError('E_AMOUNT', 'некорректное списание');
     if (this.s.wallet[cur] < amount) {
       throw new RepoError('E_BALANCE', `не хватает: ${this.s.wallet[cur]} из ${amount}`);
     }
@@ -77,7 +71,6 @@ export class LocalRepo implements Repo {
 
     const d = this.copy();
     const same = d.items.filter((i) => i.defId === defId);
-
     if (def.maxSupply !== null && same.length >= def.maxSupply) {
       throw new RepoError('E_SUPPLY', `тираж исчерпан: ${def.name}`);
     }
@@ -110,9 +103,7 @@ export class LocalRepo implements Repo {
     const d = this.copy();
     const inst = d.items.find((i) => i.id === itemId);
     if (!inst) throw new RepoError('E_ITEM', 'экземпляр не найден');
-    if (Date.now() < inst.tradableAfter) {
-      throw new RepoError('E_LOCKED', 'передача ещё закрыта');
-    }
+    if (Date.now() < inst.tradableAfter) throw new RepoError('E_LOCKED', 'передача ещё закрыта');
     const def = ITEM_BY_ID.get(inst.defId);
     if (def && !def.tradable) throw new RepoError('E_NOTRADE', 'экземпляр не передаётся');
     if (def && isOnePerPlayer(def) && d.items.some((i) => i.defId === inst.defId && i.ownerId === toOwner)) {
@@ -130,6 +121,7 @@ export class LocalRepo implements Repo {
     if (d.runs.length > 200) d.runs = d.runs.slice(-200);
     d.stats['runs.total'] = (d.stats['runs.total'] ?? 0) + 1;
     d.stats[`runs.${r.mode}`] = (d.stats[`runs.${r.mode}`] ?? 0) + 1;
+    d.stats[`hero.${r.heroId}.runs`] = (d.stats[`hero.${r.heroId}.runs`] ?? 0) + 1;
     d.stats['kills.total'] = (d.stats['kills.total'] ?? 0) + r.kills;
     d.stats['score.best'] = Math.max(d.stats['score.best'] ?? 0, r.score);
     if (r.status === 'won') d.stats['runs.won'] = (d.stats['runs.won'] ?? 0) + 1;
@@ -140,6 +132,14 @@ export class LocalRepo implements Repo {
     if (this.s.prog.cards.includes(id)) return false;
     const d = this.copy();
     d.prog.cards.push(id);
+    this.commit(d);
+    return true;
+  }
+
+  unlockHero(id: string): boolean {
+    if (this.s.prog.heroes.includes(id)) return false;
+    const d = this.copy();
+    d.prog.heroes.push(id);
     this.commit(d);
     return true;
   }
@@ -181,9 +181,7 @@ export class LocalRepo implements Repo {
     const code = formatCode(fingerprint(body));
     if (parts[2] !== code) throw new RepoError('E_CODE', 'код не совпадает с описью');
     const parsed = JSON.parse(fromB64(body)) as SaveState;
-    if (parsed.v !== SAVE_VERSION) {
-      throw new RepoError('E_VERSION', `версия описи ${parsed.v}, нужна ${SAVE_VERSION}`);
-    }
+    if (parsed.v !== SAVE_VERSION) throw new RepoError('E_VERSION', `версия описи ${parsed.v}, нужна ${SAVE_VERSION}`);
     this.s = parsed;
     this.persist();
   }
