@@ -72,6 +72,8 @@ export function mountApp(root: HTMLElement): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const skillEl: HTMLButtonElement = skillBtn;
+
   let heroId = repo.state.prog.heroes[0] ?? defaultHeroId();
   let wantActive = false;
   let state: RunState | null = null;
@@ -376,7 +378,9 @@ export function mountApp(root: HTMLElement): void {
        <div class="sub">${T.modesTitle} · ${T.modesLead}</div>
        <div class="cards">${heroes}</div>
        <div class="row" id="modes">${modeButtons()}</div>
-       <div class="sub">${errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'}</div>`
+       <div class="sub">${
+         errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'
+       }</div>`
     );
 
     bindAdminGate();
@@ -630,8 +634,8 @@ export function mountApp(root: HTMLElement): void {
 
     if (state && !anyPanel()) {
       const act = ACTIVE_BY_ID.get(state.activeId);
-      skillBtn.style.opacity = state.activeCd > 0 ? '0.4' : '1';
-      skillBtn.textContent = act ? act.name.slice(0, 4) : '—';
+      skillEl.style.opacity = state.activeCd > 0 ? '0.4' : '1';
+      skillEl.textContent = act ? act.name.slice(0, 4) : '—';
       const boss = state.bossId ? ` · ${T.bossTitle}` : '';
       hud!.innerHTML = `<span>Слой ${state.level}${boss}</span><span>Биты ${state.bits}</span><span>${Math.max(
         0,
