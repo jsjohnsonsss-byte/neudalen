@@ -325,7 +325,3 @@ function validateCampaign(): string[] {
 
   return errs;
 }
-
-void MODE_BY_ID;
-void LANE_PLACEHOLDER;
-const LANE_PLACEHOLDER = true;
