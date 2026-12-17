@@ -1,4 +1,4 @@
-import type { SpinOutcome } from '../sim/run';
+import type { SpinOutcome } from '../sim/wheel';
 import type {
   CampaignState, Currency, ItemInstance, RunRecord, SaveState, VipState, Wallet,
 } from './types';
