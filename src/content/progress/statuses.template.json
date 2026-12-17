@@ -1,0 +1,22 @@
+{
+  "ranks": [
+    { "rank": 1, "title": "Наблюдатель", "frame": "plain", "visibleIn": ["killfeed"] },
+    { "rank": 2, "title": "Оператор", "frame": "thin", "visibleIn": ["killfeed", "log"] },
+    { "rank": 3, "title": "Аналитик", "frame": "badge", "visibleIn": ["log", "ghost"] },
+    { "rank": 4, "title": "Инженер", "frame": "anim", "visibleIn": ["ghost", "log"] },
+    { "rank": 5, "title": "Архитектор", "frame": "pulse", "visibleIn": ["ghost", "top"] },
+    { "rank": 6, "title": "Куратор", "frame": "particles", "visibleIn": ["all"] },
+    { "rank": 7, "title": "Хранитель", "frame": "glow", "visibleIn": ["all"] },
+    { "rank": 8, "title": "Легенда Потока", "frame": "trail", "visibleIn": ["bigscreen"] },
+    { "rank": 9, "title": "Аномалия", "frame": "invert", "visibleIn": ["bigscreen"] },
+    { "rank": 10, "title": "Ядро", "frame": "shader", "visibleIn": ["all"] }
+  ],
+  "clusters": [
+    { "id": "depth", "name": "Глубина", "stat": "runs.total", "base": 2, "growth": 1.5, "words": ["Спуск", "Слой", "Глубина", "Тракт", "Опись", "Дно"] },
+    { "id": "hunt", "name": "Охота", "stat": "kills.total", "base": 20, "growth": 1.6, "words": ["Удар", "Зачистка", "Метка", "Срез", "Серия", "Итог"] },
+    { "id": "build", "name": "Сборка", "stat": "combos.max", "base": 1, "growth": 1.5, "words": ["Связка", "Отклик", "Резонанс", "Билд", "Сборка", "Правило"] },
+    { "id": "social", "name": "Связи", "stat": "social.points", "base": 1, "growth": 1.5, "words": ["Обмен", "Сделка", "Клан", "Витрина", "Зритель", "Имя"] },
+    { "id": "collection", "name": "Коллекция", "stat": "codex.total", "base": 2, "growth": 1.4, "words": ["Запись", "Опись", "Кодекс", "Артефакт", "Печать", "Архив"] },
+    { "id": "season", "name": "Сезон", "stat": "season.points", "base": 1, "growth": 1.5, "words": ["Сезон", "Топ", "Аномалия", "Протокол", "Музей", "Итог"] }
+  ]
+}
