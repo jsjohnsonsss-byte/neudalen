@@ -125,7 +125,41 @@ describe('забег', () => {
     expect(won.total).toBe(90);
 
     expect(r.state.stats['runs.total']).toBe(2);
-    expect(r.state.stats['kills.family.malware']).toBe(30);
+
+    // убийства считаются в обоих забегах: 30 за погибший + 30 за выживший
+    expect(r.state.stats['kills.family.malware']).toBe(60);
+    expect(r.state.stats['kills.family.garbage']).toBe(20);
+    expect(r.state.stats['kills.total']).toBe(80);
+
     expect(r.wallet().impulse).toBeGreaterThan(0);
+    expect(r.wallet().bits).toBe(90);
+  });
+
+  it('погибший не добавляет биты в опись, но статистика копится', () => {
+    const r = new LocalRepo(freshSave());
+    setRepo(r);
+
+    const res: RunResult = {
+      score: 120,
+      bits: 40,
+      kills: 12,
+      familyKills: { threads: 12 },
+      level: 3,
+      seconds: 45,
+      status: 'dead',
+      timeline: [],
+      mutator: null,
+      heroId: 'hero_scan_01',
+      campaignNodeId: null,
+      bossId: null,
+    };
+
+    const out = commitRun(res, { mode: 'pressure', seed: 9 });
+    expect(out.carried).toBe(false);
+    expect(out.bits).toBe(0);
+    expect(r.wallet().bits).toBe(0);
+    expect(r.state.stats['runs.pressure']).toBe(1);
+    expect(r.state.stats['runs.won']).toBeUndefined();
+    expect(r.state.stats['kills.family.threads']).toBe(12);
   });
 });
