@@ -1,0 +1,10 @@
+{
+  "tiers": [
+    { "id": "vip_2h", "hours": 2, "priceKeys": 1, "perks": ["reroll_1", "nameplate_color"] },
+    { "id": "vip_8h", "hours": 8, "priceKeys": 3, "perks": ["reroll_1", "nameplate_color", "bits_1_25", "extra_run_1"] },
+    { "id": "vip_24h", "hours": 24, "priceKeys": 7, "perks": ["reroll_2", "nameplate_color", "bits_1_25", "extra_run_1", "lounge_cosmetic"] },
+    { "id": "vip_30d", "hours": 720, "priceKeys": 40, "perks": ["reroll_2", "nameplate_color", "bits_1_25", "extra_run_1", "lounge_cosmetic", "no_forced_ads"] }
+  ],
+  "power": false,
+  "forbidden": ["damage", "hp", "speed", "drop_rate_boost", "impulse"]
+}
