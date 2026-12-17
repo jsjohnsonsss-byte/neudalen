@@ -2,8 +2,8 @@ import { streams, type Streams } from './rng';
 import { computeHit, tierWeight, CRIT_MUL } from './combat';
 import { resolveStats, BASE_STATS, type Stats } from './stats';
 import {
-  ACTIVE_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID, MODE_BY_ID,
-  MODES, MUTATORS, CARDS, defaultHeroId,
+  ACTIVE_BY_ID, BOSS_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID,
+  MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId,
 } from './content';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
@@ -25,6 +25,7 @@ export interface Enemy {
   dashCd: number;
   hopT: number;
   shotCd: number;
+  isBoss: boolean;
 }
 
 export interface Bullet {
@@ -63,6 +64,9 @@ export interface RunState {
   seed: number;
   modeId: string;
   heroId: string;
+  campaignNodeId: string | null;
+  bossId: string | null;
+  bossUid: number | null;
   t: number;
   status: RunStatus;
   arena: { w: number; h: number };
@@ -176,6 +180,8 @@ export function createRun(
     lastRun?: Record<string, number>;
     bonusOps?: ModOp[];
     unlockedCards?: string[];
+    bossId?: string;
+    campaignNodeId?: string;
   }
 ): RunState {
   const mode = MODE_BY_ID.get(modeId) ?? MODES[0]!;
@@ -194,11 +200,15 @@ export function createRun(
   const offersCount = 3 + (hero?.passive.offers ?? 0);
   const rerolls = 2 + (hero?.passive.rerolls ?? 0);
   const act = hero ? ACTIVE_BY_ID.get(hero.activeId) ?? null : null;
+  const bossId = opts?.bossId && BOSS_BY_ID.has(opts.bossId) ? opts.bossId : null;
 
   return {
     seed,
     modeId: mode.id,
     heroId,
+    campaignNodeId: opts?.campaignNodeId ?? null,
+    bossId,
+    bossUid: null,
     t: 0,
     status: 'running',
     arena: { w: ARENA_W, h: ARENA_H },
@@ -300,12 +310,17 @@ export function tryActive(s: RunState): boolean {
   return true;
 }
 
-function spawnEnemyAt(s: RunState, defId: string, x: number, y: number, hpMul: number): void {
-  const def = ENEMY_BY_ID.get(defId);
-  if (!def) return;
-  const hp = Math.max(1, Math.round(def.hp * hpMul));
+function pushEnemy(
+  s: RunState,
+  def: EnemyDef,
+  x: number,
+  y: number,
+  hp: number,
+  isBoss: boolean
+): number {
+  const uid = s.nextUid++;
   s.enemies.push({
-    uid: s.nextUid++,
+    uid,
     def,
     x,
     y,
@@ -320,7 +335,40 @@ function spawnEnemyAt(s: RunState, defId: string, x: number, y: number, hpMul: n
     dashCd: 800,
     hopT: 0,
     shotCd: 600,
+    isBoss,
   });
+  return uid;
+}
+
+function spawnEnemyAt(s: RunState, defId: string, x: number, y: number, hpMul: number): void {
+  const def = ENEMY_BY_ID.get(defId);
+  if (!def) return;
+  pushEnemy(s, def, x, y, Math.max(1, Math.round(def.hp * hpMul)), false);
+}
+
+function spawnBoss(s: RunState): void {
+  if (!s.bossId) return;
+  const boss = BOSS_BY_ID.get(s.bossId);
+  if (!boss) return;
+  const firstAttack = boss.phases[0]?.attacks[0];
+  void firstAttack;
+  const def: EnemyDef = {
+    id: boss.id,
+    name: boss.name,
+    family: boss.family,
+    tier: 'miniboss',
+    hp: boss.hp,
+    speed: 44,
+    dmg: Math.max(6, Math.round(boss.hp / 120)),
+    radius: boss.radius,
+    xp: 60,
+    bits: boss.reward.bits,
+    tags: ['boss'],
+    color: boss.color,
+    form: boss.form,
+    behavior: 'patrol',
+  };
+  s.bossUid = pushEnemy(s, def, ARENA_W / 2, 130, boss.hp, true);
 }
 
 function spawnEnemy(s: RunState): void {
@@ -541,7 +589,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     s.pickups.push({ uid: s.nextUid++, x: e.x, y: e.y, bits: e.def.bits, bornMs: s.t * 1000 });
 
     const spawn = e.behavior.spawnOnDeath;
-    if (spawn && s.enemies.length < mode.maxConcurrent) {
+    if (!e.isBoss && spawn && s.enemies.length < mode.maxConcurrent) {
       for (let k = 0; k < spawn.count; k++) {
         spawnEnemyAt(s, e.def.id, e.x + (k === 0 ? -14 : 14), e.y + 8, spawn.hpMul);
       }
@@ -583,6 +631,15 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     return;
   }
 
+  if (s.bossId) {
+    const bossAlive = s.enemies.some((e) => e.uid === s.bossUid);
+    if (!bossAlive) {
+      s.status = 'won';
+      return;
+    }
+    return;
+  }
+
   if (s.t >= mode.winSec) s.status = 'won';
 }
 
@@ -596,6 +653,8 @@ export interface RunResult {
   timeline: TimelinePoint[];
   mutator: string | null;
   heroId: string;
+  campaignNodeId: string | null;
+  bossId: string | null;
 }
 
 export function runResult(s: RunState): RunResult {
@@ -610,6 +669,8 @@ export function runResult(s: RunState): RunResult {
     timeline: s.timeline,
     mutator: s.mutator?.id ?? null,
     heroId: s.heroId,
+    campaignNodeId: s.campaignNodeId,
+    bossId: s.bossId,
   };
 }
 
