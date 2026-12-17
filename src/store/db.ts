@@ -21,13 +21,7 @@ export function freshSave(now = Date.now()): SaveState {
   const id = uuid();
   return {
     v: SAVE_VERSION,
-    player: {
-      id,
-      code: formatCode(fingerprint(id)),
-      nick: 'носитель',
-      createdAt: now,
-      ending: null,
-    },
+    player: { id, code: formatCode(fingerprint(id)), nick: 'носитель', createdAt: now, ending: null },
     wallet: { bits: 0, keys: 0, impulse: 0 },
     ledger: [],
     items: [],
