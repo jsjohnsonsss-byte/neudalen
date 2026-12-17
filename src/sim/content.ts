@@ -4,9 +4,25 @@ import modeJson from '../content/modes.json';
 import mutatorJson from '../content/mutators.json';
 import bossJson from '../content/bosses.json';
 import attackJson from '../content/attacks.json';
-import { loadPublished, mergeCards, mergeEnemies } from '../content/runtime';
+import activeJson from '../content/actives.json';
+import paletteJson from '../content/palettes.json';
+import rigJson from '../content/rig.json';
+import fxJson from '../content/fx.json';
+import {
+  ARCHETYPES,
+  RAW_HEROES,
+  baseHeroes,
+  loadPublished,
+  mergeCards,
+  mergeEnemies,
+  mergeHeroes,
+} from '../content/runtime';
 import { buildCodex } from './codex';
-import type { AttackDef, BossDef, CardDef, CodexEntry, EnemyDef, ModeDef, MutatorDef } from './types';
+import { heroPower, resolveHero } from './heroes';
+import type {
+  ActiveDef, AttackDef, BossDef, CardDef, CodexEntry, EnemyDef,
+  FxSet, HeroDef, ModeDef, MutatorDef, PaletteDef,
+} from './types';
 
 export const BASE_ENEMIES = enemyJson as unknown as EnemyDef[];
 export const BASE_CARDS = cardJson as unknown as CardDef[];
@@ -14,12 +30,23 @@ export const MODES = modeJson as unknown as ModeDef[];
 export const MUTATORS = mutatorJson as unknown as MutatorDef[];
 export const BOSSES = bossJson as unknown as BossDef[];
 export const ATTACKS = attackJson as unknown as AttackDef[];
+export const ACTIVES = activeJson as unknown as ActiveDef[];
+export const PALETTES = paletteJson as unknown as PaletteDef[];
+export const RIG = rigJson as unknown as {
+  nodes: string[];
+  partSizes: Record<string, number>;
+  swayHz: number;
+  strideHz: number;
+  bobHz: number;
+};
+export const FX = fxJson as unknown as FxSet;
 
 export const PACK = loadPublished();
 export const CONTENT_VERSION = PACK?.version ?? 0;
 
 export const ENEMIES = mergeEnemies(BASE_ENEMIES, PACK);
 export const CARDS = mergeCards(BASE_CARDS, PACK);
+export const HEROES = mergeHeroes(baseHeroes(), PACK);
 export const CODEX: CodexEntry[] = buildCodex(ENEMIES, BOSSES);
 
 export const ENEMY_BY_ID = new Map<string, EnemyDef>(ENEMIES.map((e) => [e.id, e]));
@@ -28,6 +55,9 @@ export const MODE_BY_ID = new Map<string, ModeDef>(MODES.map((m) => [m.id, m]));
 export const BOSS_BY_ID = new Map<string, BossDef>(BOSSES.map((b) => [b.id, b]));
 export const ATTACK_BY_ID = new Map<string, AttackDef>(ATTACKS.map((a) => [a.id, a]));
 export const CODEX_BY_ID = new Map<string, CodexEntry>(CODEX.map((c) => [c.id, c]));
+export const HERO_BY_ID = new Map<string, HeroDef>(HEROES.map((hh) => [hh.id, hh]));
+export const ACTIVE_BY_ID = new Map<string, ActiveDef>(ACTIVES.map((a) => [a.id, a]));
+export const PALETTE_BY_ID = new Map<string, PaletteDef>(PALETTES.map((p) => [p.id, p]));
 
 const STAT_KEYS = new Set([
   'hp', 'speed', 'dmg', 'rate', 'area', 'range',
@@ -40,6 +70,19 @@ const BEHAVIOR_IDS = new Set([
 ]);
 
 const ARENA_MODS = new Set(['flicker', 'shrink', 'ice', 'reverse', 'deform', 'clean', 'dark']);
+
+const FX_RENDERERS = new Set([
+  'glitchIn', 'glitchOut', 'rift', 'materialize', 'bootUp', 'dissolve', 'fade',
+]);
+
+const RIG_HEADS = new Set(['hex', 'dot', 'ring', 'poly']);
+const RIG_TORSOS = new Set(['taper', 'block', 'thin']);
+const RIG_CORES = new Set(['ring', 'dot', 'broken']);
+
+export function defaultHeroId(): string {
+  const d = HEROES.find((hh) => hh.unlock.type === 'default');
+  return d?.id ?? HEROES[0]?.id ?? 'hero_scan_01';
+}
 
 export function validateContent(): string[] {
   const errs: string[] = [];
@@ -98,6 +141,71 @@ export function validateContent(): string[] {
   if (CODEX.length !== ENEMIES.length + BOSSES.length) {
     errs.push(`кодекс не совпадает с описью: ${CODEX.length} из ${ENEMIES.length + BOSSES.length}`);
   }
+
+  for (const a of ACTIVES) {
+    for (const o of a.ops) {
+      if (!STAT_KEYS.has(String(o.stat))) errs.push(`актив ${a.id} меняет неизвестный стат ${String(o.stat)}`);
+    }
+    if (a.durationSec <= 0) errs.push(`актив ${a.id} без длительности`);
+  }
+
+  if (PALETTES.length < 8) errs.push(`палитр меньше восьми: ${PALETTES.length}`);
+
+  const fxRenderers = [
+    FX.default, FX.hero, FX.boss, FX.despawn, FX.lowFx,
+    ...Object.values(FX.byFamily).filter((x): x is NonNullable<typeof x> => Boolean(x)),
+  ];
+  for (const f of fxRenderers) {
+    if (!FX_RENDERERS.has(f.renderer)) errs.push(`неизвестный рендерер эффекта: ${f.renderer}`);
+    if (f.durMs <= 0) errs.push(`эффект ${f.renderer} без длительности`);
+  }
+
+  for (const hh of HEROES) {
+    if (seen.has(hh.id)) errs.push(`дубль id носителя: ${hh.id}`);
+    seen.add(hh.id);
+    if (!ARCHETYPES.some((a) => a.id === hh.archetype)) {
+      errs.push(`носитель ${hh.id} ссылается на неизвестный архетип ${hh.archetype}`);
+    }
+    if (!ACTIVE_BY_ID.has(hh.activeId)) errs.push(`носитель ${hh.id} ссылается на неизвестный актив ${hh.activeId}`);
+    if (!PALETTE_BY_ID.has(hh.rig.palette)) errs.push(`носитель ${hh.id} использует неизвестную палитру ${hh.rig.palette}`);
+    if (!RIG_HEADS.has(hh.rig.head)) errs.push(`носитель ${hh.id}: неизвестная форма головы ${String(hh.rig.head)}`);
+    if (!RIG_TORSOS.has(hh.rig.torso)) errs.push(`носитель ${hh.id}: неизвестная форма торса ${String(hh.rig.torso)}`);
+    if (!RIG_CORES.has(hh.rig.core)) errs.push(`носитель ${hh.id}: неизвестное ядро ${String(hh.rig.core)}`);
+    for (const k of Object.keys(hh.stats) as (keyof typeof hh.stats)[]) {
+      if (!Number.isFinite(hh.stats[k])) errs.push(`носитель ${hh.id}: нечисловой стат ${String(k)}`);
+    }
+  }
+
+  if (HEROES.length !== 50) errs.push(`носителей в описи: ${HEROES.length} из 50`);
+  if (ARCHETYPES.length !== 10) errs.push(`архетипов: ${ARCHETYPES.length} из 10`);
+
+  for (const a of ARCHETYPES) {
+    const count = HEROES.filter((hh) => hh.archetype === a.id).length;
+    if (count !== 5) errs.push(`архетип ${a.id} имеет ${count} носителей вместо 5`);
+  }
+
+  const powers = HEROES.map((hh) => heroPower(hh.stats));
+  if (powers.length > 0) {
+    const max = Math.max(...powers);
+    const min = Math.min(...powers);
+    if (min > 0 && max / min > 1.18) {
+      errs.push(`разброс бюджета носителей слишком велик: ${(max / min).toFixed(2)} (предел 1.18)`);
+    }
+  }
+
+  const byArchetype = new Map<string, HeroDef[]>();
+  for (const hh of HEROES) {
+    const list = byArchetype.get(hh.archetype) ?? [];
+    list.push(hh);
+    byArchetype.set(hh.archetype, list);
+  }
+  for (const [id, list] of byArchetype) {
+    const idx = list.map((x) => x.index).sort((a, b) => a - b);
+    if (idx.join(',') !== '1,2,3,4,5') errs.push(`архетип ${id}: индексы носителей ${idx.join(',')}`);
+  }
+
+  void RAW_HEROES;
+  void resolveHero;
 
   return errs;
 }
