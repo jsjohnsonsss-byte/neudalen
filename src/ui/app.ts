@@ -4,13 +4,14 @@ import {
   pickCard,
   rerollOffers,
   runResult,
+  tryActive,
   type Input,
   type RunState,
 } from '../sim/run';
 import { draw } from '../render/render';
-import { MODES, validateContent } from '../sim/content';
+import { ACTIVE_BY_ID, HEROES, MODES, validateContent, defaultHeroId } from '../sim/content';
 import { commitRun } from '../store/progress';
-import { getWalletBits } from '../store/index';
+import { getRepo } from '../store/index';
 import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 
@@ -33,19 +34,32 @@ export function mountApp(root: HTMLElement): void {
       <canvas id="game"></canvas>
       <div class="hud" id="hud"></div>
       <button class="pause" id="pause">II</button>
+      <button class="pause" id="skill" style="top:auto;bottom:20px;right:16px;width:64px;height:64px;border-radius:32px;font-size:11px">AC</button>
       <div class="overlay" id="overlay"></div>
-      <div class="adminHost" id="admin" hidden></div>
+      <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
   const hud = root.querySelector<HTMLElement>('#hud');
   const overlay = root.querySelector<HTMLElement>('#overlay');
   const pauseBtn = root.querySelector<HTMLButtonElement>('#pause');
+  const skillBtn = root.querySelector<HTMLButtonElement>('#skill');
   const adminHost = root.querySelector<HTMLElement>('#admin');
-  if (!canvas || !hud || !overlay || !pauseBtn || !adminHost) return;
+  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost) return;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+
+  const repo = getRepo();
+  let heroId = repo.state.prog.heroes[0] ?? defaultHeroId();
+  let wantActive = false;
+  let state: RunState | null = null;
+  let paused = false;
+  let adminOpen = false;
+  let overlayKind: OverlayKind = 'none';
+  let screenEnteredAt = performance.now();
+  let lastCommitted: RunState | null = null;
+  let joy: Joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
 
   const admin = mountAdmin(adminHost, {
     onClose: () => {
@@ -57,18 +71,10 @@ export function mountApp(root: HTMLElement): void {
     },
   });
 
-  let state: RunState | null = null;
-  let paused = false;
-  let adminOpen = false;
-  let overlayKind: OverlayKind = 'none';
-  let screenEnteredAt = performance.now();
-  let lastCommitted: RunState | null = null;
-  let joy: Joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
-
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
-    adminHost!.hidden = false;
+    adminHost.hidden = false;
     setOverlay('none');
     admin.open();
   }
@@ -98,6 +104,11 @@ export function mountApp(root: HTMLElement): void {
     return performance.now() - screenEnteredAt >= 150;
   }
 
+  function unlockedHeroes() {
+    const own = repo.state.prog.heroes;
+    return HEROES.filter((hh) => hh.unlock.type === 'default' || own.includes(hh.id));
+  }
+
   function bindAdminGate(): void {
     const gate = overlay!.querySelector<HTMLElement>('[data-admin-gate]');
     if (!gate) return;
@@ -117,21 +128,44 @@ export function mountApp(root: HTMLElement): void {
 
   function showHub(): void {
     const list = MODES.map((m) => `<button class="btn" data-mode="${m.id}">${m.name}</button>`).join('');
+    const heroes = unlockedHeroes()
+      .map(
+        (hh) =>
+          `<button class="card ${heroId === hh.id ? 'rare' : ''}" data-hero="${hh.id}" style="min-height:56px">
+             <div class="n">${hh.name}</div>
+             <div class="d">${hh.rig.palette} · ${hh.archetype}</div>
+           </button>`
+      )
+      .join('');
+
     setOverlay(
       'hub',
       `<div class="stamp" data-admin-gate>${T.title}</div>
        <div class="title">${T.title}</div>
        <div class="sub">${T.tagline}</div>
        <div class="sub">${T.hubLead}</div>
+       <div class="sub">носитель</div>
+       <div class="cards">${heroes}</div>
        <div class="row" id="modes">${list}</div>
        <div class="sub">${errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'}</div>`
     );
+
     bindAdminGate();
+
+    overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!guardOk()) return;
+        const id = btn.dataset.hero ?? heroId;
+        heroId = id;
+        showHub();
+      });
+    });
+
     overlay!.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!guardOk()) return;
         const modeId = btn.dataset.mode ?? 'flow';
-        state = createRun(Math.floor(Math.random() * 1e9), modeId);
+        state = createRun(Math.floor(Math.random() * 1e9), modeId, { heroId });
         lastCommitted = null;
         paused = false;
         setOverlay('none');
@@ -182,8 +216,7 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!guardOk()) return;
-        const i = Number(btn.dataset.i ?? '0');
-        pickCard(s, i);
+        pickCard(s, Number(btn.dataset.i ?? '0'));
         setOverlay('none');
       });
     });
@@ -200,7 +233,7 @@ export function mountApp(root: HTMLElement): void {
       lastCommitted = s;
       commitRun(r, { mode: s.modeId, seed: s.seed });
     }
-    const total = getWalletBits();
+    const total = getRepo().wallet().bits;
     const win = r.status === 'won';
     setOverlay(
       'result',
@@ -218,7 +251,7 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
       if (!guardOk()) return;
       const mode = s.modeId;
-      state = createRun(Math.floor(Math.random() * 1e9), mode, { lastRun: s.taken });
+      state = createRun(Math.floor(Math.random() * 1e9), mode, { heroId: s.heroId, lastRun: s.taken });
       lastCommitted = null;
       setOverlay('none');
     });
@@ -234,6 +267,12 @@ export function mountApp(root: HTMLElement): void {
     if (!state || state.status !== 'running' || state.offers) return;
     paused = true;
     showPause();
+  });
+
+  skillBtn.addEventListener('click', () => {
+    if (adminOpen) return;
+    if (!state || paused || state.status !== 'running' || state.offers) return;
+    wantActive = true;
   });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -271,13 +310,17 @@ export function mountApp(root: HTMLElement): void {
     last = now;
 
     if (!adminOpen && state && !paused && state.status === 'running' && !state.offers) {
-      const input: Input = { mx: joy.x, my: joy.y };
+      const input: Input = { mx: joy.x, my: joy.y, active: wantActive };
+      wantActive = false;
       stepRun(state, input, dt);
     }
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
 
     if (state && !adminOpen) {
+      const act = ACTIVE_BY_ID.get(state.activeId);
+      skillBtn.style.opacity = state.activeCd > 0 ? '0.4' : '1';
+      skillBtn.textContent = act ? act.name.slice(0, 4) : '—';
       hud!.innerHTML = `<span>Слой ${state.level}</span><span>Биты ${state.bits}</span><span>${Math.max(
         0,
         Math.round(state.player.hp)
