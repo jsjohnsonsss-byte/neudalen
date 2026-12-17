@@ -9,13 +9,13 @@ import {
 } from '../content/runtime';
 import { resolveHero } from '../sim/heroes';
 import { buildArtifacts } from '../sim/artifacts';
+import { ART_TPL } from '../sim/content';
 import { validatePack } from './validate';
 import type { Report } from './report';
 import type {
   CampaignChapter, CampaignData, CampaignNode, CardDef, EnemyDef, HeroDef,
   LotteryDef, ModeDef, ShopDef, VipDef, WheelDef,
 } from '../sim/types';
-import { ART_TPL } from '../sim/content';
 
 const CODEX_LINES = 'neudalen.codex.lines';
 
@@ -152,9 +152,9 @@ export class AdminDraft {
 
   addEnemy(def: EnemyDef): void {
     const merged = this.merged().enemies;
-    if (merged.some((e) => e.id === def.id)) {
-      this.pack.enemies[def.id] = { ...def };
-      return;
+    const removed = new Set(this.pack.enemiesRemoved ?? []);
+    if (merged.some((e) => e.id === def.id) || removed.has(def.id)) {
+      throw new Error(`S-DUP: идентификатор «${def.id}» уже занят`);
     }
     this.pack.enemiesAdded.push(def);
   }
@@ -162,6 +162,13 @@ export class AdminDraft {
   removeEnemy(id: string): void {
     this.pack.enemiesAdded = this.pack.enemiesAdded.filter((e) => e.id !== id);
     delete this.pack.enemies[id];
+    if (BASE_ENEMIES.some((e) => e.id === id) && !this.pack.enemiesRemoved.includes(id)) {
+      this.pack.enemiesRemoved.push(id);
+    }
+  }
+
+  restoreEnemy(id: string): void {
+    this.pack.enemiesRemoved = this.pack.enemiesRemoved.filter((e) => e !== id);
   }
 
   patchCard(id: string, patch: Partial<CardDef>): void {
