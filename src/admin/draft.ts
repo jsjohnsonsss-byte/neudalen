@@ -1,14 +1,21 @@
-import { BASE_CARDS, BASE_ENEMIES, BASE_MODES, BASE_CAMPAIGN, HEROES, MODES } from '../sim/content';
 import {
-  ARCHETYPES, RAW_HEROES, basePack, loadPublished, mergeCampaign, mergeCards,
-  mergeEnemies, mergeHeroes, mergeModes, savePublished, type ContentPack,
+  BASE_CAMPAIGN, BASE_CARDS, BASE_ENEMIES, BASE_MODES, HEROES, MODES,
+} from '../sim/content';
+import {
+  ARCHETYPES, BASE_LOTTERY, BASE_SHOP, BASE_VIP, BASE_WHEEL, RAW_HEROES,
+  basePack, loadPublished, mergeArtifacts, mergeCampaign, mergeCards, mergeEnemies,
+  mergeHeroes, mergeLottery, mergeModes, mergeShop, mergeVip, mergeWheel,
+  savePublished, type ContentPack,
 } from '../content/runtime';
 import { resolveHero } from '../sim/heroes';
+import { buildArtifacts } from '../sim/artifacts';
 import { validatePack } from './validate';
 import type { Report } from './report';
 import type {
-  CampaignChapter, CampaignData, CampaignNode, CardDef, EnemyDef, HeroDef, ModeDef,
+  CampaignChapter, CampaignData, CampaignNode, CardDef, EnemyDef, HeroDef,
+  LotteryDef, ModeDef, ShopDef, VipDef, WheelDef,
 } from '../sim/types';
+import { ART_TPL } from '../sim/content';
 
 const CODEX_LINES = 'neudalen.codex.lines';
 
@@ -75,6 +82,67 @@ export class AdminDraft {
 
   campaign(): CampaignData {
     return mergeCampaign(BASE_CAMPAIGN, this.pack);
+  }
+
+  artifacts() {
+    return mergeArtifacts(buildArtifacts(ART_TPL), this.pack);
+  }
+
+  wheel(): WheelDef {
+    return mergeWheel(BASE_WHEEL, this.pack);
+  }
+
+  vip(): VipDef {
+    return mergeVip(BASE_VIP, this.pack);
+  }
+
+  shop(): ShopDef {
+    return mergeShop(BASE_SHOP, this.pack);
+  }
+
+  lottery(): LotteryDef {
+    return mergeLottery(BASE_LOTTERY, this.pack);
+  }
+
+  setWheel(next: WheelDef): void {
+    this.pack.wheel = next;
+  }
+
+  setVip(next: VipDef): void {
+    this.pack.vip = next;
+  }
+
+  setShop(next: ShopDef): void {
+    this.pack.shop = next;
+  }
+
+  setLottery(next: LotteryDef): void {
+    this.pack.lottery = next;
+  }
+
+  patchArtifact(id: string, patch: Record<string, unknown>): void {
+    const cur = this.pack.artifacts[id] ?? {};
+    this.pack.artifacts[id] = { ...cur, ...patch } as ContentPack['artifacts'][string];
+  }
+
+  patchDrop(bossId: string, tier: string, weight: number): void {
+    const base = buildArtifacts(ART_TPL);
+    const row = base.filter((a) => a.tier === tier).map((a) => ({ tier: a.tier, w: weight, itemId: a.id }));
+    const prev = this.pack.drops[bossId];
+    this.pack.drops[bossId] = {
+      bossId,
+      firstKill: prev?.firstKill ?? 'uncommon',
+      pityAfter: prev?.pityAfter ?? 40,
+      table: row,
+    };
+  }
+
+  patchAch(id: string, patch: { name?: string; gte?: number }): void {
+    this.pack.ach[id] = { ...(this.pack.ach[id] ?? {}), ...patch };
+  }
+
+  patchStatus(id: string, patch: { name?: string; gte?: number }): void {
+    this.pack.statuses[id] = { ...(this.pack.statuses[id] ?? {}), ...patch };
   }
 
   patchEnemy(id: string, patch: Partial<EnemyDef>): void {
@@ -177,6 +245,11 @@ export class AdminDraft {
       heroes,
       modes,
       campaign: this.campaign(),
+      artifacts: this.artifacts(),
+      wheel: this.wheel(),
+      vip: this.vip(),
+      shop: this.shop(),
+      lottery: this.lottery(),
       baseEnemies: BASE_ENEMIES,
       baseCards: BASE_CARDS,
       baseHeroes: HEROES,
