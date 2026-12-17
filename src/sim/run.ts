@@ -1,7 +1,10 @@
 import { streams, type Streams } from './rng';
 import { computeHit, tierWeight, CRIT_MUL } from './combat';
 import { resolveStats, BASE_STATS, type Stats } from './stats';
-import { ACTIVE_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID, MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId } from './content';
+import {
+  ACTIVE_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID, MODE_BY_ID,
+  MODES, MUTATORS, CARDS, defaultHeroId,
+} from './content';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import type { ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, ModOp, MutatorDef } from './types';
@@ -96,6 +99,8 @@ export interface RunState {
   activeId: string;
   activeCd: number;
   activeLeft: number;
+  treeOps: ModOp[];
+  unlocked: string[];
   rng: Streams;
 }
 
@@ -155,7 +160,7 @@ function activeOps(s: RunState): ModOp[] {
 }
 
 export function refreshStats(s: RunState): void {
-  const ops = [...passiveOps(s), ...opsOfCards(s), ...activeOps(s)];
+  const ops = [...passiveOps(s), ...s.treeOps, ...opsOfCards(s), ...activeOps(s)];
   const prevMax = s.player.stats.hp;
   s.player.stats = resolveStats(baseOf(s), ops);
   const diff = s.player.stats.hp - prevMax;
@@ -165,7 +170,13 @@ export function refreshStats(s: RunState): void {
 export function createRun(
   seed: number,
   modeId: string,
-  opts?: { heroId?: string; mutatorId?: string; lastRun?: Record<string, number> }
+  opts?: {
+    heroId?: string;
+    mutatorId?: string;
+    lastRun?: Record<string, number>;
+    bonusOps?: ModOp[];
+    unlockedCards?: string[];
+  }
 ): RunState {
   const mode = MODE_BY_ID.get(modeId) ?? MODES[0]!;
   const rng = streams(seed);
@@ -175,7 +186,11 @@ export function createRun(
 
   const heroId = opts?.heroId && HERO_BY_ID.has(opts.heroId) ? opts.heroId : defaultHeroId();
   const hero = heroOf(heroId);
-  const stats = resolveStats(hero ? toStats(hero.stats) : { ...BASE_STATS }, hero?.passive.ops ?? []);
+  const treeOps = opts?.bonusOps ? opts.bonusOps.map((o) => ({ ...o })) : [];
+  const stats = resolveStats(
+    hero ? toStats(hero.stats) : { ...BASE_STATS },
+    [...(hero?.passive.ops ?? []), ...treeOps]
+  );
   const offersCount = 3 + (hero?.passive.offers ?? 0);
   const rerolls = 2 + (hero?.passive.rerolls ?? 0);
   const act = hero ? ACTIVE_BY_ID.get(hero.activeId) ?? null : null;
@@ -220,6 +235,8 @@ export function createRun(
     activeId: act?.id ?? '',
     activeCd: 0,
     activeLeft: 0,
+    treeOps,
+    unlocked: opts?.unlockedCards ? [...opts.unlockedCards] : [],
     rng,
   };
 }
@@ -251,6 +268,7 @@ function draftCtx(s: RunState) {
     mainTag: hero?.tag ?? 'weapon',
     luck: s.player.stats.luck,
     weights: s.mutator?.weightMul ?? {},
+    unlocked: s.unlocked,
   };
 }
 
