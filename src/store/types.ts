@@ -50,6 +50,7 @@ export interface RunRecord {
 
 export interface Progression {
   nodes: string[];
+  nodeAt: Record<string, number>;
   cards: string[];
   heroes: string[];
   statuses: string[];
