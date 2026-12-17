@@ -30,7 +30,7 @@
     "reward": { "items": ["art_first_word"], "bits": 560, "unlocks": ["mode_raid"] }, "intro": ["Оно не признаёт новых записей.", "Только те, что были до тебя."] },
 
   { "id": "boss_null_pointer", "name": "Нулевой Указатель", "chapter": 7, "family": "glitch", "hp": 1400, "radius": 36, "color": "#3FD1C1", "form": { "symmetry": 3, "jitter": 0, "spikes": 0, "spin": 0 },
-    "phases": [ { "hpFraction": 1, "attacks": ["invis_strike"], "arenaMod": "dark" }, { "hpFraction": 0.6, "attacks": ["invis_strike", "teleport_strike"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["teleport_strike", "invis_strike", "beam_cross"], "arenaMod": "dark" } ],
+    "phases": [ { "hpFraction": 1, "attacks": ["invis_strike", "teleport_strike"], "arenaMod": "dark" }, { "hpFraction": 0.6, "attacks": ["invis_strike", "teleport_strike"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["teleport_strike", "invis_strike", "beam_cross"], "arenaMod": "dark" } ],
     "weakPoint": { "zone": "flash", "windowMs": 700, "multiplier": 3.0 }, "telegraph": { "windupMs": 600, "vfx": "null" },
     "reward": { "items": ["art_warden_veil"], "bits": 600, "unlocks": ["mode_mutation"] }, "intro": ["Обращение к пустоте. Ответа нет.", "Иногда ответ всё же приходит."] },
 
