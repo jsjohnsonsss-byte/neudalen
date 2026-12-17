@@ -1,0 +1,10 @@
+[
+  { "id": "mut_fire_age", "name": "Век Огня", "desc": "Стихии выпадают чаще.",
+    "weightMul": { "element": 3 }, "hpMul": 1.0, "speedMul": 1.0 },
+
+  { "id": "mut_tight", "name": "Теснота", "desc": "Площадь выпадает чаще.",
+    "weightMul": { "area": 2 }, "hpMul": 1.0, "speedMul": 1.0 },
+
+  { "id": "mut_famine", "name": "Голод", "desc": "Экономика не выпадает, враги злее.",
+    "weightMul": { "economy": 0 }, "hpMul": 1.15, "speedMul": 1.1 }
+]
