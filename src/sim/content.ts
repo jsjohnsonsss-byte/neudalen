@@ -119,7 +119,7 @@ export const STATUS_DATA: StatusData = {
 export const DROPS: Record<string, ArtifactDrop> = (() => {
   const out: Record<string, ArtifactDrop> = {};
   for (const b of BOSSES) {
-    const pool = ARTIFACTS.map((a) => ({ tier: a.tier, w: a.dropWeight, itemId: a.id }));
+    const pool = ARTIFACTS.map((a) => ({ tier: a.tier, weight: a.dropWeight, itemId: a.id }));
     out[b.id] = { bossId: b.id, firstKill: 'uncommon', pityAfter: 40, table: pool };
   }
   for (const [k, v] of Object.entries(PACK?.drops ?? {})) out[k] = v;
@@ -370,7 +370,6 @@ function validateProgress(): string[] {
   for (const a of ACHIEVEMENTS) {
     if (achIds.has(a.id)) errs.push(`дубль достижения: ${a.id}`);
     achIds.add(a.id);
-    let prev = -1;
     for (const r of a.rewards) {
       if (r.type === 'status' && r.id && !STATUS_BY_ID.has(r.id)) {
         errs.push(`достижение ${a.id} выдаёт неизвестный статус ${r.id}`);
@@ -382,7 +381,6 @@ function validateProgress(): string[] {
       const chain = ACH.byChain.get(a.chain) ?? [];
       const prevDef = chain.find((c) => c.index === a.index - 1);
       if (prevDef && a.gte <= prevDef.gte) errs.push(`цепочка ${a.chain}: порог ${a.index} не растёт`);
-      prev = a.gte;
     }
   }
 
