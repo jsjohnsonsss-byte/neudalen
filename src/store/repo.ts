@@ -12,6 +12,7 @@ export interface Repo {
   unlockCard(id: string): boolean;
   unlockHero(id: string): boolean;
   buyNode(id: string, cost: number): boolean;
+  refundNode(id: string, amount: number): boolean;
   claimStatus(id: string): boolean;
   exportFile(): string;
   importFile(text: string): void;
