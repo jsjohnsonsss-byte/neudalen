@@ -1,8 +1,7 @@
 import { T } from '../content/strings';
-import {
-  chapterNodes, currentNode, highestCleared, modeUnlocked, nodeProgressLabel,
-} from '../sim/campaign';
-import type { CampaignData, CampaignNode, CampaignProgress, EndingDef, ModeDef } from '../sim/types';
+import { highestCleared, modeUnlocked, nodeProgressLabel } from '../sim/campaign';
+import type { CampaignProgress } from '../sim/campaign';
+import type { CampaignData, CampaignNode, EndingDef, ModeDef } from '../sim/types';
 
 export interface CampaignDeps {
   data: CampaignData;
@@ -20,17 +19,17 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'camStyle';
   st.textContent = `
-  .camRoot { position:absolute; inset:0; z-index:17; background:#0B0E14; color:#E6EDF3;
+  .camRoot { position:absolute; inset:0; z-index:17; background:var(--bg-base,#0B0E14); color:var(--text-primary,#E6EDF3);
     font-family: ui-monospace, monospace; display:flex; flex-direction:column; }
-  .camTop { padding:10px 12px; border-bottom:1px solid #1B2233; display:flex; gap:10px; align-items:center; }
+  .camTop { padding:10px 12px; border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
   .camTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .camBtn { min-height:38px; padding:0 12px; border-radius:6px; border:1px solid #2A3446;
-    background:#121826; color:#E6EDF3; font-family:inherit; font-size:12px; }
+  .camBtn { min-height:38px; padding:0 12px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446);
+    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
   .camBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
   .camBtn.back { border-color:rgba(255,46,136,.4); }
   .camBtn[disabled] { opacity:.35; }
   .camScroll { flex:1; overflow-y:auto; padding:12px; }
-  .camCh { border:1px solid #1B2233; border-radius:8px; margin-bottom:8px; background:#0F1420; }
+  .camCh { border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; margin-bottom:8px; background:var(--bg-field,#0F1420); }
   .camChTop { padding:8px 10px; border-bottom:1px solid #151C2A; display:flex; gap:8px; align-items:center; }
   .camChTop .nm { flex:1; font-size:12px; }
   .camChTop .st { font-size:10px; opacity:.6; }
@@ -42,7 +41,8 @@ function injectStyle(): void {
   .camNode.closed .ttl { opacity:.45; text-decoration:line-through; }
   .camNode.cur { background:rgba(57,255,136,.06); }
   .camRow { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  .camEnd { border:1px solid #2A3446; border-radius:8px; padding:10px; margin-top:8px; background:#0F1420; }
+  .camEnd { border:1px solid var(--stroke-base,#2A3446); border-radius:8px; padding:10px; margin-top:8px;
+    background:var(--bg-field,#0F1420); }
   .camEnd .t { font-size:13px; }
   .camEnd .l { font-size:11px; opacity:.65; margin:6px 0; line-height:1.45; }
   .camNote { font-size:11px; opacity:.5; line-height:1.5; margin-bottom:8px; }
@@ -59,7 +59,6 @@ export function mountCampaign(
   function render(): void {
     const p = deps.progress;
     const top = highestCleared(deps.data, p);
-    const cur = currentNode(deps.data, p);
     const finished = top >= deps.data.chapters.length;
     const modes = deps.modes;
 
@@ -73,10 +72,13 @@ export function mountCampaign(
             const mode = n.mode ? modes.find((m) => m.id === n.mode) : undefined;
             const locked = mode ? !modeUnlocked(mode, p) : false;
             const kindLabel =
-              n.kind === 'boss' ? 'надзиратель'
-              : n.kind === 'elite' ? 'элита'
-              : n.kind === 'silent' ? (n.silent ?? 'запись')
-              : 'срез';
+              n.kind === 'boss'
+                ? 'надзиратель'
+                : n.kind === 'elite'
+                  ? 'элита'
+                  : n.kind === 'silent'
+                    ? (n.silent ?? 'запись')
+                    : 'срез';
             const reward = n.reward
               ? [
                   n.reward.bits ? `${n.reward.bits} бит` : '',
@@ -93,9 +95,9 @@ export function mountCampaign(
                 ? ''
                 : n.kind === 'silent'
                   ? `<button class="camBtn on" data-silent="${n.id}">${T.contourRead}</button>`
-                  : `<button class="camBtn ${locked ? '' : 'on'}" data-enter="${n.id}" ${locked ? 'disabled' : ''}>${
-                      locked ? T.modesLocked : T.contourStart
-                    }</button>`;
+                  : `<button class="camBtn ${locked ? '' : 'on'}" data-enter="${n.id}" ${
+                      locked ? 'disabled' : ''
+                    }>${locked ? T.modesLocked : T.contourStart}</button>`;
 
             return `<div class="camNode ${closed ? 'closed' : ''} ${isNow ? 'cur' : ''}">
               <div class="ttl">${i + 1}. ${n.title} · ${kindLabel}</div>
@@ -109,7 +111,9 @@ export function mountCampaign(
         return `<div class="camCh">
           <div class="camChTop">
             <div class="nm">${ch.index}. ${ch.name}</div>
-            <div class="st">${p.cleared.filter((id) => ch.nodes.some((n) => n.id === id)).length}/${ch.nodes.length}</div>
+            <div class="st">${p.cleared.filter((id: string) => ch.nodes.some((n) => n.id === id)).length}/${
+              ch.nodes.length
+            }</div>
           </div>
           ${nodes}
         </div>`;
@@ -123,9 +127,9 @@ export function mountCampaign(
             return `<div class="camEnd">
               <div class="t">${e.title}${taken ? ' · выбран' : ''}</div>
               <div class="l">${e.line}</div>
-              <button class="camBtn ${taken ? '' : 'on'}" data-ending="${e.key}" ${taken ? 'disabled' : ''}>
-                ${T.contourPickEnding}
-              </button>
+              <button class="camBtn ${taken ? '' : 'on'}" data-ending="${e.key}" ${
+                taken ? 'disabled' : ''
+              }>${T.contourPickEnding}</button>
             </div>`;
           })
           .join('')
@@ -181,8 +185,6 @@ export function mountCampaign(
         render();
       });
     });
-
-    void cur;
   }
 
   return {
