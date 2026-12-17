@@ -1,0 +1,12 @@
+[
+  { "id": "scan", "name": "Сканер", "note": "радиус и дальность, тонкая оболочка", "stats": { "hp": 90, "speed": 150, "dmg": 12, "rate": 1.6, "area": 1.0, "range": 300, "crit": 0.05, "pickup": 90, "armor": 0, "luck": 0, "mass": 50, "regen": 0 } },
+  { "id": "inject", "name": "Инжектор", "note": "долгий урон, слабый удар", "stats": { "hp": 95, "speed": 145, "dmg": 10, "rate": 1.7, "area": 1.1, "range": 230, "crit": 0.08, "pickup": 95, "armor": 0, "luck": 0, "mass": 45, "regen": 2 } },
+  { "id": "overclock", "name": "Оверклокер", "note": "частота выше вдвое, оболочка тонкая", "stats": { "hp": 80, "speed": 155, "dmg": 11, "rate": 2.2, "area": 0.9, "range": 210, "crit": 0.06, "pickup": 85, "armor": 0, "luck": 0, "mass": 40, "regen": 0 } },
+  { "id": "guard", "name": "Сторож", "note": "оболочка и броня, медленный ход", "stats": { "hp": 130, "speed": 130, "dmg": 13, "rate": 1.5, "area": 1.1, "range": 220, "crit": 0.04, "pickup": 90, "armor": 0.1, "luck": 0, "mass": 70, "regen": 1 } },
+  { "id": "courier", "name": "Курьер", "note": "скорость и сбор, урон ниже", "stats": { "hp": 85, "speed": 190, "dmg": 11, "rate": 1.7, "area": 0.9, "range": 215, "crit": 0.05, "pickup": 120, "armor": 0, "luck": 0, "mass": 35, "regen": 0 } },
+  { "id": "dispatch", "name": "Диспетчер", "note": "широкий охват, личный урон ниже", "stats": { "hp": 100, "speed": 145, "dmg": 12, "rate": 1.6, "area": 1.0, "range": 235, "crit": 0.05, "pickup": 90, "armor": 0, "luck": 3, "mass": 50, "regen": 0 } },
+  { "id": "crypt", "name": "Криптограф", "note": "разрыв выше, ровный урон ниже", "stats": { "hp": 90, "speed": 150, "dmg": 10, "rate": 1.6, "area": 1.0, "range": 240, "crit": 0.16, "pickup": 85, "armor": 0, "luck": 5, "mass": 45, "regen": 0 } },
+  { "id": "salvage", "name": "Утилизатор", "note": "сбор и удача, урон ниже", "stats": { "hp": 95, "speed": 145, "dmg": 11, "rate": 1.6, "area": 1.0, "range": 230, "crit": 0.05, "pickup": 140, "armor": 0, "luck": 8, "mass": 50, "regen": 0 } },
+  { "id": "resonate", "name": "Резонатор", "note": "площадь, редкие удары", "stats": { "hp": 100, "speed": 140, "dmg": 13, "rate": 1.2, "area": 1.5, "range": 240, "crit": 0.05, "pickup": 90, "armor": 0, "luck": 0, "mass": 55, "regen": 0 } },
+  { "id": "archive", "name": "Архивариус", "note": "удача и выбор, бой слабее", "stats": { "hp": 90, "speed": 150, "dmg": 11, "rate": 1.6, "area": 1.0, "range": 250, "crit": 0.06, "pickup": 100, "armor": 0, "luck": 12, "mass": 45, "regen": 0 } }
+]
