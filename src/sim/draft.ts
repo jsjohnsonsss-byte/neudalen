@@ -18,14 +18,15 @@ const LUCK_RARITY: Record<Rarity, number> = {
   rare: 0.01,
   epic: 0.016,
   mythic: 0.024,
+  unique: 0.024,
 };
 
 function luckMul(r: Rarity, luck: number): number {
   const l = Math.max(-50, Math.min(100, luck));
-  return 1 + l * LUCK_RARITY[r];
+  return 1 + l * (LUCK_RARITY[r] ?? 0);
 }
 
-const RARE_PLUS: Rarity[] = ['rare', 'epic', 'mythic'];
+const RARE_PLUS: Rarity[] = ['rare', 'epic', 'mythic', 'unique'];
 
 export function buildOffers(
   pool: readonly CardDef[],
