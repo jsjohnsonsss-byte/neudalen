@@ -21,12 +21,16 @@ export function weekOf(now = Date.now()): number {
   return Math.floor(now / (7 * 24 * 3600 * 1000));
 }
 
+export function todayOf(now = Date.now()): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
 export function freshLottery(now = Date.now()): LotteryState {
   return {
     tickets: [],
     adsToday: 0,
     runsSinceTicket: 0,
-    date: new Date(now).toISOString().slice(0, 10),
+    date: todayOf(now),
     week: weekOf(now),
     drawn: {},
   };
@@ -34,7 +38,7 @@ export function freshLottery(now = Date.now()): LotteryState {
 
 export function normalizeLottery(state: LotteryState | undefined, now = Date.now()): LotteryState {
   if (!state) return freshLottery(now);
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = todayOf(now);
   const week = weekOf(now);
   const tickets = state.tickets.filter((t) => weekOf(t.at) === week);
   return {
@@ -58,11 +62,16 @@ function h(s: string): number {
 
 export function numberFrom(seed: number, def: LotteryDef): number {
   const span = def.maxNumber - def.minNumber + 1;
-  return def.minNumber + (seed % span);
+  return def.minNumber + ((seed >>> 0) % span);
 }
 
-export function ticketAllowed(state: LotteryState, def: LotteryDef): boolean {
-  if (state.adsToday >= def.dailyCap) return false;
+export function ticketsToday(state: LotteryState, now = Date.now()): number {
+  const today = todayOf(now);
+  return state.tickets.filter((t) => todayOf(t.at) === today).length;
+}
+
+export function ticketAllowed(state: LotteryState, def: LotteryDef, now = Date.now()): boolean {
+  if (ticketsToday(state, now) >= def.dailyCap) return false;
   return state.tickets.length < def.weeklyCap;
 }
 
@@ -94,14 +103,13 @@ export interface Split {
 }
 
 export function splitPool(pool: number, winners: { five: number; four: number; three: number }, def: LotteryDef): Split {
-  const rest = 1 - def.splitFive - def.splitFour - def.splitThree;
   const five = winners.five > 0 ? Math.floor((pool * def.splitFive) / winners.five) : 0;
   const four = winners.four > 0 ? Math.floor((pool * def.splitFour) / winners.four) : 0;
   const three = winners.three > 0 ? Math.floor((pool * def.splitThree) / winners.three) : 0;
   const reserve = Math.max(
     0,
     pool - Math.floor(pool * def.splitFive) - Math.floor(pool * def.splitFour) - Math.floor(pool * def.splitThree)
-  ) + Math.floor(pool * Math.max(0, rest));
+  );
   return { five, four, three, reserve };
 }
 
@@ -143,7 +151,7 @@ export function runDraw(
 
   const split = splitPool(pool, { five, four, three }, def);
   const payouts = marked
-    .filter((m) => m.id.startsWith('npc_') === false)
+    .filter((m) => !m.id.startsWith('npc_'))
     .map((m) => ({
       ticketId: m.id,
       tier: m.tier,
