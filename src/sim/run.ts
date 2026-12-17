@@ -3,6 +3,7 @@ import { computeHit, tierWeight, CRIT_MUL } from './combat';
 import { resolveStats, BASE_STATS, type Stats } from './stats';
 import { ENEMY_BY_ID, MODE_BY_ID, MODES, MUTATORS, CARDS } from './content';
 import { buildOffers } from './draft';
+import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import type { CardDef, EnemyDef, ModOp, MutatorDef } from './types';
 
 export interface Enemy {
@@ -15,6 +16,22 @@ export interface Enemy {
   bornMs: number;
   hitCd: number;
   status: { burnMs: number; burnValue: number } | null;
+  behavior: BehaviorDef;
+  windup: number;
+  burst: number;
+  dashCd: number;
+  hopT: number;
+  shotCd: number;
+}
+
+export interface Bullet {
+  uid: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  dmg: number;
+  lifeMs: number;
 }
 
 export interface Pickup {
@@ -46,6 +63,7 @@ export interface RunState {
   arena: { w: number; h: number };
   player: { x: number; y: number; hp: number; stats: Stats; atkCd: number };
   enemies: Enemy[];
+  bullets: Bullet[];
   pickups: Pickup[];
   nextUid: number;
   kills: number;
@@ -106,6 +124,7 @@ export function createRun(
     arena: { w: ARENA_W, h: ARENA_H },
     player: { x: ARENA_W / 2, y: ARENA_H - 200, hp: stats.hp, stats, atkCd: 0 },
     enemies: [],
+    bullets: [],
     pickups: [],
     nextUid: 1,
     kills: 0,
@@ -113,7 +132,7 @@ export function createRun(
     score: 0,
     level: 1,
     xp: 0,
-    xpNeed: 14 + 10,
+    xpNeed: 24,
     taken: {},
     lastRun: opts?.lastRun ?? {},
     dryDrafts: 0,
@@ -133,9 +152,7 @@ function collectOps(cards: Record<string, number>): ModOp[] {
   for (const [id, n] of Object.entries(cards)) {
     const def = CARDS.find((c) => c.id === id);
     if (!def) continue;
-    for (const o of def.ops) {
-      for (let i = 0; i < n; i++) ops.push(o);
-    }
+    for (let i = 0; i < n; i++) for (const o of def.ops) ops.push(o);
   }
   return ops;
 }
@@ -174,8 +191,6 @@ export function rerollOffers(s: RunState): boolean {
 }
 
 function draftCtx(s: RunState) {
-  const mode = MODE_BY_ID.get(s.modeId);
-  void mode;
   return {
     level: s.level,
     taken: s.taken,
@@ -187,23 +202,9 @@ function draftCtx(s: RunState) {
   };
 }
 
-function spawnEnemy(s: RunState): void {
-  const mode = MODE_BY_ID.get(s.modeId);
-  if (!mode) return;
-  const id = s.rng.spawn.pick(mode.enemyPool);
-  const def = ENEMY_BY_ID.get(id);
+function spawnEnemyAt(s: RunState, defId: string, x: number, y: number, hpMul: number): void {
+  const def = ENEMY_BY_ID.get(defId);
   if (!def) return;
-
-  const side = s.rng.spawn.int(0, 3);
-  let x = 0;
-  let y = 0;
-  const m = 40;
-  if (side === 0) { x = s.rng.spawn.range(0, ARENA_W); y = -m; }
-  else if (side === 1) { x = ARENA_W + m; y = s.rng.spawn.range(0, ARENA_H); }
-  else if (side === 2) { x = s.rng.spawn.range(0, ARENA_W); y = ARENA_H + m; }
-  else { x = -m; y = s.rng.spawn.range(0, ARENA_H); }
-
-  const hpMul = (s.mutator?.hpMul ?? 1) * (1 + 0.12 * Math.floor(s.t / 30));
   const hp = Math.max(1, Math.round(def.hp * hpMul));
   s.enemies.push({
     uid: s.nextUid++,
@@ -215,7 +216,109 @@ function spawnEnemy(s: RunState): void {
     bornMs: s.t * 1000,
     hitCd: 0,
     status: null,
+    behavior: BEHAVIOR_BY_ID.get(def.behavior ?? 'seek_direct') ?? DEFAULT_BEHAVIOR,
+    windup: 0,
+    burst: 0,
+    dashCd: 800,
+    hopT: 0,
+    shotCd: 600,
   });
+}
+
+function spawnEnemy(s: RunState): void {
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (!mode) return;
+  const id = s.rng.spawn.pick(mode.enemyPool);
+  const side = s.rng.spawn.int(0, 3);
+  const m = 40;
+  let x = 0;
+  let y = 0;
+  if (side === 0) { x = s.rng.spawn.range(0, ARENA_W); y = -m; }
+  else if (side === 1) { x = ARENA_W + m; y = s.rng.spawn.range(0, ARENA_H); }
+  else if (side === 2) { x = s.rng.spawn.range(0, ARENA_W); y = ARENA_H + m; }
+  else { x = -m; y = s.rng.spawn.range(0, ARENA_H); }
+
+  const hpMul = (s.mutator?.hpMul ?? 1) * (1 + 0.12 * Math.floor(s.t / 30));
+  spawnEnemyAt(s, id, x, y, hpMul);
+}
+
+function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
+  const b = e.behavior;
+  const baseSpeed = e.def.speed * b.speedMul * (s.mutator?.speedMul ?? 1);
+  const dx = s.player.x - e.x;
+  const dy = s.player.y - e.y;
+  const d = Math.hypot(dx, dy) || 0.0001;
+  const ux = dx / d;
+  const uy = dy / d;
+
+  if (b.hop) {
+    e.hopT = (e.hopT + dtMs) % (b.hop.periodMs * 2);
+    if (e.hopT > b.hop.onMs) return;
+  }
+
+  if (b.dash) {
+    if (e.burst > 0) {
+      e.burst -= dtMs;
+      const sp = baseSpeed * b.dash.speedMul;
+      e.x += ux * sp * dt;
+      e.y += uy * sp * dt;
+      return;
+    }
+    if (e.windup > 0) {
+      e.windup -= dtMs;
+      if (e.windup <= 0) {
+        e.burst = b.dash.burstMs;
+        e.dashCd = b.dash.cdMs;
+      }
+      return;
+    }
+    e.dashCd -= dtMs;
+    if (e.dashCd <= 0 && d < 420) {
+      e.windup = b.dash.windupMs;
+      return;
+    }
+  }
+
+  if (b.shot && d < b.shot.range) {
+    if (e.shotCd <= 0) {
+      e.shotCd = b.shot.cdMs;
+      s.bullets.push({
+        uid: s.nextUid++,
+        x: e.x,
+        y: e.y,
+        vx: ux * b.shot.speed,
+        vy: uy * b.shot.speed,
+        dmg: Math.max(1, Math.round(e.def.dmg * b.shot.dmgMul * 0.6)),
+        lifeMs: 3000,
+      });
+    } else {
+      e.shotCd -= dtMs;
+    }
+  }
+
+  if (b.keepDist > 0) {
+    if (d < b.keepDist) {
+      e.x -= ux * baseSpeed * dt;
+      e.y -= uy * baseSpeed * dt;
+      return;
+    }
+    if (d > b.keepDist + 60) {
+      e.x += ux * baseSpeed * dt;
+      e.y += uy * baseSpeed * dt;
+      return;
+    }
+    e.x += -uy * baseSpeed * dt * 0.5;
+    e.y += ux * baseSpeed * dt * 0.5;
+    return;
+  }
+
+  if (d < b.aggro) {
+    e.x += ux * baseSpeed * dt;
+    e.y += uy * baseSpeed * dt;
+  } else {
+    e.x += Math.cos(e.uid + s.t) * baseSpeed * dt * 0.4;
+    e.y += Math.sin(e.uid * 2 + s.t) * baseSpeed * dt * 0.4;
+  }
 }
 
 export function stepRun(s: RunState, input: Input, dtMs: number): void {
@@ -237,7 +340,6 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     if (s.enemies.length < mode.maxConcurrent) spawnEnemy(s);
   }
 
-  const critRng = s.rng.crit;
   s.player.atkCd -= dt;
   if (s.player.atkCd <= 0) {
     let best: Enemy | null = null;
@@ -255,10 +357,10 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
           armor: 0,
           elementMul: 1,
         },
-        critRng.f()
+        s.rng.crit.f()
       );
       best.hp -= hit.amount;
-      if (s.statusOnHit && critRng.chance(s.statusOnHit.chance)) {
+      if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
         best.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
       }
       s.player.atkCd = 1 / s.player.stats.rate;
@@ -274,15 +376,11 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       if (e.status.burnMs <= 0) e.status = null;
     }
 
-    const dx = s.player.x - e.x;
-    const dy = s.player.y - e.y;
-    const d = Math.hypot(dx, dy) || 0.0001;
-    const es = e.def.speed * (s.mutator?.speedMul ?? 1);
-    e.x += (dx / d) * es * dt;
-    e.y += (dy / d) * es * dt;
+    moveEnemy(e, s, dt, dtMs);
 
+    const d = Math.hypot(s.player.x - e.x, s.player.y - e.y) || 0.0001;
     e.hitCd -= dt;
-    if (d < e.def.radius + 18 && e.hitCd <= 0) {
+    if (d < e.def.radius + 18 && e.hitCd <= 0 && e.def.dmg > 0) {
       const hit = computeHit(
         {
           dmg: e.def.dmg,
@@ -298,19 +396,53 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     }
   }
 
+  for (let i = s.bullets.length - 1; i >= 0; i--) {
+    const b = s.bullets[i]!;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.lifeMs -= dtMs;
+    const d = Math.hypot(s.player.x - b.x, s.player.y - b.y);
+    if (d < 16) {
+      const hit = computeHit(
+        {
+          dmg: b.dmg,
+          critChance: 0,
+          critMul: 1,
+          armor: s.player.stats.armor,
+          elementMul: 1,
+        },
+        1
+      );
+      s.player.hp -= hit.amount;
+      s.bullets.splice(i, 1);
+      continue;
+    }
+    if (b.lifeMs <= 0 || b.x < -60 || b.y < -60 || b.x > ARENA_W + 60 || b.y > ARENA_H + 60) {
+      s.bullets.splice(i, 1);
+    }
+  }
+
   for (let i = s.enemies.length - 1; i >= 0; i--) {
     const e = s.enemies[i]!;
     if (e.hp > 0) continue;
+
     s.kills += 1;
     s.score += tierWeight(e.def.tier);
     s.xp += e.def.xp;
-    s.pickups.push({
-      uid: s.nextUid++,
-      x: e.x,
-      y: e.y,
-      bits: e.def.bits,
-      bornMs: s.t * 1000,
-    });
+    s.pickups.push({ uid: s.nextUid++, x: e.x, y: e.y, bits: e.def.bits, bornMs: s.t * 1000 });
+
+    const spawn = e.behavior.spawnOnDeath;
+    if (spawn && s.enemies.length < mode.maxConcurrent) {
+      for (let k = 0; k < spawn.count; k++) {
+        spawnEnemyAt(
+          s,
+          e.def.id,
+          e.x + (k === 0 ? -14 : 14),
+          e.y + 8,
+          spawn.hpMul
+        );
+      }
+    }
     s.enemies.splice(i, 1);
   }
 
@@ -351,9 +483,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     return;
   }
 
-  if (s.t >= mode.winSec) {
-    s.status = 'won';
-  }
+  if (s.t >= mode.winSec) s.status = 'won';
 }
 
 export interface RunResult {
@@ -369,9 +499,8 @@ export interface RunResult {
 
 export function runResult(s: RunState): RunResult {
   const mode = MODE_BY_ID.get(s.modeId);
-  const mult = mode?.modeMult ?? 1;
   return {
-    score: Math.round(s.score * mult),
+    score: Math.round(s.score * (mode?.modeMult ?? 1)),
     bits: s.bits,
     kills: s.kills,
     level: s.level,
@@ -384,7 +513,7 @@ export function runResult(s: RunState): RunResult {
 
 export function snapshotHash(s: RunState): string {
   let h = 2166136261 >>> 0;
-  const push = (v: number) => {
+  const push = (v: number): void => {
     h ^= Math.round(v * 1000) >>> 0;
     h = Math.imul(h, 16777619) >>> 0;
   };
@@ -393,5 +522,6 @@ export function snapshotHash(s: RunState): string {
   push(s.kills);
   push(s.player.hp);
   for (const e of s.enemies) { push(e.x); push(e.y); push(e.hp); }
+  for (const b of s.bullets) { push(b.x); push(b.y); }
   return (h >>> 0).toString(16);
 }
