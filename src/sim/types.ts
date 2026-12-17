@@ -69,6 +69,7 @@ export interface CardDef {
   ops: ModOp[];
   statusOnHit?: StatusOnHit;
   ult?: boolean;
+  default?: boolean;
 }
 
 export interface MutatorDef {
@@ -254,4 +255,50 @@ export interface FxSet {
   boss: FxDef;
   despawn: FxDef;
   lowFx: FxDef;
+}
+
+export type TreeLane = 'A' | 'B' | 'C' | 'X';
+
+export type TreeNodeType = 'leaf' | 'mod' | 'card' | 'hero' | 'cross' | 'capstone';
+
+export interface TreeNode {
+  id: string;
+  branch: string;
+  tier: number;
+  lane: TreeLane;
+  pos: number;
+  type: TreeNodeType;
+  name: string;
+  icon: string;
+  cost: number;
+  requires: string[];
+  ops: ModOp[];
+  modifiers?: string[];
+  tags?: string[];
+  cardId?: string;
+  heroId?: string;
+  desc: string;
+}
+
+export interface TreeBranchTpl {
+  id: string;
+  name: string;
+  icon: string;
+  stat: StatKey;
+  archetype: string;
+  cats: CardCat[];
+}
+
+export interface TreeTemplate {
+  branches: TreeBranchTpl[];
+  lanes: Record<'A' | 'B' | 'C', TreeNodeType[]>;
+  laneCostMul: Record<TreeLane, number>;
+  baseCost: number;
+  costGrowth: number;
+  leafMul: number;
+  capstoneMul: number;
+  crossBonus: ModOp[];
+  heroIndex: number;
+  special: { heroTier: number; capstoneTier: number };
+  silentHint: Record<TreeNodeType, string>;
 }
