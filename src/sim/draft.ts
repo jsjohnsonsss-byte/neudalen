@@ -9,6 +9,7 @@ export interface DraftCtx {
   mainTag: string;
   luck: number;
   weights: Partial<Record<CardCat, number>>;
+  unlocked?: string[];
 }
 
 const LUCK_RARITY: Record<Rarity, number> = {
@@ -32,9 +33,16 @@ export function buildOffers(
   rng: Rng,
   count = 3
 ): CardDef[] {
-  const avail = pool.filter(
-    (c) => !c.ult && c.minLevel <= ctx.level && (ctx.taken[c.id] ?? 0) < c.stack
-  );
+  const unlocked = ctx.unlocked ?? [];
+  const onlyUnlocked = unlocked.length > 0;
+
+  const avail = pool.filter((c) => {
+    if (c.ult) return false;
+    if (c.minLevel > ctx.level) return false;
+    if ((ctx.taken[c.id] ?? 0) >= c.stack) return false;
+    if (onlyUnlocked && !unlocked.includes(c.id)) return false;
+    return true;
+  });
 
   const weighted = avail.map((c) => {
     let w = c.weight;
@@ -55,7 +63,10 @@ export function buildOffers(
     let idx = 0;
     for (let i = 0; i < remain.length; i++) {
       r -= remain[i]!.w;
-      if (r <= 0) { idx = i; break; }
+      if (r <= 0) {
+        idx = i;
+        break;
+      }
     }
     out.push(remain[idx]!.card);
     remain.splice(idx, 1);
