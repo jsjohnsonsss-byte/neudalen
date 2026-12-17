@@ -1,4 +1,4 @@
-import type { Currency, ItemInstance, RunRecord, SaveState, Wallet } from './types';
+import type { CampaignState, Currency, ItemInstance, RunRecord, SaveState, Wallet } from './types';
 
 export interface Repo {
   readonly state: SaveState;
@@ -14,6 +14,10 @@ export interface Repo {
   buyNode(id: string, cost: number): boolean;
   refundNode(id: string, amount: number): boolean;
   claimStatus(id: string): boolean;
+  campaignGet(): CampaignState;
+  campaignAdvance(chapter: number, node: number, nodeId: string): CampaignState;
+  campaignSetEnding(key: string): boolean;
+  campaignReset(): void;
   exportFile(): string;
   importFile(text: string): void;
   reset(): void;
