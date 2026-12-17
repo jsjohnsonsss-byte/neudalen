@@ -8,36 +8,231 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>НЕ УДАЛЁН</title>
     <style>
+      :root {
+        --bg-base: #0B0E14;
+        --bg-panel: #121826;
+        --bg-field: #0F1420;
+        --text-primary: #E6EDF3;
+        --text-dim: #8C97A8;
+        --accent-ok: #39FF88;
+        --accent-bad: #FF2E88;
+        --accent-warn: #E8C46A;
+        --stroke-base: #2A3446;
+        --stroke-soft: #1B2233;
+        --radius: 8px;
+        --font-ui: ui-monospace, "JetBrains Mono", "SF Mono", Consolas, monospace;
+        --space-unit: 4px;
+      }
 
-      .adminHost[hidden] { display:none; }
-.adminHost { position:absolute; inset:0; z-index:20; background:var(--bg); overflow:auto; }
-      :root { --bg:#0B0E14; --panel:#121826; --ok:#39FF88; --bad:#FF2E88; --txt:#E6EDF3; }
       * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-      html, body { margin:0; padding:0; height:100%; background:var(--bg); color:var(--txt);
-        font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; overscroll-behavior:none; }
-      #app, .wrap { position:fixed; inset:0; touch-action:none; user-select:none; }
-      canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-      .hud { position:absolute; top:0; left:0; right:0; padding:12px 14px; font-size:13px;
-        display:flex; gap:14px; justify-content:space-between; pointer-events:none; letter-spacing:.03em; }
-      .pause { position:absolute; top:10px; right:10px; width:48px; height:48px; border-radius:8px;
-        background:rgba(18,24,38,.9); color:var(--txt); border:1px solid #1B2233; font-size:16px; z-index:5; }
-      .overlay { position:absolute; inset:0; z-index:10; background:rgba(11,14,20,.94);
-        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; }
-      .overlay.hidden { display:none; }
-      .title { font-size:26px; letter-spacing:.14em; text-align:center; }
-      .stamp { font-size:10px; letter-spacing:.32em; opacity:.45; }
-      .sub { font-size:12px; opacity:.6; text-align:center; line-height:1.5; max-width:320px; }
-      .btn { min-width:220px; min-height:52px; padding:0 18px; border-radius:8px; font-size:15px;
-        background:rgba(57,255,136,.08); color:var(--txt); border:1px solid rgba(57,255,136,.45); }
-      .btn:active { background:rgba(57,255,136,.18); }
-      .btn.ghost { border-color:#2A3446; background:transparent; }
-      .cards { display:flex; flex-direction:column; gap:10px; width:100%; max-width:420px; }
-      .card { text-align:left; padding:14px 16px; border-radius:8px; border:1px solid #2A3446;
-        background:var(--panel); color:var(--txt); min-height:72px; }
-      .card.rare { border-color:#8A7BFF; } .card.epic { border-color:#FF2E88; }
-      .card .n { font-size:15px; } .card .d { font-size:12px; opacity:.65; margin-top:6px; line-height:1.4; }
-      .stat { font-size:28px; }
-      .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+
+      html, body {
+        margin: 0; padding: 0; height: 100%; width: 100%;
+        background: var(--bg-base); color: var(--text-primary);
+        font-family: var(--font-ui);
+        font-size: 14px; line-height: 1.45;
+        overscroll-behavior: none;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      #app, .wrap {
+        position: fixed; inset: 0;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      canvas {
+        position: absolute; inset: 0; width: 100%; height: 100%;
+        display: block; background: var(--bg-base);
+      }
+
+      /* ── HUD ─────────────────────────────────────────── */
+      .hud {
+        position: absolute; top: 0; left: 0; right: 0; z-index: 4;
+        padding: calc(10px + env(safe-area-inset-top)) 12px 0;
+        display: flex; flex-direction: column; gap: 6px;
+        pointer-events: none;
+      }
+      .hudRow { display: flex; gap: 6px; flex-wrap: wrap; }
+      .chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 12px; letter-spacing: .04em;
+        padding: 5px 9px; border-radius: 6px;
+        background: rgba(18, 24, 38, .82);
+        border: 1px solid var(--stroke-soft);
+        color: var(--text-primary);
+        backdrop-filter: blur(4px);
+      }
+      .chip b { font-weight: 600; color: var(--accent-ok); }
+      .chip.warn { border-color: rgba(232, 196, 106, .5); color: var(--accent-warn); }
+      .hp {
+        height: 6px; border-radius: 3px; overflow: hidden;
+        background: #171E2C; border: 1px solid var(--stroke-soft);
+      }
+      .hp i {
+        display: block; height: 100%; width: 100%;
+        background: linear-gradient(90deg, #1FBF66, #39FF88);
+        transition: width .12s linear;
+      }
+      .hp.low i { background: linear-gradient(90deg, #C01B58, #FF2E88); }
+
+      /* ── круглые кнопки в игре ───────────────────────── */
+      .round {
+        position: absolute; z-index: 5;
+        width: 56px; height: 56px; border-radius: 28px;
+        display: flex; align-items: center; justify-content: center;
+        background: rgba(18, 24, 38, .9);
+        border: 1px solid var(--stroke-base);
+        color: var(--text-primary);
+        font-family: inherit; font-size: 12px; letter-spacing: .06em;
+      }
+      .round:active { background: rgba(57, 255, 136, .14); border-color: rgba(57, 255, 136, .5); }
+      .round#pause {
+        top: calc(10px + env(safe-area-inset-top)); right: 12px;
+      }
+      .round#skill {
+        right: 16px; bottom: calc(24px + env(safe-area-inset-bottom));
+        width: 76px; height: 76px; border-radius: 38px; font-size: 11px;
+        border-color: rgba(57, 255, 136, .45);
+        background: rgba(57, 255, 136, .10);
+      }
+      .round#skill[disabled] { opacity: .35; }
+
+      /* ── джойстик ────────────────────────────────────── */
+      .stick {
+        position: absolute; z-index: 3;
+        width: 132px; height: 132px; margin: -66px 0 0 -66px;
+        border-radius: 50%;
+        border: 1px solid rgba(57, 255, 136, .22);
+        background: radial-gradient(circle, rgba(57,255,136,.06), rgba(18,24,38,.30));
+        pointer-events: none;
+        transition: opacity .12s linear;
+      }
+      .stick .knob {
+        position: absolute; left: 50%; top: 50%;
+        width: 56px; height: 56px; margin: -28px 0 0 -28px;
+        border-radius: 50%;
+        background: rgba(57, 255, 136, .16);
+        border: 1px solid rgba(57, 255, 136, .55);
+        box-shadow: 0 0 18px rgba(57, 255, 136, .25);
+        will-change: transform;
+      }
+
+      /* ── оверлеи ─────────────────────────────────────── */
+      .overlay {
+        position: absolute; inset: 0; z-index: 10;
+        display: flex; flex-direction: column; align-items: center;
+        gap: 12px;
+        padding: calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+        background:
+          radial-gradient(120% 70% at 50% -10%, #131C2B 0%, rgba(11,14,20,0) 62%),
+          linear-gradient(180deg, rgba(11,14,20,.96), rgba(11,14,20,.99));
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
+        overscroll-behavior: contain;
+      }
+      .overlay.hidden { display: none; }
+      .overlay::-webkit-scrollbar { width: 0; height: 0; }
+
+      /* сканлайны поверх оверлея, но не мешают нажатиям */
+      .overlay::before {
+        content: ""; position: fixed; inset: 0;
+        pointer-events: none; z-index: 0;
+        background: repeating-linear-gradient(
+          180deg,
+          rgba(255,255,255,.028) 0px,
+          rgba(255,255,255,.028) 1px,
+          transparent 1px,
+          transparent 3px
+        );
+      }
+      .overlay > * { position: relative; z-index: 1; }
+
+      .stamp {
+        font-size: 10px; letter-spacing: .34em; text-transform: uppercase;
+        color: var(--text-dim);
+      }
+      .title {
+        font-size: 26px; letter-spacing: .16em; text-align: center;
+        text-shadow: 0 0 22px rgba(57, 255, 136, .22);
+        color: var(--text-primary);
+      }
+      .sub {
+        font-size: 12px; color: var(--text-dim); text-align: center;
+        max-width: 420px; line-height: 1.55;
+      }
+      .sub b { color: var(--text-primary); font-weight: 600; }
+      .stat { font-size: 34px; letter-spacing: .06em; color: var(--accent-ok); }
+      .divider {
+        width: 100%; max-width: 520px; height: 1px;
+        background: linear-gradient(90deg, transparent, var(--stroke-base), transparent);
+        margin: 4px 0;
+      }
+
+      /* ── кнопки ──────────────────────────────────────── */
+      .btn {
+        display: flex; align-items: center; justify-content: center;
+        width: 100%; max-width: 520px; min-height: 52px;
+        padding: 12px 16px; border-radius: 10px;
+        font-family: inherit; font-size: 15px; letter-spacing: .04em;
+        color: var(--text-primary);
+        background: linear-gradient(180deg, rgba(57,255,136,.10), rgba(57,255,136,.04));
+        border: 1px solid rgba(57, 255, 136, .42);
+        text-align: center;
+        transition: transform .08s ease, background .12s ease;
+      }
+      .btn:active { transform: scale(.985); background: rgba(57, 255, 136, .2); }
+      .btn.ghost {
+        background: var(--bg-panel);
+        border-color: var(--stroke-base);
+      }
+      .btn.ghost:active { background: #1A2334; }
+      .btn.danger { border-color: rgba(255, 46, 136, .45); background: rgba(255, 46, 136, .08); }
+      .btn[disabled] { opacity: .38; }
+
+      /* ── сетки карточек ──────────────────────────────── */
+      .row {
+        display: grid; width: 100%; max-width: 520px;
+        grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+        gap: 8px;
+      }
+      .cards {
+        display: grid; width: 100%; max-width: 520px;
+        grid-template-columns: 1fr; gap: 8px;
+      }
+
+      .card {
+        display: grid; gap: 4px; text-align: left;
+        width: 100%; min-height: 60px;
+        padding: 12px 14px; border-radius: 10px;
+        font-family: inherit; color: var(--text-primary);
+        background: linear-gradient(180deg, #151C2B, #0F1420);
+        border: 1px solid var(--stroke-base);
+        transition: border-color .12s ease, transform .08s ease;
+      }
+      .card:active { transform: scale(.99); }
+      .card .n { font-size: 14px; }
+      .card .d { font-size: 11px; color: var(--text-dim); }
+      .card.common { border-color: #374256; }
+      .card.uncommon { border-color: rgba(57, 255, 136, .40); }
+      .card.rare { border-color: rgba(138, 123, 255, .55); }
+      .card.epic { border-color: rgba(255, 46, 136, .55); }
+      .card.mythic {
+        border-color: rgba(232, 196, 106, .65);
+        box-shadow: 0 0 18px rgba(232, 196, 106, .12) inset;
+      }
+      .card.picked { border-color: var(--accent-ok); background: rgba(57,255,136,.08); }
+
+      /* ── ошибки ──────────────────────────────────────── */
+      .notice {
+        font-size: 11px; color: var(--accent-warn);
+        border: 1px dashed rgba(232, 196, 106, .4);
+        border-radius: 8px; padding: 8px 10px;
+        max-width: 520px; width: 100%; text-align: left;
+      }
     </style>
   </head>
   <body>
