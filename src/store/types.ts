@@ -1,3 +1,7 @@
+import type { LotteryState, LotteryTicket } from '../sim/lottery';
+import type { ShopState } from '../sim/shop';
+import type { WheelState } from '../sim/wheel';
+
 export type Currency = 'bits' | 'keys' | 'impulse';
 
 export interface Wallet {
@@ -46,6 +50,7 @@ export interface RunRecord {
   mutator: string | null;
   heroId: string;
   nodeId: string | null;
+  bossId: string | null;
   at: number;
 }
 
@@ -64,6 +69,12 @@ export interface CampaignState {
   endings: string[];
 }
 
+export interface VipState {
+  until: number;
+  tierId: string | null;
+  adFree: boolean;
+}
+
 export interface SaveState {
   v: number;
   player: Player;
@@ -73,6 +84,14 @@ export interface SaveState {
   runs: RunRecord[];
   prog: Progression;
   campaign: CampaignState;
+  achieved: string[];
+  wheel: WheelState;
+  shop: ShopState;
+  lottery: LotteryState;
+  vip: VipState;
+  bossKills: number;
+  bossDry: number;
+  tickets: LotteryTicket[];
   stats: Record<string, number>;
   createdAt: number;
 }
