@@ -1,0 +1,13 @@
+{
+  "elements": ["fire", "ice", "volt", "void", "rust", "signal", "bio", "kinetic"],
+  "vs": {
+    "fire": { "bio": 1.25, "ice": 1.15, "void": 0.9, "rust": 0.8 },
+    "ice": { "fire": 0.9, "bio": 1.1, "kinetic": 1.15 },
+    "volt": { "signal": 1.2, "kinetic": 1.2, "void": 0.9 },
+    "void": { "signal": 1.15, "bio": 1.1, "volt": 0.9 },
+    "rust": { "kinetic": 1.25, "fire": 1.1, "ice": 0.9 },
+    "signal": { "void": 1.2, "volt": 0.85 },
+    "bio": { "rust": 1.2, "fire": 0.75 },
+    "kinetic": { "ice": 1.1, "rust": 0.85 }
+  }
+}
