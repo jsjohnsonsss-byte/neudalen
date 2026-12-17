@@ -1,0 +1,15 @@
+{
+  "id": "s03",
+  "name": "Нулевая тишина",
+  "index": 3,
+  "durationDays": 42,
+  "seasonCurrency": { "id": "void", "name": "Пустота", "earnPerRun": 15, "earnPerBoss": 40, "convertAtEnd": 120, "purchasable": false },
+  "reskin": { "families": ["glitch", "cryptid"], "paletteId": "void", "namePrefix": "Пустая ", "spawnFx": "glitchIn" },
+  "modifiers": [{ "stat": "crit", "op": "add", "value": 0.04, "whenFamily": "glitch" }],
+  "conditions": { "mutation": { "spawnMul": 1.3 }, "flow": { "spawnMul": 0.94 } },
+  "rewards": [
+    { "tier": "epic", "item": "art_first_word", "cost": 1200 }
+  ],
+  "strings": "ru_s03.json",
+  "backgrounds": ["bg_void_01"]
+}
