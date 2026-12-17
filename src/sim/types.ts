@@ -81,6 +81,17 @@ export interface MutatorDef {
   speedMul: number;
 }
 
+export type ModeNet = 'none' | 'seed' | 'pass';
+
+export type WinType = 'extract' | 'survive' | 'score' | 'boss' | 'records';
+
+export interface ModeReward {
+  bits?: number;
+  impulse?: number;
+  card?: string;
+  hero?: string;
+}
+
 export interface ModeDef {
   id: string;
   name: string;
@@ -91,6 +102,13 @@ export interface ModeDef {
   enemyPool: string[];
   modeMult: number;
   mutatorChance: number;
+  net?: ModeNet;
+  unlock?: { chapter: number };
+  win?: { type: WinType; value?: number };
+  leaderboard?: 'none' | 'daily' | 'weekly' | 'all';
+  ghost?: 'none' | 'replay' | 'bot';
+  rewards?: { first?: ModeReward; repeat?: ModeReward };
+  tags?: string[];
 }
 
 export type AttackKind =
@@ -301,4 +319,42 @@ export interface TreeTemplate {
   heroIndex: number;
   special: { heroTier: number; capstoneTier: number };
   silentHint: Record<TreeNodeType, string>;
+}
+
+export type SilentKind = 'record' | 'choose' | 'rest';
+
+export type CampaignNodeKind = 'battle' | 'elite' | 'boss' | 'silent';
+
+export interface CampaignNode {
+  id: string;
+  kind: CampaignNodeKind;
+  title: string;
+  line: string;
+  mode?: string;
+  boss?: string;
+  silent?: SilentKind;
+  target?: number;
+  reward?: ModeReward;
+}
+
+export interface CampaignChapter {
+  id: string;
+  index: number;
+  name: string;
+  nodes: CampaignNode[];
+  unlockMode?: string;
+}
+
+export interface EndingDef {
+  key: string;
+  title: string;
+  line: string;
+  status: string;
+  fx?: string;
+  unlockMode?: string;
+}
+
+export interface CampaignData {
+  chapters: CampaignChapter[];
+  endings: EndingDef[];
 }
