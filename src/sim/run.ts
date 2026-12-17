@@ -109,8 +109,12 @@ export interface RunState {
   rng: Streams;
 }
 
-const ARENA_W = 720;
-const ARENA_H = 1280;
+const ARENA_W = 1600;
+const ARENA_H = 2400;
+const EDGE = 60;
+
+const SPAWN_MIN = 460;
+const SPAWN_MAX = 700;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -180,7 +184,6 @@ export interface CreateOpts {
   unlockedCards?: string[];
   bossId?: string;
   campaignNodeId?: string;
-  seedOffset?: number;
 }
 
 export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunState {
@@ -214,9 +217,9 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     arena: { w: ARENA_W, h: ARENA_H },
     player: {
       x: ARENA_W / 2,
-      y: ARENA_H - 200,
+      y: ARENA_H / 2,
       lastX: ARENA_W / 2,
-      lastY: ARENA_H - 200,
+      lastY: ARENA_H / 2,
       hp: stats.hp,
       stats,
       atkCd: 0,
@@ -311,6 +314,13 @@ export function tryActive(s: RunState): boolean {
   return true;
 }
 
+function clampToArena(x: number, y: number): { x: number; y: number } {
+  return {
+    x: Math.min(ARENA_W - EDGE, Math.max(EDGE, x)),
+    y: Math.min(ARENA_H - EDGE, Math.max(EDGE, y)),
+  };
+}
+
 function pushEnemy(
   s: RunState,
   def: EnemyDef,
@@ -320,11 +330,12 @@ function pushEnemy(
   isBoss: boolean
 ): number {
   const uid = s.nextUid++;
+  const pos = clampToArena(x, y);
   s.enemies.push({
     uid,
     def,
-    x,
-    y,
+    x: pos.x,
+    y: pos.y,
     hp,
     maxHp: hp,
     bornMs: s.t * 1000,
@@ -351,6 +362,10 @@ function spawnBoss(s: RunState): void {
   if (!s.bossId) return;
   const boss = BOSS_BY_ID.get(s.bossId);
   if (!boss) return;
+
+  const angle = -Math.PI / 2;
+  const dist = 300;
+
   const def: EnemyDef = {
     id: boss.id,
     name: boss.name,
@@ -367,24 +382,38 @@ function spawnBoss(s: RunState): void {
     form: boss.form,
     behavior: 'patrol',
   };
-  s.bossUid = pushEnemy(s, def, ARENA_W / 2, 130, boss.hp, true);
+
+  s.bossUid = pushEnemy(
+    s,
+    def,
+    s.player.x + Math.cos(angle) * dist,
+    s.player.y + Math.sin(angle) * dist,
+    boss.hp,
+    true
+  );
 }
 
 function spawnEnemy(s: RunState): void {
   const mode = MODE_BY_ID.get(s.modeId);
   if (!mode) return;
-  const id = s.rng.spawn.pick(mode.enemyPool);
-  const side = s.rng.spawn.int(0, 3);
-  const m = 40;
-  let x = 0;
-  let y = 0;
-  if (side === 0) { x = s.rng.spawn.range(0, ARENA_W); y = -m; }
-  else if (side === 1) { x = ARENA_W + m; y = s.rng.spawn.range(0, ARENA_H); }
-  else if (side === 2) { x = s.rng.spawn.range(0, ARENA_W); y = ARENA_H + m; }
-  else { x = -m; y = s.rng.spawn.range(0, ARENA_H); }
 
+  const id = s.rng.spawn.pick(mode.enemyPool);
+  const def = ENEMY_BY_ID.get(id);
+  if (!def) return;
+
+  const angle = s.rng.spawn.f() * Math.PI * 2;
+  const dist = SPAWN_MIN + s.rng.spawn.f() * (SPAWN_MAX - SPAWN_MIN);
+
+  let x = s.player.x + Math.cos(angle) * dist;
+  let y = s.player.y + Math.sin(angle) * dist;
+
+  // если точка вышла за арену — отражаем внутрь по той же оси
+  if (x < EDGE || x > ARENA_W - EDGE) x = s.player.x - Math.cos(angle) * dist;
+  if (y < EDGE || y > ARENA_H - EDGE) y = s.player.y - Math.sin(angle) * dist;
+
+  const pos = clampToArena(x, y);
   const hpMul = (s.mutator?.hpMul ?? 1) * (1 + 0.12 * Math.floor(s.t / 30));
-  spawnEnemyAt(s, id, x, y, hpMul);
+  pushEnemy(s, def, pos.x, pos.y, Math.max(1, Math.round(def.hp * hpMul)), false);
 }
 
 function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
@@ -418,7 +447,7 @@ function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
       return;
     }
     e.dashCd -= dtMs;
-    if (e.dashCd <= 0 && d < 420) {
+    if (e.dashCd <= 0 && d < 520) {
       e.windup = b.dash.windupMs;
       return;
     }
@@ -457,7 +486,7 @@ function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
     return;
   }
 
-  if (d < b.aggro) {
+  if (d < Math.max(b.aggro, 1400)) {
     e.x += ux * baseSpeed * dt;
     e.y += uy * baseSpeed * dt;
   } else {
@@ -489,8 +518,10 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
   s.player.lastY = s.player.y;
 
   const sp = s.player.stats.speed;
-  s.player.x = Math.max(30, Math.min(ARENA_W - 30, s.player.x + input.mx * sp * dt));
-  s.player.y = Math.max(30, Math.min(ARENA_H - 30, s.player.y + input.my * sp * dt));
+  const px = s.player.x + input.mx * sp * dt;
+  const py = s.player.y + input.my * sp * dt;
+  s.player.x = Math.min(ARENA_W - EDGE, Math.max(EDGE, px));
+  s.player.y = Math.min(ARENA_H - EDGE, Math.max(EDGE, py));
 
   s.spawnAcc += rateAt(mode.spawnCurve, s.t) * dt;
   while (s.spawnAcc >= 1) {
@@ -575,7 +606,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       s.bullets.splice(i, 1);
       continue;
     }
-    if (b.lifeMs <= 0 || b.x < -60 || b.y < -60 || b.x > ARENA_W + 60 || b.y > ARENA_H + 60) {
+    if (b.lifeMs <= 0 || b.x < 0 || b.y < 0 || b.x > ARENA_W || b.y > ARENA_H) {
       s.bullets.splice(i, 1);
     }
   }
