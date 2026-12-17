@@ -32,6 +32,7 @@ export interface ContentPack {
   publishedAt: number;
   enemies: Record<string, Partial<EnemyDef>>;
   enemiesAdded: EnemyDef[];
+  enemiesRemoved: string[];
   cards: Record<string, Partial<CardDef>>;
   cardsAdded: CardDef[];
   heroes: Record<string, Partial<HeroDef>>;
@@ -84,6 +85,7 @@ export function basePack(): ContentPack {
     publishedAt: 0,
     enemies: {},
     enemiesAdded: [],
+    enemiesRemoved: [],
     cards: {},
     cardsAdded: [],
     heroes: {},
@@ -115,6 +117,7 @@ export function normalizePack(raw: unknown): ContentPack | null {
     publishedAt: p.publishedAt ?? 0,
     enemies: p.enemies ?? base.enemies,
     enemiesAdded: p.enemiesAdded ?? [],
+    enemiesRemoved: p.enemiesRemoved ?? [],
     cards: p.cards ?? base.cards,
     cardsAdded: p.cardsAdded ?? [],
     heroes: p.heroes ?? {},
@@ -160,12 +163,18 @@ export function savePublished(p: ContentPack): boolean {
 }
 
 export function mergeEnemies(base: EnemyDef[], pack: ContentPack | null): EnemyDef[] {
-  const out: EnemyDef[] = base.map((e) => {
-    const p = pack?.enemies?.[e.id];
-    return p ? ({ ...e, ...p } as EnemyDef) : e;
-  });
+  const removed = new Set(pack?.enemiesRemoved ?? []);
+  const out: EnemyDef[] = base
+    .filter((e) => !removed.has(e.id))
+    .map((e) => {
+      const p = pack?.enemies?.[e.id];
+      return p ? ({ ...e, ...p } as EnemyDef) : e;
+    });
   if (pack?.enemiesAdded) {
-    for (const e of pack.enemiesAdded) if (!out.some((x) => x.id === e.id)) out.push(e);
+    for (const e of pack.enemiesAdded) {
+      if (removed.has(e.id)) continue;
+      if (!out.some((x) => x.id === e.id)) out.push(e);
+    }
   }
   return out;
 }
