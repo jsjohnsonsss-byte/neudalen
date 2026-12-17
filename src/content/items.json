@@ -1,0 +1,9 @@
+[
+  { "id": "kern_panic", "name": "Ядро Паники", "rarity": "mythic", "slot": "kernel", "maxSupply": 4, "tradable": true },
+  { "id": "kern_overflow", "name": "Ядро Переполнения", "rarity": "mythic", "slot": "kernel", "maxSupply": 4, "tradable": true },
+  { "id": "art_warden_veil", "name": "Плащ Стража", "rarity": "rare", "slot": "aura", "maxSupply": 100, "tradable": true },
+  { "id": "art_rust_water", "name": "Ржавая Вода", "rarity": "epic", "slot": "aura", "maxSupply": 20, "tradable": true },
+  { "id": "art_first_word", "name": "Первое Слово", "rarity": "unique", "slot": "nameplate", "maxSupply": 1, "tradable": true },
+  { "id": "cos_trail_ember", "name": "Тлеющий След", "rarity": "common", "slot": "trail", "maxSupply": null, "tradable": false },
+  { "id": "frag_common", "name": "Фрагмент", "rarity": "common", "slot": "consumable", "maxSupply": null, "tradable": false }
+]
