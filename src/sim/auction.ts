@@ -94,6 +94,11 @@ export interface BidResult {
   refundBits: number;
 }
 
+export interface BuyoutResult extends BidResult {
+  sellerBits: number;
+  tax: number;
+}
+
 export function placeBid(lot: Lot, bidderId: string, bidderName: string, bits: number, now = Date.now()): BidResult {
   if (lot.status !== 'open') return { ok: false, lot, reason: 'лот закрыт', refundTo: null, refundBits: 0 };
   if (lot.endsAt <= now) return { ok: false, lot, reason: 'время вышло', refundTo: null, refundBits: 0 };
@@ -105,7 +110,6 @@ export function placeBid(lot: Lot, bidderId: string, bidderName: string, bits: n
 
   const refundTo = lot.bidderId;
   const refundBits = lot.bidBits;
-
   const endsAt = lot.endsAt - now < ANTI_SNIPE_MS ? now + ANTI_SNIPE_MS : lot.endsAt;
 
   return {
@@ -124,29 +128,35 @@ export interface CloseResult {
 }
 
 export function closeLot(lot: Lot, now = Date.now()): CloseResult {
+  if (lot.status === 'sold' && lot.bidderId && lot.bidBits > 0) {
+    const tax = taxOf(lot.bidBits);
+    return { lot, sellerBits: lot.bidBits - tax, buyerId: lot.bidderId, tax };
+  }
   if (lot.status !== 'open' || lot.endsAt > now) {
     return { lot, sellerBits: 0, buyerId: null, tax: 0 };
   }
   if (lot.bidderId && lot.bidBits > 0) {
     const tax = taxOf(lot.bidBits);
-    return {
-      lot: { ...lot, status: 'sold' },
-      sellerBits: lot.bidBits - tax,
-      buyerId: lot.bidderId,
-      tax,
-    };
+    return { lot: { ...lot, status: 'sold' }, sellerBits: lot.bidBits - tax, buyerId: lot.bidderId, tax };
   }
   return { lot: { ...lot, status: 'expired' }, sellerBits: 0, buyerId: null, tax: 0 };
 }
 
-export function buyout(lot: Lot, buyerId: string, buyerName: string, now = Date.now()): BidResult {
-  if (lot.status !== 'open') return { ok: false, lot, reason: 'лот закрыт', refundTo: null, refundBits: 0 };
-  if (lot.sellerId === buyerId) return { ok: false, lot, reason: 'свой лот', refundTo: null, refundBits: 0 };
+export function buyout(lot: Lot, buyerId: string, buyerName: string, now = Date.now()): BuyoutResult {
+  if (lot.status !== 'open') {
+    return { ok: false, lot, reason: 'лот закрыт', refundTo: null, refundBits: 0, sellerBits: 0, tax: 0 };
+  }
+  if (lot.sellerId === buyerId) {
+    return { ok: false, lot, reason: 'свой лот', refundTo: null, refundBits: 0, sellerBits: 0, tax: 0 };
+  }
+  const tax = taxOf(lot.buyoutBits);
   return {
     ok: true,
     lot: { ...lot, bidBits: lot.buyoutBits, bidderId: buyerId, bidderName: buyerName, status: 'sold', endsAt: now },
     refundTo: lot.bidderId,
     refundBits: lot.bidBits,
+    sellerBits: lot.buyoutBits - tax,
+    tax,
   };
 }
 
@@ -188,8 +198,7 @@ export function npcBidStep(lot: Lot, now = Date.now()): number | null {
   if (!lot.npc || lot.status !== 'open') return null;
   if (now - lot.createdAt < 20_000) return null;
   if (lot.bidBits === 0) return null;
-  const r = h(`${lot.id}:${lot.bidBits}`) % 100;
-  if (r > 35) return null;
+  if (h(`${lot.id}:${lot.bidBits}`) % 100 > 35) return null;
   return minNextBid(lot) + Math.floor(lot.bidBits * 0.05);
 }
 
