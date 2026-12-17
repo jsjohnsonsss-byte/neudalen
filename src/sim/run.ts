@@ -1,10 +1,10 @@
 import { streams, type Streams } from './rng';
 import { computeHit, tierWeight, CRIT_MUL } from './combat';
 import { resolveStats, BASE_STATS, type Stats } from './stats';
-import { ENEMY_BY_ID, MODE_BY_ID, MODES, MUTATORS, CARDS } from './content';
+import { ACTIVE_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID, MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId } from './content';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
-import type { CardDef, EnemyDef, ModOp, MutatorDef } from './types';
+import type { ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, ModOp, MutatorDef } from './types';
 
 export interface Enemy {
   uid: number;
@@ -45,6 +45,7 @@ export interface Pickup {
 export interface Input {
   mx: number;
   my: number;
+  active: boolean;
 }
 
 export interface TimelinePoint {
@@ -58,10 +59,19 @@ export type RunStatus = 'running' | 'dead' | 'won';
 export interface RunState {
   seed: number;
   modeId: string;
+  heroId: string;
   t: number;
   status: RunStatus;
   arena: { w: number; h: number };
-  player: { x: number; y: number; hp: number; stats: Stats; atkCd: number };
+  player: {
+    x: number;
+    y: number;
+    lastX: number;
+    lastY: number;
+    hp: number;
+    stats: Stats;
+    atkCd: number;
+  };
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
@@ -76,12 +86,16 @@ export interface RunState {
   lastRun: Record<string, number>;
   dryDrafts: number;
   offers: CardDef[] | null;
+  offersCount: number;
   rerollsLeft: number;
   mutator: MutatorDef | null;
   statusOnHit: { chance: number; value: number; durationMs: number } | null;
   timeline: TimelinePoint[];
   spawnAcc: number;
   lastTimelineAt: number;
+  activeId: string;
+  activeCd: number;
+  activeLeft: number;
   rng: Streams;
 }
 
@@ -103,10 +117,55 @@ function rateAt(curve: [number, number][], t: number): number {
   return curve[curve.length - 1]![1];
 }
 
+function toStats(s: HeroStats): Stats {
+  return {
+    hp: s.hp, speed: s.speed, dmg: s.dmg, rate: s.rate, area: s.area, range: s.range,
+    crit: s.crit, pickup: s.pickup, armor: s.armor, luck: s.luck, mass: s.mass, regen: s.regen,
+  };
+}
+
+function heroOf(id: string): HeroDef | null {
+  return HERO_BY_ID.get(id) ?? null;
+}
+
+function opsOfCards(s: RunState): ModOp[] {
+  const ops: ModOp[] = [];
+  for (const [id, n] of Object.entries(s.taken)) {
+    const def = CARD_BY_ID.get(id);
+    if (!def) continue;
+    for (let i = 0; i < n; i++) for (const o of def.ops) ops.push(o);
+  }
+  return ops;
+}
+
+function baseOf(s: RunState): Stats {
+  const hero = heroOf(s.heroId);
+  return hero ? toStats(hero.stats) : { ...BASE_STATS };
+}
+
+function passiveOps(s: RunState): ModOp[] {
+  const hero = heroOf(s.heroId);
+  return hero?.passive.ops ? [...hero.passive.ops] : [];
+}
+
+function activeOps(s: RunState): ModOp[] {
+  if (s.activeLeft <= 0) return [];
+  const act = ACTIVE_BY_ID.get(s.activeId);
+  return act ? [...act.ops] : [];
+}
+
+export function refreshStats(s: RunState): void {
+  const ops = [...passiveOps(s), ...opsOfCards(s), ...activeOps(s)];
+  const prevMax = s.player.stats.hp;
+  s.player.stats = resolveStats(baseOf(s), ops);
+  const diff = s.player.stats.hp - prevMax;
+  s.player.hp = Math.min(s.player.stats.hp, s.player.hp + Math.max(0, diff));
+}
+
 export function createRun(
   seed: number,
   modeId: string,
-  opts?: { mutatorId?: string; lastRun?: Record<string, number> }
+  opts?: { heroId?: string; mutatorId?: string; lastRun?: Record<string, number> }
 ): RunState {
   const mode = MODE_BY_ID.get(modeId) ?? MODES[0]!;
   const rng = streams(seed);
@@ -114,15 +173,29 @@ export function createRun(
   if (opts?.mutatorId) mutator = MUTATORS.find((m) => m.id === opts.mutatorId) ?? null;
   else if (rng.spawn.chance(mode.mutatorChance)) mutator = rng.spawn.pick(MUTATORS);
 
-  const stats = resolveStats(BASE_STATS, []);
+  const heroId = opts?.heroId && HERO_BY_ID.has(opts.heroId) ? opts.heroId : defaultHeroId();
+  const hero = heroOf(heroId);
+  const stats = resolveStats(hero ? toStats(hero.stats) : { ...BASE_STATS }, hero?.passive.ops ?? []);
+  const offersCount = 3 + (hero?.passive.offers ?? 0);
+  const rerolls = 2 + (hero?.passive.rerolls ?? 0);
+  const act = hero ? ACTIVE_BY_ID.get(hero.activeId) ?? null : null;
 
   return {
     seed,
     modeId: mode.id,
+    heroId,
     t: 0,
     status: 'running',
     arena: { w: ARENA_W, h: ARENA_H },
-    player: { x: ARENA_W / 2, y: ARENA_H - 200, hp: stats.hp, stats, atkCd: 0 },
+    player: {
+      x: ARENA_W / 2,
+      y: ARENA_H - 200,
+      lastX: ARENA_W / 2,
+      lastY: ARENA_H - 200,
+      hp: stats.hp,
+      stats,
+      atkCd: 0,
+    },
     enemies: [],
     bullets: [],
     pickups: [],
@@ -137,32 +210,18 @@ export function createRun(
     lastRun: opts?.lastRun ?? {},
     dryDrafts: 0,
     offers: null,
-    rerollsLeft: 2,
+    offersCount,
+    rerollsLeft: rerolls,
     mutator,
     statusOnHit: null,
     timeline: [],
     spawnAcc: 0,
     lastTimelineAt: 0,
+    activeId: act?.id ?? '',
+    activeCd: 0,
+    activeLeft: 0,
     rng,
   };
-}
-
-function collectOps(cards: Record<string, number>): ModOp[] {
-  const ops: ModOp[] = [];
-  for (const [id, n] of Object.entries(cards)) {
-    const def = CARDS.find((c) => c.id === id);
-    if (!def) continue;
-    for (let i = 0; i < n; i++) for (const o of def.ops) ops.push(o);
-  }
-  return ops;
-}
-
-export function recomputeStats(s: RunState): void {
-  const ops = collectOps(s.taken);
-  const prevMax = s.player.stats.hp;
-  s.player.stats = resolveStats(BASE_STATS, ops);
-  const diff = s.player.stats.hp - prevMax;
-  s.player.hp = Math.min(s.player.stats.hp, s.player.hp + Math.max(0, diff));
 }
 
 export function pickCard(s: RunState, index: number): void {
@@ -177,29 +236,50 @@ export function pickCard(s: RunState, index: number): void {
       durationMs: card.statusOnHit.durationMs,
     };
   }
-  recomputeStats(s);
+  refreshStats(s);
   s.offers = null;
   s.dryDrafts = 0;
+}
+
+function draftCtx(s: RunState) {
+  const hero = heroOf(s.heroId);
+  return {
+    level: s.level,
+    taken: s.taken,
+    lastRun: s.lastRun,
+    dryDrafts: s.dryDrafts,
+    mainTag: hero?.tag ?? 'weapon',
+    luck: s.player.stats.luck,
+    weights: s.mutator?.weightMul ?? {},
+  };
+}
+
+function rollOffers(s: RunState): void {
+  const list = buildOffers(CARDS, draftCtx(s), s.rng.draft, s.offersCount);
+  s.offers = list.length > 0 ? list : null;
+  if (!s.offers) s.dryDrafts += 1;
 }
 
 export function rerollOffers(s: RunState): boolean {
   if (!s.offers) return false;
   if (s.rerollsLeft <= 0) return false;
   s.rerollsLeft -= 1;
-  s.offers = buildOffers(CARDS, draftCtx(s), s.rng.draft);
+  rollOffers(s);
   return true;
 }
 
-function draftCtx(s: RunState) {
-  return {
-    level: s.level,
-    taken: s.taken,
-    lastRun: s.lastRun,
-    dryDrafts: s.dryDrafts,
-    mainTag: 'weapon',
-    luck: s.player.stats.luck,
-    weights: s.mutator?.weightMul ?? {},
-  };
+export function tryActive(s: RunState): boolean {
+  const act: ActiveDef | null = ACTIVE_BY_ID.get(s.activeId) ?? null;
+  if (!act) return false;
+  if (s.activeCd > 0) return false;
+  s.activeCd = act.cooldownSec;
+  s.activeLeft = act.durationSec;
+  if (act.instant === 'reroll' && s.offers) {
+    s.rerollsLeft += 1;
+    rollOffers(s);
+  }
+  refreshStats(s);
+  return true;
 }
 
 function spawnEnemyAt(s: RunState, defId: string, x: number, y: number, hpMul: number): void {
@@ -330,6 +410,17 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   s.t += dt;
 
+  if (s.activeCd > 0) s.activeCd = Math.max(0, s.activeCd - dt);
+  if (s.activeLeft > 0) {
+    s.activeLeft = Math.max(0, s.activeLeft - dt);
+    if (s.activeLeft === 0) refreshStats(s);
+  }
+
+  if (input.active) tryActive(s);
+
+  s.player.lastX = s.player.x;
+  s.player.lastY = s.player.y;
+
   const sp = s.player.stats.speed;
   s.player.x = Math.max(30, Math.min(ARENA_W - 30, s.player.x + input.mx * sp * dt));
   s.player.y = Math.max(30, Math.min(ARENA_H - 30, s.player.y + input.my * sp * dt));
@@ -434,13 +525,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     const spawn = e.behavior.spawnOnDeath;
     if (spawn && s.enemies.length < mode.maxConcurrent) {
       for (let k = 0; k < spawn.count; k++) {
-        spawnEnemyAt(
-          s,
-          e.def.id,
-          e.x + (k === 0 ? -14 : 14),
-          e.y + 8,
-          spawn.hpMul
-        );
+        spawnEnemyAt(s, e.def.id, e.x + (k === 0 ? -14 : 14), e.y + 8, spawn.hpMul);
       }
     }
     s.enemies.splice(i, 1);
@@ -463,12 +548,9 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     s.xp -= s.xpNeed;
     s.level += 1;
     s.xpNeed = 14 + 10 * s.level;
-    s.rerollsLeft = 2;
-    s.offers = buildOffers(CARDS, draftCtx(s), s.rng.draft);
-    if (s.offers.length === 0) {
-      s.offers = null;
-      s.dryDrafts += 1;
-    }
+    const hero = heroOf(s.heroId);
+    s.rerollsLeft = 2 + (hero?.passive.rerolls ?? 0);
+    rollOffers(s);
     break;
   }
 
@@ -495,6 +577,7 @@ export interface RunResult {
   status: RunStatus;
   timeline: TimelinePoint[];
   mutator: string | null;
+  heroId: string;
 }
 
 export function runResult(s: RunState): RunResult {
@@ -508,6 +591,7 @@ export function runResult(s: RunState): RunResult {
     status: s.status,
     timeline: s.timeline,
     mutator: s.mutator?.id ?? null,
+    heroId: s.heroId,
   };
 }
 
