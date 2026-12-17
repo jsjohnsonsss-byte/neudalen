@@ -20,6 +20,7 @@ import { mountTree } from './tree';
 import { mountCampaign } from './campaign';
 import { mountEconomy } from './economy';
 import { mountAchievements } from './achievements';
+import { mountSocial } from './social';
 import type { CampaignNode, ModeDef } from '../sim/types';
 
 interface Joy {
@@ -48,6 +49,7 @@ export function mountApp(root: HTMLElement): void {
       <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17" hidden></div>
       <div class="ecoHost" id="eco" style="position:absolute;inset:0;z-index:18" hidden></div>
       <div class="achHost" id="ach" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div class="socHost" id="soc" style="position:absolute;inset:0;z-index:19" hidden></div>
       <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
     </div>`;
 
@@ -61,9 +63,10 @@ export function mountApp(root: HTMLElement): void {
   const camHost = root.querySelector<HTMLElement>('#cam');
   const ecoHost = root.querySelector<HTMLElement>('#eco');
   const achHost = root.querySelector<HTMLElement>('#ach');
+  const socHost = root.querySelector<HTMLElement>('#soc');
   if (
     !canvas || !hud || !overlay || !pauseBtn || !skillBtn ||
-    !adminHost || !treeHost || !camHost || !ecoHost || !achHost
+    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -78,6 +81,7 @@ export function mountApp(root: HTMLElement): void {
   let camOpen = false;
   let ecoOpen = false;
   let achOpen = false;
+  let socOpen = false;
   let overlayKind: OverlayKind = 'none';
   let screenEnteredAt = performance.now();
   let lastCommitted: RunState | null = null;
@@ -86,7 +90,7 @@ export function mountApp(root: HTMLElement): void {
   let pendingCampaign: { chapter: number; node: number } | null = null;
 
   function anyPanel(): boolean {
-    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen;
+    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen || socOpen;
   }
 
   const admin = mountAdmin(adminHost, {
@@ -113,6 +117,15 @@ export function mountApp(root: HTMLElement): void {
       achOpen = false;
       achHost.hidden = true;
       achHost.innerHTML = '';
+      showHub();
+    },
+  });
+
+  const soc = mountSocial(socHost, {
+    onClose: () => {
+      socOpen = false;
+      socHost.hidden = true;
+      socHost.innerHTML = '';
       showHub();
     },
   });
@@ -280,6 +293,12 @@ export function mountApp(root: HTMLElement): void {
     ach.open();
   }
 
+  function openSocial(): void {
+    socOpen = true;
+    setOverlay('none');
+    soc.open();
+  }
+
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
@@ -351,6 +370,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
          <button class="btn ghost" id="openEco">${T.econOpen} · ${w.bits}</button>
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
+         <button class="btn ghost" id="openSoc">Связи</button>
        </div>
        ${finished ? '<div class="sub" style="color:#39FF88">контур пройден</div>' : ''}
        <div class="sub">${T.modesTitle} · ${T.modesLead}</div>
@@ -376,6 +396,10 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#openAch')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openAchievements();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openSoc')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openSocial();
     });
 
     overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
@@ -456,10 +480,7 @@ export function mountApp(root: HTMLElement): void {
 
     if (lastCommitted !== s) {
       lastCommitted = s;
-      const res = commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
-      if (res.ticketReady) {
-        /* банкнота доступна: билет выдаётся на экране оборота */
-      }
+      commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
     }
 
     if (mode?.net === 'pass' && win) {
