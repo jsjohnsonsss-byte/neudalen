@@ -26,7 +26,7 @@ export function freshSave(now = Date.now()): SaveState {
     ledger: [],
     items: [],
     runs: [],
-    prog: { nodes: [], cards: [], heroes: [], statuses: [] },
+    prog: { nodes: [], nodeAt: {}, cards: [], heroes: [], statuses: [] },
     stats: {},
     createdAt: now,
   };
@@ -50,6 +50,7 @@ export function normalize(raw: unknown): SaveState {
     runs: Array.isArray(s.runs) ? s.runs.slice(-200) : [],
     prog: {
       nodes: s.prog?.nodes ?? [],
+      nodeAt: s.prog?.nodeAt ?? {},
       cards: s.prog?.cards ?? [],
       heroes: s.prog?.heroes ?? [],
       statuses: s.prog?.statuses ?? [],
