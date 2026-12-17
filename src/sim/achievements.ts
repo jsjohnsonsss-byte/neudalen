@@ -22,10 +22,14 @@ export function buildAchievements(tpl: AchievementTemplate): AchData {
 
   for (const cat of tpl.categories) {
     const chain: AchievementDef[] = [];
+    let prev = 0;
+
     for (let i = 1; i <= 25; i++) {
-      const gte = Math.round(cat.base * Math.pow(cat.growth, i - 1) / cat.step) * cat.step;
+      const raw = cat.base * Math.pow(cat.growth, i - 1);
+      const gte = Math.max(prev + 1, Math.round(raw));
+      prev = gte;
+
       const rewards: Reward[] = [{ type: 'bits', amount: Math.round(cat.rewardBits * (1 + 0.12 * i)) }];
-      if (i % cat.statusEvery === 0) rewards.push({ type: 'status', id: `st_${cat.id}_${i}` });
       if (i === 10) rewards.push({ type: 'keys', amount: 2 });
       if (i === 20) rewards.push({ type: 'keys', amount: 5 });
       if (i === 25) rewards.push({ type: 'keys', amount: 12 });
@@ -39,7 +43,7 @@ export function buildAchievements(tpl: AchievementTemplate): AchData {
         name: word,
         hidden: false,
         stat: cat.stat,
-        gte: Math.max(1, gte),
+        gte,
         rewards,
       };
       chain.push(def);
@@ -73,7 +77,10 @@ export function buildAchievements(tpl: AchievementTemplate): AchData {
       hidden: false,
       stat: 'campaign.chapter',
       gte: m.chapter,
-      rewards: [{ type: 'bits', amount: m.rewardBits }, { type: 'impulse', amount: Math.round(m.rewardBits / 8) }],
+      rewards: [
+        { type: 'bits', amount: m.rewardBits },
+        { type: 'impulse', amount: Math.round(m.rewardBits / 8) },
+      ],
     });
   }
 
