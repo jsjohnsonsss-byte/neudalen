@@ -1,0 +1,12 @@
+[
+  { "id": "act_ping", "name": "Прозвон", "cooldownSec": 12, "durationSec": 3, "ops": [{ "stat": "dmg", "op": "mul", "value": 1.18 }], "note": "все цели подсвечены, удар сильнее" },
+  { "id": "act_inject", "name": "Впрыск", "cooldownSec": 10, "durationSec": 1.2, "ops": [{ "stat": "dmg", "op": "mul", "value": 1.7 }], "note": "стаки разгоняются" },
+  { "id": "act_overclock", "name": "Разгон", "cooldownSec": 14, "durationSec": 4, "ops": [{ "stat": "rate", "op": "mul", "value": 2.0 }], "note": "атака вдвое чаще" },
+  { "id": "act_block", "name": "Блок", "cooldownSec": 12, "durationSec": 2, "ops": [{ "stat": "armor", "op": "add", "value": 0.4 }], "note": "оболочка держит" },
+  { "id": "act_dash", "name": "Рывок", "cooldownSec": 9, "durationSec": 0.5, "ops": [{ "stat": "speed", "op": "mul", "value": 2.6 }], "note": "проход сквозь врагов" },
+  { "id": "act_summon", "name": "Вызов", "cooldownSec": 16, "durationSec": 6, "ops": [{ "stat": "dmg", "op": "mul", "value": 1.35 }], "note": "помощник бьёт рядом" },
+  { "id": "act_hack", "name": "Взлом", "cooldownSec": 11, "durationSec": 3, "ops": [{ "stat": "crit", "op": "add", "value": 0.4 }], "note": "разрыв почти гарантирован" },
+  { "id": "act_collect", "name": "Сбор", "cooldownSec": 15, "durationSec": 0.4, "ops": [{ "stat": "pickup", "op": "mul", "value": 4.0 }], "note": "подтянуть всё поле" },
+  { "id": "act_resonate", "name": "Резонанс", "cooldownSec": 13, "durationSec": 3, "ops": [{ "stat": "area", "op": "mul", "value": 2.2 }], "note": "поражение шире" },
+  { "id": "act_catalog", "name": "Каталог", "cooldownSec": 20, "durationSec": 0.2, "ops": [], "instant": "reroll", "note": "сменить предложение записей" }
+]
