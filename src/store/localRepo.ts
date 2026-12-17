@@ -3,7 +3,7 @@ import { formatCode, fingerprint, RepoError, toB64, fromB64, uuid } from './code
 import { ITEM_BY_ID, isOnePerPlayer } from './defs';
 import { SAVE_VERSION } from '../version';
 import {
-  ACH_BY_ID, ARTIFACT_BY_ID, LOTTERY, SHOP, STATUS_BY_ID, VIP, WHEEL, DROPS,
+  ACH_BY_ID, ARTIFACT_BY_ID, LOTTERY, SHOP, STATUS_BY_ID, VIP, WHEEL, DROPS, ARTIFACTS,
 } from '../sim/content';
 import { statValue } from '../sim/achievements';
 import { canSpin, normalizeWheel, spin, todayKey } from '../sim/wheel';
@@ -83,17 +83,12 @@ export class LocalRepo implements Repo {
     return { ...d.wallet };
   }
 
-  private mint(
-    d: SaveState,
-    defId: string,
-    rolls: Record<string, number | string>
-  ): ItemInstance {
+  private mint(d: SaveState, defId: string, rolls: Record<string, number | string>): ItemInstance {
     const def = ITEM_BY_ID.get(defId);
     const art = ARTIFACT_BY_ID.get(defId);
     if (!def && !art) throw new RepoError('E_NODEF', `нет в описи: ${defId}`);
 
     const maxSupply = art ? art.maxSupply : def?.maxSupply ?? null;
-    const tradable = art ? art.tradable : def?.tradable ?? false;
     const same = d.items.filter((i) => i.defId === defId);
 
     if (maxSupply !== null && same.length >= maxSupply) {
@@ -124,7 +119,6 @@ export class LocalRepo implements Repo {
     };
     d.items.push(inst);
     if (serial === 1) d.stats['items.serialOne'] = (d.stats['items.serialOne'] ?? 0) + 1;
-    void tradable;
     return inst;
   }
 
@@ -182,13 +176,19 @@ export class LocalRepo implements Repo {
     this.commit(d);
   }
 
-  private creditFamily(familyKills: Record<string, number>): void {
-    if (Object.keys(familyKills).length === 0) return;
+  private creditFamily(familyKills: Record<string, number> | undefined): void {
+    const fam = familyKills ?? {};
+    const keys = Object.keys(fam);
+    if (keys.length === 0) return;
     const d = this.copy();
-    for (const [fam, n] of Object.entries(familyKills)) {
-      d.stats[`kills.family.${fam}`] = (d.stats[`kills.family.${fam}`] ?? 0) + n;
+    for (const k of keys) {
+      d.stats[`kills.family.${k}`] = (d.stats[`kills.family.${k}`] ?? 0) + (fam[k] ?? 0);
     }
     this.commit(d);
+  }
+
+  creditFamilyKills(familyKills: Record<string, number> | undefined): void {
+    this.creditFamily(familyKills);
   }
 
   unlockCard(id: string): boolean {
@@ -356,8 +356,12 @@ export class LocalRepo implements Repo {
 
     const isDaily = entry.section === 'день';
     const price = priceOf(entry, SHOP, isDaily);
-    if (price.bits > this.s.wallet.bits) throw new RepoError('E_BALANCE', `бит не хватает: ${this.s.wallet.bits} из ${price.bits}`);
-    if (price.keys > this.s.wallet.keys) throw new RepoError('E_BALANCE', `ключей не хватает: ${this.s.wallet.keys} из ${price.keys}`);
+    if (price.bits > this.s.wallet.bits) {
+      throw new RepoError('E_BALANCE', `бит не хватает: ${this.s.wallet.bits} из ${price.bits}`);
+    }
+    if (price.keys > this.s.wallet.keys) {
+      throw new RepoError('E_BALANCE', `ключей не хватает: ${this.s.wallet.keys} из ${price.keys}`);
+    }
 
     const d = this.copy();
     if (price.bits > 0) {
@@ -371,7 +375,6 @@ export class LocalRepo implements Repo {
     d.shop.bought[entry.id] = (d.shop.bought[entry.id] ?? 0) + 1;
 
     const inst = this.mint(d, entry.itemId, {});
-    d.stats['runs.zeroSpend'] = d.stats['runs.zeroSpend'] ?? 0;
     this.commit(d);
     return inst;
   }
@@ -437,15 +440,22 @@ export class LocalRepo implements Repo {
 
   ticketPayout(ticketId: string, amount: number): Wallet {
     const d = this.copy();
-    d.wallet.bits += Math.max(0, Math.round(amount));
-    d.stats['bits.earned'] = (d.stats['bits.earned'] ?? 0) + Math.max(0, Math.round(amount));
-    this.push(d, 'bits', Math.max(0, Math.round(amount)), 'lottery');
+    const gain = Math.max(0, Math.round(amount));
+    d.wallet.bits += gain;
+    d.stats['bits.earned'] = (d.stats['bits.earned'] ?? 0) + gain;
+    this.push(d, 'bits', gain, 'lottery');
     this.commit(d);
     void ticketId;
     return { ...d.wallet };
   }
 
-  lotteryDraw(): { number: number; five: number; four: number; three: number; payouts: { ticketId: string; tier: number; amount: number }[] } {
+  lotteryDraw(): {
+    number: number;
+    five: number;
+    four: number;
+    three: number;
+    payouts: { ticketId: string; tier: number; amount: number }[];
+  } {
     const state = normalizeLottery(this.s.lottery);
     const drawId = weekOf();
     const number = drawNumber(drawId);
@@ -467,7 +477,11 @@ export class LocalRepo implements Repo {
     const npcFive = Math.floor(npc / 9000);
     const npcFour = Math.floor(npc / 900);
     const npcThree = Math.floor(npc / 90);
-    const split = splitPool(LOTTERY.poolBits, { five: five + npcFive, four: four + npcFour, three: three + npcThree }, LOTTERY);
+    const split = splitPool(
+      LOTTERY.poolBits,
+      { five: five + npcFive, four: four + npcFour, three: three + npcThree },
+      LOTTERY
+    );
 
     const payouts = marked.map((m) => ({
       ticketId: m.ticketId,
@@ -490,7 +504,7 @@ export class LocalRepo implements Repo {
       return null;
     }
 
-    const res = rollDrop(ARTIFACTS_LIST(), drop, d.bossDry, this.rng);
+    const res = rollDrop(ARTIFACTS, drop, d.bossDry, this.rng);
     if (!res.defId) {
       this.commit(d);
       return null;
@@ -563,18 +577,9 @@ export class LocalRepo implements Repo {
     this.persist();
   }
 
-  creditFamilyKills(familyKills: Record<string, number>): void {
-    this.creditFamily(familyKills);
-  }
-
   rollArtifactParams(defId: string): Record<string, number | string> {
     const def = ARTIFACT_BY_ID.get(defId);
     if (!def) return {};
     return rollParams(def, this.rng);
   }
-}
-
-import { ARTIFACTS } from '../sim/content';
-function ARTIFACTS_LIST() {
-  return ARTIFACTS;
-}
+      }
