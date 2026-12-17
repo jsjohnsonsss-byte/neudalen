@@ -1,0 +1,22 @@
+[
+  { "id": "pulse_ring", "name": "кольцо урона", "kind": "zone", "dmg": 12, "radius": 180, "count": 1, "telegraphMs": 900, "cooldownMs": 3200, "params": { "grow": 1 } },
+  { "id": "beam_cross", "name": "крестовой луч", "kind": "beam", "dmg": 16, "radius": 0, "count": 2, "telegraphMs": 1100, "cooldownMs": 4200, "params": { "width": 60 } },
+  { "id": "beam_sweep", "name": "развёртка луча", "kind": "beam", "dmg": 20, "radius": 0, "count": 1, "telegraphMs": 1300, "cooldownMs": 5000, "params": { "width": 48, "sweep": 1 } },
+  { "id": "spawn_worms", "name": "выброс червей", "kind": "summon", "dmg": 0, "radius": 0, "count": 3, "telegraphMs": 800, "cooldownMs": 6000, "params": { "enemy": "mal_worm_01" } },
+  { "id": "panic_wave", "name": "волна паники", "kind": "zone", "dmg": 24, "radius": 260, "count": 1, "telegraphMs": 1400, "cooldownMs": 6500, "params": { "slow": 0.5 } },
+  { "id": "grow_burst", "name": "разрыв объёма", "kind": "zone", "dmg": 18, "radius": 200, "count": 3, "telegraphMs": 1000, "cooldownMs": 4800, "params": { "delay": 400 } },
+  { "id": "arena_shrink", "name": "сжатие арены", "kind": "arena", "dmg": 6, "radius": 0, "count": 1, "telegraphMs": 1600, "cooldownMs": 9000, "params": { "squeeze": 0.2 } },
+  { "id": "steal_upgrade", "name": "изъятие записи", "kind": "debuff", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 700, "cooldownMs": 7000, "params": { "cards": 1 } },
+  { "id": "root_grab", "name": "захват корнем", "kind": "melee", "dmg": 22, "radius": 140, "count": 2, "telegraphMs": 1000, "cooldownMs": 4000, "params": { "holdMs": 800 } },
+  { "id": "timer_dash", "name": "рывок по таймеру", "kind": "melee", "dmg": 26, "radius": 40, "count": 1, "telegraphMs": 900, "cooldownMs": 3000, "params": { "speed": 900 } },
+  { "id": "cone_burst", "name": "конус ударов", "kind": "zone", "dmg": 14, "radius": 220, "count": 3, "telegraphMs": 800, "cooldownMs": 3600, "params": { "arc": 90 } },
+  { "id": "freeze_arena", "name": "заморозка поля", "kind": "arena", "dmg": 4, "radius": 0, "count": 1, "telegraphMs": 1500, "cooldownMs": 8500, "params": { "slow": 0.35 } },
+  { "id": "shard_volley", "name": "залп осколков", "kind": "projectile", "dmg": 10, "radius": 0, "count": 8, "telegraphMs": 700, "cooldownMs": 3000, "params": { "speed": 340 } },
+  { "id": "mirror_copy", "name": "зеркальный слепок", "kind": "summon", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 1200, "cooldownMs": 8000, "params": { "copyBuild": 1 } },
+  { "id": "invis_strike", "name": "удар из невидимости", "kind": "melee", "dmg": 30, "radius": 60, "count": 1, "telegraphMs": 600, "cooldownMs": 3400, "params": { "vanishMs": 900 } },
+  { "id": "invert_controls", "name": "обратный ввод", "kind": "debuff", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 800, "cooldownMs": 7000, "params": { "ms": 2500 } },
+  { "id": "teleport_strike", "name": "сдвиг и удар", "kind": "melee", "dmg": 24, "radius": 50, "count": 3, "telegraphMs": 700, "cooldownMs": 3800, "params": { "jumps": 3 } },
+  { "id": "rewrite_build", "name": "перезапись сборки", "kind": "debuff", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 1400, "cooldownMs": 9000, "params": { "cards": 2 } },
+  { "id": "rotate_arena", "name": "перестройка арены", "kind": "arena", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 1600, "cooldownMs": 10000, "params": { "blocks": 4 } },
+  { "id": "purge_items", "name": "очистка поля", "kind": "arena", "dmg": 0, "radius": 0, "count": 1, "telegraphMs": 1200, "cooldownMs": 7000, "params": { "pickups": 1 } }
+]
