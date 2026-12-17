@@ -1,0 +1,16 @@
+{
+  "id": "s02",
+  "name": "Тихий сигнал",
+  "index": 2,
+  "durationDays": 56,
+  "seasonCurrency": { "id": "pulse", "name": "Отклик", "earnPerRun": 10, "earnPerBoss": 30, "convertAtEnd": 90, "purchasable": false },
+  "reskin": { "families": ["daemons", "bots"], "paletteId": "signal", "namePrefix": "Тихий ", "spawnFx": "materialize" },
+  "modifiers": [{ "stat": "range", "op": "mul", "value": 1.06, "whenFamily": "daemons" }],
+  "conditions": { "dark": { "spawnMul": 1.2 }, "chase": { "durationSec": 130 } },
+  "rewards": [
+    { "tier": "common", "item": "cos_trail_ember", "cost": 35 },
+    { "tier": "rare", "item": "art_warden_veil", "cost": 240 }
+  ],
+  "strings": "ru_s02.json",
+  "backgrounds": ["bg_signal_01"]
+}
