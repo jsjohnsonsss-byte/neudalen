@@ -45,6 +45,7 @@ export interface RunRecord {
   status: 'won' | 'dead';
   mutator: string | null;
   heroId: string;
+  nodeId: string | null;
   at: number;
 }
 
@@ -56,6 +57,13 @@ export interface Progression {
   statuses: string[];
 }
 
+export interface CampaignState {
+  chapter: number;
+  node: number;
+  cleared: string[];
+  endings: string[];
+}
+
 export interface SaveState {
   v: number;
   player: Player;
@@ -64,6 +72,7 @@ export interface SaveState {
   items: ItemInstance[];
   runs: RunRecord[];
   prog: Progression;
+  campaign: CampaignState;
   stats: Record<string, number>;
   createdAt: number;
 }
