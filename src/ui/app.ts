@@ -9,11 +9,17 @@ import {
   type RunState,
 } from '../sim/run';
 import { draw } from '../render/render';
-import { ACTIVE_BY_ID, HEROES, MODES, validateContent, defaultHeroId } from '../sim/content';
+import {
+  ACTIVE_BY_ID, HEROES, MODES, TREE, TREE_TEMPLATE,
+  defaultHeroId, defaultUnlockedCards, validateContent,
+} from '../sim/content';
+import { treeBonusOps, treeUnlocks, type TreeData } from '../sim/tree';
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
 import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
+import { mountTree } from './tree';
+import type { TreeNode } from '../sim/types';
 
 interface Joy {
   id: number;
@@ -28,6 +34,7 @@ type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
 export function mountApp(root: HTMLElement): void {
   const errors = validateContent();
+  const repo = getRepo();
 
   root.innerHTML = `
     <div class="wrap">
@@ -37,6 +44,7 @@ export function mountApp(root: HTMLElement): void {
       <button class="pause" id="skill" style="top:auto;bottom:20px;right:16px;width:64px;height:64px;border-radius:32px;font-size:11px">AC</button>
       <div class="overlay" id="overlay"></div>
       <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
+      <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
@@ -45,17 +53,18 @@ export function mountApp(root: HTMLElement): void {
   const pauseBtn = root.querySelector<HTMLButtonElement>('#pause');
   const skillBtn = root.querySelector<HTMLButtonElement>('#skill');
   const adminHost = root.querySelector<HTMLElement>('#admin');
-  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost) return;
+  const treeHost = root.querySelector<HTMLElement>('#tree');
+  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost || !treeHost) return;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const repo = getRepo();
   let heroId = repo.state.prog.heroes[0] ?? defaultHeroId();
   let wantActive = false;
   let state: RunState | null = null;
   let paused = false;
   let adminOpen = false;
+  let treeOpen = false;
   let overlayKind: OverlayKind = 'none';
   let screenEnteredAt = performance.now();
   let lastCommitted: RunState | null = null;
@@ -71,10 +80,80 @@ export function mountApp(root: HTMLElement): void {
     },
   });
 
+  function heroById(id: string) {
+    return HEROES.find((hh) => hh.id === id) ?? null;
+  }
+
+  function applyUnlocks(nodes: TreeNode[]): void {
+    for (const n of nodes) {
+      if (n.cardId) repo.unlockCard(n.cardId);
+      if (n.heroId) repo.unlockHero(n.heroId);
+    }
+  }
+
+  function buildTreeScreen(): ReturnType<typeof mountTree> {
+    const hero = heroById(heroId);
+    return mountTree(treeHost!, {
+      tree: TREE as TreeData,
+      heroArchetype: hero?.archetype ?? '',
+      getOwned: () => repo.state.prog.nodes,
+      getBoughtAt: () => repo.state.prog.nodeAt ?? {},
+      getImpulses: () => repo.wallet().impulse,
+      onBuy: (node) => {
+        try {
+          repo.buyNode(node.id, node.cost);
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : T.treeNoImpulse };
+        }
+        applyUnlocks([node]);
+        return { ok: true };
+      },
+      onRespec: (node, refund) => {
+        try {
+          const done = repo.refundNode(node.id, refund);
+          if (!done) return { ok: false, error: T.treeBlocked };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : T.treeBlocked };
+        }
+        return { ok: true };
+      },
+      onClose: () => {
+        treeOpen = false;
+        treeMount = null;
+        treeHost!.hidden = true;
+        treeHost!.innerHTML = '';
+        showHub();
+      },
+    });
+  }
+
+  let treeMount: ReturnType<typeof mountTree> | null = null;
+
+  function openTree(): void {
+    treeOpen = true;
+    setOverlay('none');
+    treeMount = buildTreeScreen();
+    treeMount.open();
+  }
+
+  function startRun(modeId: string): void {
+    const owned = new Set(repo.state.prog.nodes);
+    const bonusOps = treeBonusOps(TREE as TreeData, owned);
+    const unlocked = Array.from(new Set([...defaultUnlockedCards(), ...repo.state.prog.cards]));
+    state = createRun(Math.floor(Math.random() * 1e9), modeId, {
+      heroId,
+      bonusOps,
+      unlockedCards: unlocked,
+    });
+    lastCommitted = null;
+    paused = false;
+    setOverlay('none');
+  }
+
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
-    adminHost.hidden = false;
+    adminHost!.hidden = false;
     setOverlay('none');
     admin.open();
   }
@@ -127,7 +206,8 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function showHub(): void {
-    const list = MODES.map((m) => `<button class="btn" data-mode="${m.id}">${m.name}</button>`).join('');
+    if (treeOpen) return;
+    const modes = MODES.map((m) => `<button class="btn" data-mode="${m.id}">${m.name}</button>`).join('');
     const heroes = unlockedHeroes()
       .map(
         (hh) =>
@@ -138,25 +218,36 @@ export function mountApp(root: HTMLElement): void {
       )
       .join('');
 
+    const owned = repo.state.prog.nodes.length;
+    const w = repo.wallet();
+
     setOverlay(
       'hub',
       `<div class="stamp" data-admin-gate>${T.title}</div>
        <div class="title">${T.title}</div>
        <div class="sub">${T.tagline}</div>
        <div class="sub">${T.hubLead}</div>
+       <div class="row">
+         <button class="btn" id="openTree">${T.treeOpen} · ${owned} узлов</button>
+       </div>
+       <div class="sub">импульсы ${w.impulse} · биты ${w.bits}</div>
        <div class="sub">носитель</div>
        <div class="cards">${heroes}</div>
-       <div class="row" id="modes">${list}</div>
+       <div class="row" id="modes">${modes}</div>
        <div class="sub">${errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'}</div>`
     );
 
     bindAdminGate();
 
+    overlay!.querySelector<HTMLButtonElement>('#openTree')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openTree();
+    });
+
     overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!guardOk()) return;
-        const id = btn.dataset.hero ?? heroId;
-        heroId = id;
+        heroId = btn.dataset.hero ?? heroId;
         showHub();
       });
     });
@@ -164,11 +255,7 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!guardOk()) return;
-        const modeId = btn.dataset.mode ?? 'flow';
-        state = createRun(Math.floor(Math.random() * 1e9), modeId, { heroId });
-        lastCommitted = null;
-        paused = false;
-        setOverlay('none');
+        startRun(btn.dataset.mode ?? 'flow');
       });
     });
   }
@@ -233,7 +320,7 @@ export function mountApp(root: HTMLElement): void {
       lastCommitted = s;
       commitRun(r, { mode: s.modeId, seed: s.seed });
     }
-    const total = getRepo().wallet().bits;
+    const w = repo.wallet();
     const win = r.status === 'won';
     setOverlay(
       'result',
@@ -242,7 +329,7 @@ export function mountApp(root: HTMLElement): void {
        <div class="stat">${r.score}</div>
        <div class="sub">Биты: ${r.bits} · Убито: ${r.kills} · Слой: ${r.level}<br>
        ${win ? T.winBody : T.loseBody}${r.mutator ? '<br>Мутатор: ' + r.mutator : ''}<br>
-       ${T.ledger}: ${total} бит</div>
+       ${T.ledger}: ${w.bits} бит · ${w.impulse} импульсов</div>
        <div class="row">
          <button class="btn" id="again">${T.again}</button>
          <button class="btn ghost" id="hub">${T.toHub}</button>
@@ -251,7 +338,12 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
       if (!guardOk()) return;
       const mode = s.modeId;
-      state = createRun(Math.floor(Math.random() * 1e9), mode, { heroId: s.heroId, lastRun: s.taken });
+      state = createRun(Math.floor(Math.random() * 1e9), mode, {
+        heroId: s.heroId,
+        lastRun: s.taken,
+        bonusOps: s.treeOps,
+        unlockedCards: s.unlocked,
+      });
       lastCommitted = null;
       setOverlay('none');
     });
@@ -263,20 +355,21 @@ export function mountApp(root: HTMLElement): void {
   }
 
   pauseBtn.addEventListener('click', () => {
-    if (adminOpen) return;
+    if (adminOpen || treeOpen) return;
     if (!state || state.status !== 'running' || state.offers) return;
     paused = true;
     showPause();
   });
 
   skillBtn.addEventListener('click', () => {
-    if (adminOpen) return;
+    if (adminOpen || treeOpen) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     wantActive = true;
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (adminOpen || !state || paused || state.status !== 'running' || state.offers) return;
+    if (adminOpen || treeOpen) return;
+    if (!state || paused || state.status !== 'running' || state.offers) return;
     if (joy.active) return;
     joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, active: true };
     try {
@@ -309,7 +402,7 @@ export function mountApp(root: HTMLElement): void {
     const dt = Math.min(33, now - last);
     last = now;
 
-    if (!adminOpen && state && !paused && state.status === 'running' && !state.offers) {
+    if (!adminOpen && !treeOpen && state && !paused && state.status === 'running' && !state.offers) {
       const input: Input = { mx: joy.x, my: joy.y, active: wantActive };
       wantActive = false;
       stepRun(state, input, dt);
@@ -317,7 +410,7 @@ export function mountApp(root: HTMLElement): void {
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
 
-    if (state && !adminOpen) {
+    if (state && !adminOpen && !treeOpen) {
       const act = ACTIVE_BY_ID.get(state.activeId);
       skillBtn.style.opacity = state.activeCd > 0 ? '0.4' : '1';
       skillBtn.textContent = act ? act.name.slice(0, 4) : '—';
@@ -333,6 +426,8 @@ export function mountApp(root: HTMLElement): void {
 
     requestAnimationFrame(frame);
   }
+
+  void TREE_TEMPLATE;
 
   showHub();
   requestAnimationFrame(frame);
