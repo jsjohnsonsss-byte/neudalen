@@ -1,35 +1,26 @@
 import {
-  createRun,
-  stepRun,
-  pickCard,
-  rerollOffers,
-  runResult,
-  tryActive,
-  type Input,
-  type RunState,
+  createRun, stepRun, pickCard, rerollOffers, runResult, tryActive,
+  type Input, type RunState,
 } from '../sim/run';
 import { draw } from '../render/render';
 import {
-  ACTIVE_BY_ID, HEROES, MODES, TREE, TREE_TEMPLATE,
+  ACTIVE_BY_ID, CAMPAIGN, HEROES, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
-import { treeBonusOps, treeUnlocks, type TreeData } from '../sim/tree';
+import { treeBonusOps, type TreeData } from '../sim/tree';
+import {
+  chapterOf, endingOf, eligibleModes, highestCleared, isCampaignFinished,
+  modeNetLabel, modeUnlocked, nodeProgressLabel,
+} from '../sim/campaign';
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
 import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 import { mountTree } from './tree';
-import type { TreeNode } from '../sim/types';
+import { mountCampaign } from './campaign';
+import type { CampaignNode, ModeDef } from '../sim/types';
 
-interface Joy {
-  id: number;
-  ox: number;
-  oy: number;
-  x: number;
-  y: number;
-  active: boolean;
-}
-
+interface Joy { id: number; ox: number; oy: number; x: number; y: number; active: boolean }
 type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
 export function mountApp(root: HTMLElement): void {
@@ -45,6 +36,7 @@ export function mountApp(root: HTMLElement): void {
       <div class="overlay" id="overlay"></div>
       <div class="adminHost" id="admin" style="position:absolute;inset:0;z-index:20;background:#0B0E14;overflow:auto" hidden></div>
       <div class="treeHost" id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
+      <div class="camHost" id="cam" style="position:absolute;inset:0;z-index:17" hidden></div>
     </div>`;
 
   const canvas = root.querySelector<HTMLCanvasElement>('#game');
@@ -54,7 +46,8 @@ export function mountApp(root: HTMLElement): void {
   const skillBtn = root.querySelector<HTMLButtonElement>('#skill');
   const adminHost = root.querySelector<HTMLElement>('#admin');
   const treeHost = root.querySelector<HTMLElement>('#tree');
-  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost || !treeHost) return;
+  const camHost = root.querySelector<HTMLElement>('#cam');
+  if (!canvas || !hud || !overlay || !pauseBtn || !skillBtn || !adminHost || !treeHost || !camHost) return;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -65,10 +58,13 @@ export function mountApp(root: HTMLElement): void {
   let paused = false;
   let adminOpen = false;
   let treeOpen = false;
+  let camOpen = false;
   let overlayKind: OverlayKind = 'none';
   let screenEnteredAt = performance.now();
   let lastCommitted: RunState | null = null;
   let joy: Joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
+  let passPending: { score: number; heroId: string; seed: number } | null = null;
+  let pendingCampaign: { chapter: number; node: number } | null = null;
 
   const admin = mountAdmin(adminHost, {
     onClose: () => {
@@ -84,88 +80,9 @@ export function mountApp(root: HTMLElement): void {
     return HEROES.find((hh) => hh.id === id) ?? null;
   }
 
-  function applyUnlocks(nodes: TreeNode[]): void {
-    for (const n of nodes) {
-      if (n.cardId) repo.unlockCard(n.cardId);
-      if (n.heroId) repo.unlockHero(n.heroId);
-    }
+  function progress() {
+    return repo.campaignGet();
   }
-
-  function buildTreeScreen(): ReturnType<typeof mountTree> {
-    const hero = heroById(heroId);
-    return mountTree(treeHost!, {
-      tree: TREE as TreeData,
-      heroArchetype: hero?.archetype ?? '',
-      getOwned: () => repo.state.prog.nodes,
-      getBoughtAt: () => repo.state.prog.nodeAt ?? {},
-      getImpulses: () => repo.wallet().impulse,
-      onBuy: (node) => {
-        try {
-          repo.buyNode(node.id, node.cost);
-        } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : T.treeNoImpulse };
-        }
-        applyUnlocks([node]);
-        return { ok: true };
-      },
-      onRespec: (node, refund) => {
-        try {
-          const done = repo.refundNode(node.id, refund);
-          if (!done) return { ok: false, error: T.treeBlocked };
-        } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : T.treeBlocked };
-        }
-        return { ok: true };
-      },
-      onClose: () => {
-        treeOpen = false;
-        treeMount = null;
-        treeHost!.hidden = true;
-        treeHost!.innerHTML = '';
-        showHub();
-      },
-    });
-  }
-
-  let treeMount: ReturnType<typeof mountTree> | null = null;
-
-  function openTree(): void {
-    treeOpen = true;
-    setOverlay('none');
-    treeMount = buildTreeScreen();
-    treeMount.open();
-  }
-
-  function startRun(modeId: string): void {
-    const owned = new Set(repo.state.prog.nodes);
-    const bonusOps = treeBonusOps(TREE as TreeData, owned);
-    const unlocked = Array.from(new Set([...defaultUnlockedCards(), ...repo.state.prog.cards]));
-    state = createRun(Math.floor(Math.random() * 1e9), modeId, {
-      heroId,
-      bonusOps,
-      unlockedCards: unlocked,
-    });
-    lastCommitted = null;
-    paused = false;
-    setOverlay('none');
-  }
-
-  function openAdmin(): void {
-    adminOpen = true;
-    paused = true;
-    adminHost!.hidden = false;
-    setOverlay('none');
-    admin.open();
-  }
-
-  function resize(): void {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas!.width = Math.floor(canvas!.clientWidth * dpr);
-    canvas!.height = Math.floor(canvas!.clientHeight * dpr);
-    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  window.addEventListener('resize', resize);
-  resize();
 
   function setOverlay(kind: OverlayKind, html = ''): void {
     overlayKind = kind;
@@ -181,6 +98,135 @@ export function mountApp(root: HTMLElement): void {
 
   function guardOk(): boolean {
     return performance.now() - screenEnteredAt >= 150;
+  }
+
+  function resize(): void {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas!.width = Math.floor(canvas!.clientWidth * dpr);
+    canvas!.height = Math.floor(canvas!.clientHeight * dpr);
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function startRun(modeId: string, extra?: { bossId?: string; nodeId?: string; chapter?: number; node?: number }): void {
+    const owned = new Set(repo.state.prog.nodes);
+    const bonusOps = treeBonusOps(TREE as TreeData, owned);
+    const unlocked = Array.from(new Set([...defaultUnlockedCards(), ...repo.state.prog.cards]));
+    pendingCampaign = extra?.chapter !== undefined && extra?.node !== undefined
+      ? { chapter: extra.chapter, node: extra.node }
+      : null;
+    state = createRun(Math.floor(Math.random() * 1e9), modeId, {
+      heroId,
+      bonusOps,
+      unlockedCards: unlocked,
+      bossId: extra?.bossId,
+      campaignNodeId: extra?.nodeId,
+    });
+    lastCommitted = null;
+    paused = false;
+    setOverlay('none');
+  }
+
+  let treeMount: ReturnType<typeof mountTree> | null = null;
+  let camMount: ReturnType<typeof mountCampaign> | null = null;
+
+  function openTree(): void {
+    treeOpen = true;
+    setOverlay('none');
+    treeMount = mountTree(treeHost!, {
+      tree: TREE as TreeData,
+      heroArchetype: heroById(heroId)?.archetype ?? '',
+      getOwned: () => repo.state.prog.nodes,
+      getBoughtAt: () => repo.state.prog.nodeAt ?? {},
+      getImpulses: () => repo.wallet().impulse,
+      onBuy: (node) => {
+        try {
+          repo.buyNode(node.id, node.cost);
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : T.treeNoImpulse };
+        }
+        if (node.cardId) repo.unlockCard(node.cardId);
+        if (node.heroId) repo.unlockHero(node.heroId);
+        return { ok: true };
+      },
+      onRespec: (node, refund) => {
+        try {
+          if (!repo.refundNode(node.id, refund)) return { ok: false, error: T.treeBlocked };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : T.treeBlocked };
+        }
+        return { ok: true };
+      },
+      onClose: () => {
+        treeOpen = false;
+        treeMount = null;
+        treeHost!.hidden = true;
+        treeHost!.innerHTML = '';
+        showHub();
+      },
+    });
+    treeMount.open();
+  }
+
+  function openCampaign(): void {
+    camOpen = true;
+    setOverlay('none');
+    camMount = mountCampaign(camHost!, {
+      data: CAMPAIGN,
+      modes: MODES,
+      progress: progress(),
+      onEnter: (node: CampaignNode, chapter: number, index: number) => {
+        const mode = node.mode ?? 'campaign';
+        camOpen = false;
+        camHost!.hidden = true;
+        camHost!.innerHTML = '';
+        camMount = null;
+        startRun(mode, {
+          bossId: node.boss,
+          nodeId: node.id,
+          chapter,
+          node: index,
+        });
+      },
+      onSilent: (node: CampaignNode, chapter: number, index: number) => {
+        if (node.reward?.bits) repo.credit('bits', node.reward.bits, 'manual');
+        if (node.reward?.impulse) repo.credit('impulse', node.reward.impulse, 'manual');
+        if (node.reward?.card) repo.unlockCard(node.reward.card);
+        if (node.reward?.hero) repo.unlockHero(node.reward.hero);
+        const ch = chapterOf(CAMPAIGN, chapter);
+        const nextNode = index + 1 >= (ch?.nodes.length ?? 0) ? 0 : index + 1;
+        const nextChapter = index + 1 >= (ch?.nodes.length ?? 0) ? chapter + 1 : chapter;
+        repo.campaignAdvance(Math.min(12, nextChapter), nextNode, node.id);
+        camMount?.open();
+      },
+      onEnding: (key: string) => {
+        repo.campaignSetEnding(key);
+        const end = endingOf(CAMPAIGN, key);
+        if (end) repo.claimStatus(end.status);
+        camMount?.open();
+      },
+      onReset: () => {
+        repo.campaignReset();
+        camMount?.open();
+      },
+      onClose: () => {
+        camOpen = false;
+        camMount = null;
+        camHost!.hidden = true;
+        camHost!.innerHTML = '';
+        showHub();
+      },
+    });
+    camMount.open();
+  }
+
+  function openAdmin(): void {
+    adminOpen = true;
+    paused = true;
+    adminHost!.hidden = false;
+    setOverlay('none');
+    admin.open();
   }
 
   function unlockedHeroes() {
@@ -205,9 +251,26 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
+  function modeButtons(): string {
+    const p = progress();
+    return MODES.map((m: ModeDef) => {
+      const unlocked = modeUnlocked(m, p);
+      const label = unlocked ? m.name : `${m.name} · ${T.modesLocked} ${m.unlock?.chapter ?? 1}`;
+      return `<button class="btn ghost" data-mode="${m.id}" ${unlocked ? '' : 'disabled'} style="opacity:${
+        unlocked ? '1' : '0.4'
+      }">
+        ${label}<br><span style="font-size:10px;opacity:.55">${modeNetLabel(m)}</span>
+      </button>`;
+    }).join('');
+  }
+
   function showHub(): void {
-    if (treeOpen) return;
-    const modes = MODES.map((m) => `<button class="btn" data-mode="${m.id}">${m.name}</button>`).join('');
+    if (treeOpen || camOpen || adminOpen) return;
+    const p = progress();
+    const top = highestCleared(CAMPAIGN, p);
+    const finished = isCampaignFinished(CAMPAIGN, p);
+    const w = repo.wallet();
+
     const heroes = unlockedHeroes()
       .map(
         (hh) =>
@@ -218,26 +281,29 @@ export function mountApp(root: HTMLElement): void {
       )
       .join('');
 
-    const owned = repo.state.prog.nodes.length;
-    const w = repo.wallet();
-
     setOverlay(
       'hub',
       `<div class="stamp" data-admin-gate>${T.title}</div>
        <div class="title">${T.title}</div>
        <div class="sub">${T.tagline}</div>
-       <div class="sub">${T.hubLead}</div>
+       <div class="sub">${nodeProgressLabel(p)} · глав закрыто ${top}/12 · импульсы ${w.impulse}</div>
        <div class="row">
-         <button class="btn" id="openTree">${T.treeOpen} · ${owned} узлов</button>
+         <button class="btn" id="openCampaign">${T.contourOpen}</button>
+         <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
        </div>
-       <div class="sub">импульсы ${w.impulse} · биты ${w.bits}</div>
-       <div class="sub">носитель</div>
+       ${finished ? '<div class="sub" style="color:#39FF88">контур пройден</div>' : ''}
+       <div class="sub">${T.modesTitle} · ${T.modesLead}</div>
        <div class="cards">${heroes}</div>
-       <div class="row" id="modes">${modes}</div>
+       <div class="row" id="modes">${modeButtons()}</div>
        <div class="sub">${errors.length ? 'Опись контента: ' + errors.length + ' замечаний' : 'Опись контента цела'}</div>`
     );
 
     bindAdminGate();
+
+    overlay!.querySelector<HTMLButtonElement>('#openCampaign')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openCampaign();
+    });
 
     overlay!.querySelector<HTMLButtonElement>('#openTree')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -255,9 +321,15 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (!guardOk()) return;
-        startRun(btn.dataset.mode ?? 'flow');
+        const id = btn.dataset.mode ?? 'flow';
+        const mode = MODES.find((m) => m.id === id);
+        if (!mode || !modeUnlocked(mode, progress())) return;
+        passPending = null;
+        startRun(id);
       });
     });
+
+    void eligibleModes;
   }
 
   function showPause(): void {
@@ -284,13 +356,8 @@ export function mountApp(root: HTMLElement): void {
   function showDraft(s: RunState): void {
     if (!s.offers) return;
     const cards = s.offers
-      .map(
-        (c, i) =>
-          `<button class="card ${c.rarity}" data-i="${i}">
-             <div class="n">${c.name}</div>
-             <div class="d">${c.desc}</div>
-           </button>`
-      )
+      .map((c, i) => `<button class="card ${c.rarity}" data-i="${i}">
+        <div class="n">${c.name}</div><div class="d">${c.desc}</div></button>`)
       .join('');
     setOverlay(
       'draft',
@@ -316,12 +383,73 @@ export function mountApp(root: HTMLElement): void {
 
   function showResult(s: RunState): void {
     const r = runResult(s);
+    const mode = MODES.find((m) => m.id === s.modeId);
+    const win = r.status === 'won';
+
     if (lastCommitted !== s) {
       lastCommitted = s;
-      commitRun(r, { mode: s.modeId, seed: s.seed });
+      commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
+      if (win && mode?.rewards?.repeat?.card) repo.unlockCard(mode.rewards.repeat.card);
+      if (win && mode?.rewards?.repeat?.hero) repo.unlockHero(mode.rewards.repeat.hero);
     }
+
+    if (mode?.net === 'pass' && win) {
+      if (!passPending) {
+        passPending = { score: r.score, heroId: s.heroId, seed: s.seed };
+        setOverlay(
+          'result',
+          `<div class="stamp">${T.title}</div>
+           <div class="title">${T.modesPassFirst}</div>
+           <div class="stat">${r.score}</div>
+           <div class="sub">${T.modesPassHandoff}</div>
+           <button class="btn" id="passNext">${T.modesPassSecond}</button>
+           <button class="btn ghost" id="hub">${T.toHub}</button>`
+        );
+        overlay!.querySelector<HTMLButtonElement>('#passNext')?.addEventListener('click', () => {
+          if (!guardOk()) return;
+          const first = passPending;
+          passPending = null;
+          state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
+          lastCommitted = null;
+          setOverlay('none');
+        });
+        overlay!.querySelector<HTMLButtonElement>('#hub')?.addEventListener('click', () => {
+          if (!guardOk()) return;
+          passPending = null;
+          state = null;
+          showHub();
+        });
+        return;
+      }
+      const firstScore = passPending.score;
+      const best = Math.max(firstScore, r.score);
+      setOverlay(
+        'result',
+        `<div class="stamp">${T.title}</div>
+         <div class="title">${T.modesPassResult}</div>
+         <div class="stat">${best}</div>
+         <div class="sub">первый ${firstScore} · второй ${r.score}</div>
+         <div class="row">
+           <button class="btn" id="again">${T.again}</button>
+           <button class="btn ghost" id="hub">${T.toHub}</button>
+         </div>`
+      );
+      passPending = null;
+      overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
+        if (!guardOk()) return;
+        state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
+        lastCommitted = null;
+        setOverlay('none');
+      });
+      overlay!.querySelector<HTMLButtonElement>('#hub')?.addEventListener('click', () => {
+        if (!guardOk()) return;
+        state = null;
+        showHub();
+      });
+      return;
+    }
+
     const w = repo.wallet();
-    const win = r.status === 'won';
     setOverlay(
       'result',
       `<div class="stamp">${T.title}</div>
@@ -337,8 +465,7 @@ export function mountApp(root: HTMLElement): void {
     );
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
       if (!guardOk()) return;
-      const mode = s.modeId;
-      state = createRun(Math.floor(Math.random() * 1e9), mode, {
+      state = createRun(Math.floor(Math.random() * 1e9), s.modeId, {
         heroId: s.heroId,
         lastRun: s.taken,
         bonusOps: s.treeOps,
@@ -355,28 +482,24 @@ export function mountApp(root: HTMLElement): void {
   }
 
   pauseBtn.addEventListener('click', () => {
-    if (adminOpen || treeOpen) return;
+    if (adminOpen || treeOpen || camOpen) return;
     if (!state || state.status !== 'running' || state.offers) return;
     paused = true;
     showPause();
   });
 
   skillBtn.addEventListener('click', () => {
-    if (adminOpen || treeOpen) return;
+    if (adminOpen || treeOpen || camOpen) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     wantActive = true;
   });
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (adminOpen || treeOpen) return;
+    if (adminOpen || treeOpen || camOpen) return;
     if (!state || paused || state.status !== 'running' || state.offers) return;
     if (joy.active) return;
     joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, active: true };
-    try {
-      canvas.setPointerCapture(e.pointerId);
-    } catch {
-      /* канал ввода недоступен */
-    }
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -402,7 +525,7 @@ export function mountApp(root: HTMLElement): void {
     const dt = Math.min(33, now - last);
     last = now;
 
-    if (!adminOpen && !treeOpen && state && !paused && state.status === 'running' && !state.offers) {
+    if (!adminOpen && !treeOpen && !camOpen && state && !paused && state.status === 'running' && !state.offers) {
       const input: Input = { mx: joy.x, my: joy.y, active: wantActive };
       wantActive = false;
       stepRun(state, input, dt);
@@ -410,14 +533,12 @@ export function mountApp(root: HTMLElement): void {
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now);
 
-    if (state && !adminOpen && !treeOpen) {
+    if (state && !adminOpen && !treeOpen && !camOpen) {
       const act = ACTIVE_BY_ID.get(state.activeId);
       skillBtn.style.opacity = state.activeCd > 0 ? '0.4' : '1';
       skillBtn.textContent = act ? act.name.slice(0, 4) : '—';
-      hud!.innerHTML = `<span>Слой ${state.level}</span><span>Биты ${state.bits}</span><span>${Math.max(
-        0,
-        Math.round(state.player.hp)
-      )}</span>`;
+      const boss = state.bossId ? ` · ${T.bossTitle}` : '';
+      hud!.innerHTML = `<span>Слой ${state.level}${boss}</span><span>Биты ${state.bits}</span><span>${Math.max(0, Math.round(state.player.hp))}</span>`;
       if (state.offers && overlayKind !== 'draft') showDraft(state);
       if (state.status !== 'running' && overlayKind !== 'result') showResult(state);
     } else {
@@ -426,8 +547,6 @@ export function mountApp(root: HTMLElement): void {
 
     requestAnimationFrame(frame);
   }
-
-  void TREE_TEMPLATE;
 
   showHub();
   requestAnimationFrame(frame);
