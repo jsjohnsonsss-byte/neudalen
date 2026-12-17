@@ -8,6 +8,7 @@ import activeJson from '../content/actives.json';
 import paletteJson from '../content/palettes.json';
 import rigJson from '../content/rig.json';
 import fxJson from '../content/fx.json';
+import treeTplJson from '../content/tree/template.json';
 import {
   ARCHETYPES,
   RAW_HEROES,
@@ -19,9 +20,10 @@ import {
 } from '../content/runtime';
 import { buildCodex } from './codex';
 import { heroPower, resolveHero } from './heroes';
+import { buildTree, type TreeData } from './tree';
 import type {
   ActiveDef, AttackDef, BossDef, CardDef, CodexEntry, EnemyDef,
-  FxSet, HeroDef, ModeDef, MutatorDef, PaletteDef,
+  FxSet, HeroDef, ModeDef, MutatorDef, PaletteDef, TreeNode, TreeTemplate,
 } from './types';
 
 export const BASE_ENEMIES = enemyJson as unknown as EnemyDef[];
@@ -40,6 +42,7 @@ export const RIG = rigJson as unknown as {
   bobHz: number;
 };
 export const FX = fxJson as unknown as FxSet;
+export const TREE_TEMPLATE = treeTplJson as unknown as TreeTemplate;
 
 export const PACK = loadPublished();
 export const CONTENT_VERSION = PACK?.version ?? 0;
@@ -48,6 +51,7 @@ export const ENEMIES = mergeEnemies(BASE_ENEMIES, PACK);
 export const CARDS = mergeCards(BASE_CARDS, PACK);
 export const HEROES = mergeHeroes(baseHeroes(), PACK);
 export const CODEX: CodexEntry[] = buildCodex(ENEMIES, BOSSES);
+export const TREE: TreeData = buildTree(TREE_TEMPLATE, CARDS);
 
 export const ENEMY_BY_ID = new Map<string, EnemyDef>(ENEMIES.map((e) => [e.id, e]));
 export const CARD_BY_ID = new Map<string, CardDef>(CARDS.map((c) => [c.id, c]));
@@ -82,6 +86,10 @@ const RIG_CORES = new Set(['ring', 'dot', 'broken']);
 export function defaultHeroId(): string {
   const d = HEROES.find((hh) => hh.unlock.type === 'default');
   return d?.id ?? HEROES[0]?.id ?? 'hero_scan_01';
+}
+
+export function defaultUnlockedCards(): string[] {
+  return CARDS.filter((c) => c.default === true).map((c) => c.id);
 }
 
 export function validateContent(): string[] {
@@ -168,9 +176,9 @@ export function validateContent(): string[] {
     }
     if (!ACTIVE_BY_ID.has(hh.activeId)) errs.push(`носитель ${hh.id} ссылается на неизвестный актив ${hh.activeId}`);
     if (!PALETTE_BY_ID.has(hh.rig.palette)) errs.push(`носитель ${hh.id} использует неизвестную палитру ${hh.rig.palette}`);
-    if (!RIG_HEADS.has(hh.rig.head)) errs.push(`носитель ${hh.id}: неизвестная форма головы ${String(hh.rig.head)}`);
-    if (!RIG_TORSOS.has(hh.rig.torso)) errs.push(`носитель ${hh.id}: неизвестная форма торса ${String(hh.rig.torso)}`);
-    if (!RIG_CORES.has(hh.rig.core)) errs.push(`носитель ${hh.id}: неизвестное ядро ${String(hh.rig.core)}`);
+    if (!RIG_HEADS.has(hh.rig.head)) errs.push(`носитель ${hh.id}: неизвестная форма головы`);
+    if (!RIG_TORSOS.has(hh.rig.torso)) errs.push(`носитель ${hh.id}: неизвестная форма торса`);
+    if (!RIG_CORES.has(hh.rig.core)) errs.push(`носитель ${hh.id}: неизвестное ядро`);
     for (const k of Object.keys(hh.stats) as (keyof typeof hh.stats)[]) {
       if (!Number.isFinite(hh.stats[k])) errs.push(`носитель ${hh.id}: нечисловой стат ${String(k)}`);
     }
@@ -204,8 +212,52 @@ export function validateContent(): string[] {
     if (idx.join(',') !== '1,2,3,4,5') errs.push(`архетип ${id}: индексы носителей ${idx.join(',')}`);
   }
 
+  const treeErrs = validateTree();
+  for (const e of treeErrs) errs.push(e);
+
   void RAW_HEROES;
   void resolveHero;
+  void TreeNodeTypeGuard;
+
+  return errs;
+}
+
+const TreeNodeTypeGuard = true;
+
+function validateTree(): string[] {
+  const errs: string[] = [];
+  const total = TREE.nodes.size;
+  if (total !== 1000) errs.push(`узлов в древе: ${total} из 1000`);
+
+  for (const br of TREE_TEMPLATE.branches) {
+    const list = TREE.byBranch.get(br.id) ?? [];
+    if (list.length !== 100) errs.push(`ветвь ${br.id}: узлов ${list.length} из 100`);
+  }
+
+  for (let tier = 1; tier <= 10; tier++) {
+    let tierCount = 0;
+    let tierLeaf = 0;
+    let tierChoice = 0;
+    for (const [, list] of TREE.byBranch) {
+      const nodes: TreeNode[] = list.filter((n) => n.tier === tier);
+      tierCount += nodes.length;
+      for (const n of nodes) {
+        if (n.type === 'leaf') tierLeaf += 1;
+        if (n.type === 'mod' || n.type === 'card' || n.type === 'capstone') tierChoice += 1;
+        if (n.cost < 1) errs.push(`узел без цены: ${n.id}`);
+        for (const r of n.requires) {
+          if (!TREE.nodes.has(r)) errs.push(`узел ${n.id} ссылается на несуществующее требование ${r}`);
+        }
+        if (n.cardId && !CARD_BY_ID.has(n.cardId)) errs.push(`узел ${n.id} ссылается на неизвестную карту ${n.cardId}`);
+        if (n.heroId && !HERO_BY_ID.has(n.heroId)) errs.push(`узел ${n.id} ссылается на неизвестного носителя ${n.heroId}`);
+      }
+      const crosses = nodes.filter((n) => n.type === 'cross').length;
+      if (crosses !== 1) errs.push(`ветвь ${nodes[0]?.branch ?? '?'} ярус ${tier}: развилок ${crosses}`);
+    }
+    if (tierCount !== 100) errs.push(`ярус ${tier}: узлов ${tierCount} из 100`);
+    if (tierLeaf / Math.max(1, tierCount) > 0.4) errs.push(`ярус ${tier}: листовых узлов больше 40%`);
+    if (tierChoice === 0) errs.push(`ярус ${tier}: нет ни одного узла правила или записи`);
+  }
 
   return errs;
 }
