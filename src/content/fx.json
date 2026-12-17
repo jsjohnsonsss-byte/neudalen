@@ -1,0 +1,18 @@
+{
+  "default": { "renderer": "glitchIn", "durMs": 160, "params": { "bands": 6, "offset": 8 } },
+  "byFamily": {
+    "malware": { "renderer": "glitchIn", "durMs": 140, "params": { "bands": 8, "offset": 10 } },
+    "garbage": { "renderer": "dissolve", "durMs": 160, "params": { "reverse": 1 } },
+    "daemons": { "renderer": "rift", "durMs": 190, "params": { "rings": 2 } },
+    "threads": { "renderer": "glitchIn", "durMs": 150, "params": { "bands": 4, "offset": 6 } },
+    "bots": { "renderer": "materialize", "durMs": 200, "params": { "layers": 2 } },
+    "firewall": { "renderer": "rift", "durMs": 210, "params": { "rings": 3 } },
+    "glitch": { "renderer": "glitchIn", "durMs": 120, "params": { "bands": 10, "offset": 14 } },
+    "cryptid": { "renderer": "materialize", "durMs": 220, "params": { "layers": 3 } },
+    "admin": { "renderer": "materialize", "durMs": 260, "params": { "layers": 3 } }
+  },
+  "hero": { "renderer": "bootUp", "durMs": 400, "params": { "bones": 1 } },
+  "boss": { "renderer": "materialize", "durMs": 900, "params": { "layers": 3 } },
+  "despawn": { "renderer": "glitchOut", "durMs": 120, "params": { "bands": 6 } },
+  "lowFx": { "renderer": "fade", "durMs": 80, "params": {} }
+}
