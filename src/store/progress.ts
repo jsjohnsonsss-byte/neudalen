@@ -24,6 +24,7 @@ export function commitRun(r: RunResult, meta: { mode: string; seed: number }): C
     seconds: r.seconds,
     status: carried ? 'won' : 'dead',
     mutator: r.mutator,
+    heroId: r.heroId,
     at: Date.now(),
   });
 
