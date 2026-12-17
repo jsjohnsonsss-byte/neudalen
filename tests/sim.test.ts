@@ -50,15 +50,11 @@ describe('content', () => {
 describe('draft', () => {
   it('три разные карты и уважение к стеку', () => {
     const rng = new Rng(7);
-    const offers = buildOffers(CARDS, {
-      level: 5,
-      taken: {},
-      lastRun: {},
-      dryDrafts: 0,
-      mainTag: 'weapon',
-      luck: 0,
-      weights: {},
-    }, rng);
+    const offers = buildOffers(
+      CARDS,
+      { level: 5, taken: {}, lastRun: {}, dryDrafts: 0, mainTag: 'weapon', luck: 0, weights: {} },
+      rng
+    );
     expect(offers.length).toBe(3);
     const ids = new Set(offers.map((c) => c.id));
     expect(ids.size).toBe(3);
@@ -66,16 +62,12 @@ describe('draft', () => {
 
   it('pity выдаёт редкое после трёх сухих драфтов', () => {
     const rng = new Rng(11);
-    const offers = buildOffers(CARDS, {
-      level: 9,
-      taken: {},
-      lastRun: {},
-      dryDrafts: 3,
-      mainTag: 'weapon',
-      luck: 0,
-      weights: {},
-    }, rng);
-    expect(offers.some((c) => ['rare', 'epic', 'mythic'].includes(c.rarity))).toBe(true);
+    const offers = buildOffers(
+      CARDS,
+      { level: 9, taken: {}, lastRun: {}, dryDrafts: 3, mainTag: 'weapon', luck: 0, weights: {} },
+      rng
+    );
+    expect(offers.some((c) => ['rare', 'epic', 'mythic', 'unique'].includes(c.rarity))).toBe(true);
   });
 });
 
@@ -84,9 +76,12 @@ describe('run', () => {
     const a = createRun(1234, 'flow');
     const b = createRun(1234, 'flow');
     for (let i = 0; i < 600; i++) {
-      stepRun(a, { mx: 0.3, my: -0.2 }, 16);
-      stepRun(b, { mx: 0.3, my: -0.2 }, 16);
-      if (a.offers) { pickCard(a, 0); pickCard(b, 0); }
+      stepRun(a, { mx: 0.3, my: -0.2, active: false }, 16);
+      stepRun(b, { mx: 0.3, my: -0.2, active: false }, 16);
+      if (a.offers) {
+        pickCard(a, 0);
+        pickCard(b, 0);
+      }
     }
     expect(snapshotHash(a)).toBe(snapshotHash(b));
   });
@@ -94,9 +89,16 @@ describe('run', () => {
 
 describe('tapguard', () => {
   const base = {
-    startX: 200, startY: 400, endX: 200, endY: 400, dtMs: 100,
-    pointerId: 1, activePointer: 1, sinceSceneMs: 500,
-    screenW: 400, screenH: 800,
+    startX: 200,
+    startY: 400,
+    endX: 200,
+    endY: 400,
+    dtMs: 100,
+    pointerId: 1,
+    activePointer: 1 as number | null,
+    sinceSceneMs: 500,
+    screenW: 400,
+    screenH: 800,
   };
 
   it('чистый тап проходит', () => {
