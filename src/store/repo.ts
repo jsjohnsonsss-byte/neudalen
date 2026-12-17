@@ -1,9 +1,23 @@
-import type { SpinOutcome } from '../sim/wheel';
+import type { spin } from '../sim/wheel';
 import type {
   CampaignState, Currency, ItemInstance, RunRecord, SaveState, VipState, Wallet,
 } from './types';
 
-export type { SpinOutcome };
+export type WheelSpinResult = ReturnType<typeof spin>['result'];
+
+export interface SpinReward {
+  type: string;
+  amount?: number;
+  id?: string;
+  hours?: number;
+  itemId?: string;
+}
+
+export interface SpinOutcome {
+  result: WheelSpinResult;
+  rewards: SpinReward[];
+  wallet: Wallet;
+}
 
 export interface Repo {
   readonly state: SaveState;
