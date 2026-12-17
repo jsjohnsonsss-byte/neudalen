@@ -2,12 +2,16 @@ import {
   createRun, stepRun, pickCard, rerollOffers, runResult, tryActive,
   type Input, type RunState,
 } from '../sim/run';
-import { draw } from '../render/render';
+import { draw, cameraFor } from '../render/render';
 import { VisualState } from '../render/visual';
+import {
+  CosmeticFx, drawAura, drawFilter, drawPet, drawSpawnFx, drawTrail,
+} from '../render/cosmetics';
 import {
   ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
+import { COSMETIC_BY_ID, equippedDef, type Equipped } from '../sim/cosmetics';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
   chapterOf, endingOf, highestCleared, isCampaignFinished,
@@ -15,6 +19,7 @@ import {
 } from '../sim/campaign';
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
+import { CosmeticStore } from '../store/cosmeticStore';
 import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 import { mountTree } from './tree';
@@ -22,9 +27,8 @@ import { mountCampaign } from './campaign';
 import { mountEconomy } from './economy';
 import { mountAchievements } from './achievements';
 import { mountSocial } from './social';
-import {
-  ensureAudio, isMuted, play, resetAudio, toggleMuted,
-} from '../audio/audio';
+import { mountProfile } from './profile';
+import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
 
@@ -61,28 +65,20 @@ function injectStyle(): void {
   st.id = 'appExt';
   st.textContent = `
   .kf {
-    position: absolute;
-    right: 12px;
+    position: absolute; right: 12px;
     top: calc(96px + env(safe-area-inset-top));
-    width: 172px;
-    z-index: 5;
-    pointer-events: none;
-    display: flex; flex-direction: column; gap: 4px;
-    align-items: flex-end;
+    width: 172px; z-index: 5; pointer-events: none;
+    display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
   }
   .kfRow {
     display: inline-flex; align-items: baseline; gap: 6px;
-    font-size: 11px; letter-spacing: .02em;
-    padding: 3px 8px; border-radius: 4px;
+    font-size: 11px; padding: 3px 8px; border-radius: 4px;
     background: rgba(18, 24, 38, .82);
     border: 1px solid var(--stroke-soft, #1B2233);
     color: var(--text-primary, #E6EDF3);
     animation: kfIn .18s ease-out;
-    transition: opacity .35s ease .8s;
-    max-width: 100%;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    transition: opacity .35s ease;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .kfRow .fam { color: var(--text-dim, #8C97A8); font-size: 10px; }
   .kfRow.boss { border-color: rgba(232,196,106,.6); color: var(--accent-warn, #E8C46A); }
@@ -91,11 +87,8 @@ function injectStyle(): void {
 
   .round#mute {
     top: calc(10px + env(safe-area-inset-top));
-    right: 76px;
-    width: 44px; height: 44px; border-radius: 22px;
-    font-size: 15px;
+    right: 76px; width: 44px; height: 44px; border-radius: 22px; font-size: 15px;
   }
-
   .chip.combo { color: var(--accent-ok, #39FF88); border-color: rgba(57,255,136,.45); }
   `;
   document.head.appendChild(st);
@@ -106,27 +99,25 @@ export function mountApp(root: HTMLElement): void {
 
   const errors = validateContent();
   const repo = getRepo();
+  const cosStore = new CosmeticStore();
+  const fx = new CosmeticFx();
 
   root.innerHTML = `
     <div class="wrap">
       <canvas id="game"></canvas>
-
       <div class="hud" id="hud"></div>
       <div class="kf" id="kf"></div>
-
       <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
-
       <button class="round" id="mute" aria-label="звук">♪</button>
       <button class="round" id="pause">II</button>
       <button class="round" id="skill" disabled>—</button>
-
       <div class="overlay" id="overlay"></div>
-
       <div id="tree" style="position:absolute;inset:0;z-index:16;background:var(--bg-base);overflow:auto" hidden></div>
       <div id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
       <div id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
     </div>`;
 
@@ -143,20 +134,20 @@ export function mountApp(root: HTMLElement): void {
   const ecoHost = root.querySelector<HTMLElement>('#eco');
   const achHost = root.querySelector<HTMLElement>('#ach');
   const socHost = root.querySelector<HTMLElement>('#soc');
+  const profHost = root.querySelector<HTMLElement>('#prof');
   const stickEl = root.querySelector<HTMLElement>('#stick');
   const knobEl = root.querySelector<HTMLElement>('#knob');
 
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !socHost ||
-    !stickEl || !knobEl
+    !profHost || !stickEl || !knobEl
   ) return;
 
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const skillEl: HTMLButtonElement = skillBtn;
-
   const visual = new VisualState();
 
   let heroId = repo.state.prog.heroes[0] ?? defaultHeroId();
@@ -169,6 +160,7 @@ export function mountApp(root: HTMLElement): void {
   let ecoOpen = false;
   let achOpen = false;
   let socOpen = false;
+  let profOpen = false;
   let overlayKind: OverlayKind = 'none';
   let screenEnteredAt = performance.now();
   let lastCommitted: RunState | null = null;
@@ -177,7 +169,7 @@ export function mountApp(root: HTMLElement): void {
   let pendingCampaign: { chapter: number; node: number } | null = null;
 
   function anyPanel(): boolean {
-    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen || socOpen;
+    return adminOpen || treeOpen || camOpen || ecoOpen || achOpen || socOpen || profOpen;
   }
 
   const admin = mountAdmin(adminHost, {
@@ -216,6 +208,8 @@ export function mountApp(root: HTMLElement): void {
       showHub();
     },
   });
+
+  let prof: ReturnType<typeof mountProfile> | null = null;
 
   function heroById(id: string) {
     return HEROES.find((hh) => hh.id === id) ?? null;
@@ -285,14 +279,13 @@ export function mountApp(root: HTMLElement): void {
       campaignNodeId: extra?.nodeId,
     });
     visual.reset();
+    fx.clear();
     resetAudio();
     kfEl!.innerHTML = '';
-    kfEl!.style.display = 'flex';
     lastCommitted = null;
     paused = false;
     setOverlay('none');
     kfEl!.style.display = 'flex';
-    stickEl!.style.display = 'none';
   }
 
   let treeMount: ReturnType<typeof mountTree> | null = null;
@@ -413,6 +406,23 @@ export function mountApp(root: HTMLElement): void {
     soc.open();
   }
 
+  function openProfile(): void {
+    profOpen = true;
+    setOverlay('none');
+    profHost!.hidden = false;
+    prof = mountProfile(profHost!, {
+      heroId,
+      onClose: () => {
+        profOpen = false;
+        prof = null;
+        profHost!.hidden = true;
+        profHost!.innerHTML = '';
+        showHub();
+      },
+    });
+    prof.open();
+  }
+
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
@@ -463,6 +473,7 @@ export function mountApp(root: HTMLElement): void {
     const top = highestCleared(CAMPAIGN, p);
     const finished = isCampaignFinished(CAMPAIGN, p);
     const w = repo.wallet();
+    const cosCount = cosStore.owned().length;
 
     const heroes = unlockedHeroes()
       .map(
@@ -494,6 +505,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
          <button class="btn ghost" id="openEco">${T.econOpen}</button>
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
+         <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
 
@@ -533,6 +545,10 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#openAch')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openAchievements();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openProf')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openProfile();
     });
     overlay!.querySelector<HTMLButtonElement>('#openSoc')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -646,11 +662,12 @@ export function mountApp(root: HTMLElement): void {
           passPending = null;
           state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
           visual.reset();
+          fx.clear();
           resetAudio();
           kfEl!.innerHTML = '';
-          kfEl!.style.display = 'flex';
           lastCommitted = null;
           setOverlay('none');
+          kfEl!.style.display = 'flex';
         });
         overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
           if (!guardOk()) return;
@@ -679,11 +696,12 @@ export function mountApp(root: HTMLElement): void {
         if (!guardOk()) return;
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
         visual.reset();
+        fx.clear();
         resetAudio();
         kfEl!.innerHTML = '';
-        kfEl!.style.display = 'flex';
         lastCommitted = null;
         setOverlay('none');
+        kfEl!.style.display = 'flex';
       });
       overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
         if (!guardOk()) return;
@@ -723,11 +741,12 @@ export function mountApp(root: HTMLElement): void {
         unlockedCards: s.unlocked,
       });
       visual.reset();
+      fx.clear();
       resetAudio();
       kfEl!.innerHTML = '';
-      kfEl!.style.display = 'flex';
       lastCommitted = null;
       setOverlay('none');
+      kfEl!.style.display = 'flex';
     });
     overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -807,11 +826,15 @@ export function mountApp(root: HTMLElement): void {
   function drainEvents(s: RunState): void {
     if (s.events.length === 0) return;
 
+    const eq = cosStore.equipped();
+    const killDef = equippedDef(eq, 'killfx');
+
     for (const ev of s.events) {
       if (ev.kind === 'hit') play(ev.crit ? 'crit' : 'hit');
       else if (ev.kind === 'kill') {
         play(ev.boss ? 'boss' : 'kill');
         pushKillfeed(ev);
+        fx.pushKill(ev.x, ev.y, killDef);
       } else if (ev.kind === 'pickup') play('pickup');
       else if (ev.kind === 'levelup') play('levelup');
       else if (ev.kind === 'damaged') play('damaged');
@@ -820,6 +843,53 @@ export function mountApp(root: HTMLElement): void {
 
     visual.applyEvents(s.events);
     s.events.length = 0;
+  }
+
+  function cosmeticPass(s: RunState, now: number): void {
+    const w = canvas!.clientWidth;
+    const h = canvas!.clientHeight;
+    const eq: Equipped = cosStore.equipped();
+
+    const cam = cameraFor(w, h, s);
+    const sh = visual.shakeOffset();
+
+    ctx!.save();
+    ctx!.translate(cam.ox + sh.x, cam.oy + sh.y);
+    ctx!.scale(cam.scale, cam.scale);
+
+    const vx = s.player.x - s.player.lastX;
+    const vy = s.player.y - s.player.lastY;
+
+    drawTrail(
+      ctx!,
+      equippedDef(eq, 'trail'),
+      s.player.x,
+      s.player.y - 6,
+      vx,
+      vy,
+      now,
+      cam.scale
+    );
+
+    drawAura(ctx!, equippedDef(eq, 'aura'), s.player.x, s.player.y - 6, now, cam.scale);
+    drawPet(ctx!, equippedDef(eq, 'pet'), s.player.x, s.player.y, now, cam.scale);
+
+    const spawnDef = equippedDef(eq, 'spawnfx');
+    if (spawnDef) {
+      for (const e of s.enemies) {
+        const age = s.t * 1000 - e.bornMs;
+        if (age > 320) continue;
+        drawSpawnFx(ctx!, spawnDef, e.x, e.y, age / 320, cam.scale);
+      }
+    }
+
+    fx.draw(ctx!, cam.scale);
+
+    ctx!.restore();
+
+    drawFilter(ctx!, equippedDef(eq, 'filter'), w, h, now);
+
+    void COSMETIC_BY_ID;
   }
 
   function updateHud(s: RunState): void {
@@ -863,10 +933,17 @@ export function mountApp(root: HTMLElement): void {
       stepRun(state, input, dt);
     }
 
-    if (state) drainEvents(state);
+    if (state) {
+      drainEvents(state);
+      fx.update(dt);
+    }
     visual.update(dt);
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now, visual);
+
+    if (state && !anyPanel() && overlayKind === 'none') {
+      cosmeticPass(state, now);
+    }
 
     if (state && !anyPanel()) {
       updateHud(state);
