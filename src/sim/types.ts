@@ -8,6 +8,11 @@ export type StatKey =
   | 'hp' | 'speed' | 'dmg' | 'rate' | 'area' | 'range'
   | 'crit' | 'pickup' | 'armor' | 'luck' | 'mass' | 'regen';
 
+export type BehaviorId =
+  | 'seek_direct' | 'seek_slow' | 'dash_burst' | 'hop' | 'patrol'
+  | 'turret' | 'ambush' | 'kite' | 'hazard' | 'support'
+  | 'spawner' | 'splitter';
+
 export interface EnemyForm {
   symmetry: number;
   jitter: number;
@@ -29,6 +34,7 @@ export interface EnemyDef {
   tags: string[];
   color: string;
   form: EnemyForm;
+  behavior?: BehaviorId;
 }
 
 export type CardCat =
@@ -84,4 +90,56 @@ export interface ModeDef {
   enemyPool: string[];
   modeMult: number;
   mutatorChance: number;
+}
+
+export type AttackKind =
+  | 'zone' | 'projectile' | 'beam' | 'summon'
+  | 'debuff' | 'arena' | 'self' | 'melee';
+
+export interface AttackDef {
+  id: string;
+  name: string;
+  kind: AttackKind;
+  dmg: number;
+  radius: number;
+  count: number;
+  telegraphMs: number;
+  cooldownMs: number;
+  params: Record<string, number | string>;
+}
+
+export type ArenaMod = 'flicker' | 'shrink' | 'ice' | 'reverse' | 'deform' | 'clean' | 'dark';
+
+export interface BossPhase {
+  hpFraction: number;
+  attacks: string[];
+  arenaMod: ArenaMod | null;
+}
+
+export interface BossDef {
+  id: string;
+  name: string;
+  chapter: number;
+  family: Family;
+  hp: number;
+  radius: number;
+  color: string;
+  form: EnemyForm;
+  phases: BossPhase[];
+  weakPoint: { zone: string; windowMs: number; multiplier: number };
+  telegraph: { windupMs: number; vfx: string };
+  reward: { items: string[]; bits: number; unlocks: string[] };
+  intro: [string, string];
+}
+
+export interface CodexEntry {
+  id: string;
+  number: string;
+  title: string;
+  family: Family;
+  kind: 'enemy' | 'boss';
+  lines: [string, string];
+  unlock: { type: 'kills' | 'mode' | 'archive' | 'story'; value: number | string };
+  color: string;
+  form: EnemyForm;
 }
