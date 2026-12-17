@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0E14" />
+    <meta name="description" content="Система стёрла всех. Тебя забыла." />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>НЕ УДАЛЁН</title>
+    <style>
+      :root { --bg:#0B0E14; --panel:#121826; --ok:#39FF88; --bad:#FF2E88; --txt:#E6EDF3; }
+      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { margin:0; padding:0; height:100%; background:var(--bg); color:var(--txt);
+        font-family: ui-monospace, "JetBrains Mono", Consolas, monospace; overscroll-behavior:none; }
+      #app, .wrap { position:fixed; inset:0; touch-action:none; user-select:none; }
+      canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+      .hud { position:absolute; top:0; left:0; right:0; padding:12px 14px; font-size:13px;
+        display:flex; gap:14px; justify-content:space-between; pointer-events:none; letter-spacing:.03em; }
+      .pause { position:absolute; top:10px; right:10px; width:48px; height:48px; border-radius:8px;
+        background:rgba(18,24,38,.9); color:var(--txt); border:1px solid #1B2233; font-size:16px; z-index:5; }
+      .overlay { position:absolute; inset:0; z-index:10; background:rgba(11,14,20,.94);
+        display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:24px; }
+      .overlay.hidden { display:none; }
+      .title { font-size:26px; letter-spacing:.14em; text-align:center; }
+      .stamp { font-size:10px; letter-spacing:.32em; opacity:.45; }
+      .sub { font-size:12px; opacity:.6; text-align:center; line-height:1.5; max-width:320px; }
+      .btn { min-width:220px; min-height:52px; padding:0 18px; border-radius:8px; font-size:15px;
+        background:rgba(57,255,136,.08); color:var(--txt); border:1px solid rgba(57,255,136,.45); }
+      .btn:active { background:rgba(57,255,136,.18); }
+      .btn.ghost { border-color:#2A3446; background:transparent; }
+      .cards { display:flex; flex-direction:column; gap:10px; width:100%; max-width:420px; }
+      .card { text-align:left; padding:14px 16px; border-radius:8px; border:1px solid #2A3446;
+        background:var(--panel); color:var(--txt); min-height:72px; }
+      .card.rare { border-color:#8A7BFF; } .card.epic { border-color:#FF2E88; }
+      .card .n { font-size:15px; } .card .d { font-size:12px; opacity:.65; margin-top:6px; line-height:1.4; }
+      .stat { font-size:28px; }
+      .row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
