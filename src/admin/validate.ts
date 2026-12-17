@@ -37,7 +37,6 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
   const checks: Check[] = [];
   const diff: DiffEntry[] = [];
   const ids = new Set<string>();
-  const removed = new Set(pack.enemiesRemoved ?? []);
 
   for (const e of ctx.enemies) {
     const where = { file: 'content/enemies', path: e.id };
@@ -63,6 +62,21 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     }
     if (ids.has(e.id)) checks.push(blocker('S-DUP', `дубль идентификатора: ${e.id}`, { where }));
     ids.add(e.id);
+  }
+
+  const baseEnemyIdsForDup = new Set(ctx.baseEnemies.map((e) => e.id));
+  const addedSeen = new Set<string>();
+  for (const a of pack.enemiesAdded ?? []) {
+    const where = { file: 'content/enemies', path: a.id };
+    if (baseEnemyIdsForDup.has(a.id) || addedSeen.has(a.id)) {
+      checks.push(
+        blocker('S-DUP', `дубль идентификатора: ${a.id}`, {
+          where,
+          fix: 'задай новое имя идентификатора или удали добавленную сущность',
+        })
+      );
+    }
+    addedSeen.add(a.id);
   }
 
   for (const c of ctx.cards) {
@@ -152,7 +166,6 @@ export function validatePack(pack: ContentPack, ctx: ValidateCtx): Report {
     }
     const ch = m.unlock?.chapter ?? 1;
     if (ch < 1 || ch > 12) checks.push(blocker('S-MODE', `глава открытия вне 1…12: ${m.id}`, { where }));
-    void removed;
   }
 
   if (ctx.modes.length !== 18) {
