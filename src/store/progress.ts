@@ -38,8 +38,11 @@ export function commitRun(
     mutator: r.mutator,
     heroId: r.heroId,
     nodeId: r.campaignNodeId,
+    bossId: r.bossId,
     at: Date.now(),
   });
+
+  repo.creditFamilyKills(r.familyKills);
 
   if (carried && bits > 0) repo.credit('bits', bits, 'run');
   if (carried) repo.credit('impulse', Math.max(10, Math.round(r.score / 40)), 'run');
