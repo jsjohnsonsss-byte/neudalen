@@ -9,12 +9,18 @@ import { el, label, note, numInput, rangeInput, row, selInput, tagsInput, txtInp
 import { inspectSprite } from './sprite';
 import { drawRig } from '../render/rig';
 import { getSprite } from '../render/sprites';
+import {
+  renderAnalyticsTab, renderLocaleTab, renderSeasonTab, renderThemeTab,
+} from './panelExtra';
+import seasonS01 from '../content/seasons/s01_rust_tide/season.json';
+import type { SeasonDef } from '../sim/season';
 import type { CampaignNode, EnemyDef, HeroDef, ModeDef, PaletteDef } from '../sim/types';
 
 type AdminTab =
   | 'enemies' | 'heroes' | 'cards' | 'modes' | 'campaign'
   | 'tree' | 'achievements' | 'statuses' | 'wheel' | 'shop'
-  | 'artifacts' | 'lottery' | 'matrix' | 'modifiers' | 'publish';
+  | 'artifacts' | 'lottery' | 'season' | 'theme' | 'locale' | 'analytics'
+  | 'matrix' | 'modifiers' | 'publish';
 
 const FAMILIES = ['malware', 'garbage', 'daemons', 'threads', 'bots', 'firewall', 'glitch', 'cryptid', 'admin'];
 const TIERS = ['trash', 'normal', 'elite', 'miniboss'];
@@ -29,11 +35,16 @@ const NODE_KINDS = ['battle', 'elite', 'boss', 'silent'];
 const SILENTS = ['record', 'choose', 'rest'];
 const BEHAVIOR_IDS = BEHAVIORS.map((b) => b.id);
 
-const ENEMY_TABS = ['Основное', 'Спрайт', 'Форма', 'Хитбокс', 'Поведение', 'Баланс', 'Характеристики', 'Кодекс', 'Публикация'];
+const ENEMY_TABS = [
+  'Основное', 'Спрайт', 'Форма', 'Хитбокс', 'Поведение',
+  'Баланс', 'Характеристики', 'Кодекс', 'Публикация',
+];
+
 const HERO_TABS = ['Основное', 'Риг', 'Спрайт', 'Баланс', 'Публикация'];
 
 const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
 const LANE_LIST = ['A', 'B', 'C', 'X'] as const;
+const SEASON_DEF = seasonS01 as unknown as SeasonDef;
 
 function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK;
@@ -44,46 +55,47 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'admStyle';
   st.textContent = `
-  .adminHost { color:#E6EDF3; font-family: ui-monospace, monospace; font-size:13px; }
+  .adminHost { color:var(--text-primary,#E6EDF3); font-family: ui-monospace, monospace; font-size:13px; }
   .admBar { position:sticky; top:0; display:flex; gap:8px; align-items:center; padding:10px 12px;
-    background:#0B0E14; border-bottom:1px solid #1B2233; z-index:3; flex-wrap:wrap; }
+    background:var(--bg-base,#0B0E14); border-bottom:1px solid var(--stroke-soft,#1B2233); z-index:3; flex-wrap:wrap; }
   .admBar .grow { flex:1; min-width:120px; }
-  .admBtn { min-height:40px; padding:0 12px; border-radius:6px; border:1px solid #2A3446;
-    background:#121826; color:#E6EDF3; font-size:13px; font-family:inherit; }
+  .admBtn { min-height:40px; padding:0 12px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446);
+    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-size:13px; font-family:inherit; }
   .admBtn.primary { border-color:rgba(57,255,136,.5); background:rgba(57,255,136,.1); }
   .admBtn.bad { border-color:rgba(255,46,136,.5); background:rgba(255,46,136,.1); }
   .admBtn[disabled] { opacity:.4; }
-  .admTabs { display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid #1B2233; overflow-x:auto; }
-  .admTab { padding:8px 12px; border-radius:6px; border:1px solid #2A3446; background:transparent;
-    color:#E6EDF3; white-space:nowrap; font-family:inherit; font-size:12px; }
+  .admTabs { display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid var(--stroke-soft,#1B2233); overflow-x:auto; }
+  .admTab { padding:8px 12px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446); background:transparent;
+    color:var(--text-primary,#E6EDF3); white-space:nowrap; font-family:inherit; font-size:12px; }
   .admTab.on { border-color:rgba(57,255,136,.5); background:rgba(57,255,136,.1); }
   .admBody { padding:12px; display:grid; gap:12px; }
   .admGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
-  .admEnt { text-align:left; padding:10px; border-radius:6px; border:1px solid #2A3446;
-    background:#121826; color:#E6EDF3; display:grid; gap:4px; font-family:inherit; }
+  .admEnt { text-align:left; padding:10px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446);
+    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); display:grid; gap:4px; font-family:inherit; }
   .admEnt .id { font-size:10px; opacity:.5; }
   .admEnt .meta { font-size:10px; opacity:.65; }
   .admOverlay { position:fixed; inset:0; z-index:30; background:rgba(11,14,20,.98); overflow:auto; }
   .admModalBar { position:sticky; top:0; display:flex; gap:8px; align-items:center; padding:10px 12px;
-    background:#0B0E14; border-bottom:1px solid #1B2233; z-index:2; }
+    background:var(--bg-base,#0B0E14); border-bottom:1px solid var(--stroke-soft,#1B2233); z-index:2; }
   .admRow { display:grid; grid-template-columns:120px 1fr; gap:8px; align-items:center; }
   .admLabel { font-size:11px; opacity:.6; }
-  .admInput { width:100%; min-height:36px; padding:6px 8px; border-radius:6px; border:1px solid #2A3446;
-    background:#0F1420; color:#E6EDF3; font-family:inherit; font-size:13px; }
+  .admInput { width:100%; min-height:36px; padding:6px 8px; border-radius:6px; border:1px solid var(--stroke-base,#2A3446);
+    background:var(--bg-field,#0F1420); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:13px; }
   .admSection { margin-top:10px; font-size:11px; letter-spacing:.16em; opacity:.5; text-transform:uppercase; }
   .admNote { font-size:11px; opacity:.55; line-height:1.5; }
   .admRange { display:flex; gap:8px; align-items:center; }
   .admRangeOut { min-width:36px; text-align:right; font-size:12px; opacity:.7; }
-  .admPreview { display:block; margin:8px 0; background:#0F1420; border:1px solid #1B2233; border-radius:8px; }
+  .admPreview { display:block; margin:8px 0; background:var(--bg-field,#0F1420); border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; }
   .admReportHead { display:flex; gap:12px; align-items:center; margin-bottom:8px; }
   .admVerdict { font-size:12px; letter-spacing:.12em; padding:4px 8px; border-radius:4px; }
   .admVerdict.ok { background:rgba(57,255,136,.14); color:#39FF88; }
   .admVerdict.bad { background:rgba(255,46,136,.14); color:#FF2E88; }
   .admVer { font-size:11px; opacity:.6; }
   .admGates { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
-  .admGate { font-size:10px; padding:3px 6px; border-radius:4px; border:1px solid #2A3446; opacity:.8; }
+  .admGate { font-size:10px; padding:3px 6px; border-radius:4px; border:1px solid var(--stroke-base,#2A3446); opacity:.8; }
   .admGate.fail { border-color:rgba(255,46,136,.6); color:#FF2E88; }
-  .admCheck { padding:8px; border-radius:6px; border:1px solid #1B2233; margin-bottom:6px; background:#0F1420; }
+  .admCheck { padding:8px; border-radius:6px; border:1px solid var(--stroke-soft,#1B2233); margin-bottom:6px;
+    background:var(--bg-field,#0F1420); }
   .admChecks.blocker .admCheck { border-color:rgba(255,46,136,.4); }
   .admChecks.warning .admCheck { border-color:rgba(232,196,106,.4); }
   .admCode { font-size:10px; opacity:.6; letter-spacing:.1em; }
@@ -96,10 +108,11 @@ function injectStyle(): void {
   .admDiffRow.add { color:#39FF88; }
   .admDiffRow.remove { color:#FF2E88; }
   .admTable { width:100%; border-collapse:collapse; font-size:11px; }
-  .admTable td, .admTable th { border:1px solid #1B2233; padding:4px 6px; text-align:center; }
+  .admTable td, .admTable th { border:1px solid var(--stroke-soft,#1B2233); padding:4px 6px; text-align:center; }
   .admTable th { opacity:.6; font-weight:400; }
   .admSpriteOk { color:#39FF88; } .admSpriteBad { color:#FF2E88; }
-  .admCard { border:1px solid #1B2233; border-radius:8px; padding:10px; background:#0F1420; margin-bottom:8px; }
+  .admCard { border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; padding:10px;
+    background:var(--bg-field,#0F1420); margin-bottom:8px; }
   .admCardHead { display:flex; gap:8px; align-items:center; margin-bottom:6px; }
   .admCardHead .grow { flex:1; font-size:12px; }
   `;
@@ -170,6 +183,10 @@ export function mountAdmin(
       ['shop', 'Оборот'],
       ['artifacts', 'Артефакты'],
       ['lottery', 'Банкнота'],
+      ['season', 'Сезон'],
+      ['theme', 'Облик'],
+      ['locale', 'Язык'],
+      ['analytics', 'Метрики'],
       ['matrix', 'Матрица'],
       ['modifiers', 'Модификаторы'],
       ['publish', 'Публикация'],
@@ -197,6 +214,10 @@ export function mountAdmin(
     else if (tab === 'shop') body.appendChild(renderShopTab());
     else if (tab === 'artifacts') body.appendChild(renderArtifacts());
     else if (tab === 'lottery') body.appendChild(renderLottery());
+    else if (tab === 'season') body.appendChild(renderSeasonTab(SEASON_DEF));
+    else if (tab === 'theme') body.appendChild(renderThemeTab());
+    else if (tab === 'locale') body.appendChild(renderLocaleTab());
+    else if (tab === 'analytics') body.appendChild(renderAnalyticsTab());
     else if (tab === 'matrix') body.appendChild(renderMatrix());
     else if (tab === 'modifiers') body.appendChild(renderModifiers());
     else body.appendChild(renderPublish());
@@ -225,7 +246,11 @@ export function mountAdmin(
       b.appendChild(el('div', '', e.name));
       b.appendChild(el('div', 'id', e.id));
       b.appendChild(
-        el('div', 'meta', `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`)
+        el(
+          'div',
+          'meta',
+          `${e.family} · ${e.tier} · ${draft.pack.spriteMode[e.id] === 'uploaded' ? 'спрайт' : 'контур'}`
+        )
       );
       b.addEventListener('click', () => openEnemy(e.id));
       grid.appendChild(b);
@@ -268,7 +293,11 @@ export function mountAdmin(
       b.appendChild(el('div', '', hh.name));
       b.appendChild(el('div', 'id', hh.id));
       b.appendChild(
-        el('div', 'meta', `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`)
+        el(
+          'div',
+          'meta',
+          `${hh.archetype} · ${hh.rarity} · ${draft.pack.spriteMode[hh.id] === 'uploaded' ? 'спрайт' : 'риг'}`
+        )
       );
       b.addEventListener('click', () => openHero(hh.id));
       grid.appendChild(b);
@@ -297,7 +326,9 @@ export function mountAdmin(
     const wrap = el('div');
     const merged = draft.merged().modes;
     wrap.appendChild(
-      note(`режимов ${merged.length} · база ${BASE_MODES.length} · сетевых ${merged.filter((m) => m.net === 'seed').length}`)
+      note(
+        `режимов ${merged.length} · база ${BASE_MODES.length} · сетевых ${merged.filter((m) => m.net === 'seed').length}`
+      )
     );
 
     for (const m of merged) {
@@ -317,16 +348,22 @@ export function mountAdmin(
         row(
           'Условие',
           selInput(m.win?.type ?? 'survive', WINS, (v) =>
-            draft.patchMode(m.id, { win: { type: v as NonNullable<ModeDef['win']>['type'], value: m.win?.value } })
+            draft.patchMode(m.id, {
+              win: { type: v as NonNullable<ModeDef['win']>['type'], value: m.win?.value },
+            })
           )
         )
       );
-      card.appendChild(row('Контур', numInput(m.unlock?.chapter ?? 1, 1, 12, 1, (v) => draft.patchMode(m.id, { unlock: { chapter: v } }))));
+      card.appendChild(
+        row('Контур', numInput(m.unlock?.chapter ?? 1, 1, 12, 1, (v) => draft.patchMode(m.id, { unlock: { chapter: v } })))
+      );
       card.appendChild(
         row(
           'Биты',
           numInput(m.rewards?.repeat?.bits ?? 0, 0, 2000, 5, (v) =>
-            draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), bits: v } } })
+            draft.patchMode(m.id, {
+              rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), bits: v } },
+            })
           )
         )
       );
@@ -334,7 +371,9 @@ export function mountAdmin(
         row(
           'Импульсы',
           numInput(m.rewards?.repeat?.impulse ?? 0, 0, 300, 1, (v) =>
-            draft.patchMode(m.id, { rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), impulse: v } } })
+            draft.patchMode(m.id, {
+              rewards: { first: m.rewards?.first, repeat: { ...(m.rewards?.repeat ?? {}), impulse: v } },
+            })
           )
         )
       );
@@ -382,10 +421,19 @@ export function mountAdmin(
 
       card.appendChild(row('Заголовок', txtInput(n.title, (v) => draft.patchNode(ch.index, n.id, { title: v }))));
       card.appendChild(row('Строка', txtInput(n.line, (v) => draft.patchNode(ch.index, n.id, { line: v }))));
-      card.appendChild(row('Вид', selInput(n.kind, NODE_KINDS, (v) => draft.patchNode(ch.index, n.id, { kind: v as CampaignNode['kind'] }))));
+      card.appendChild(
+        row('Вид', selInput(n.kind, NODE_KINDS, (v) => draft.patchNode(ch.index, n.id, { kind: v as CampaignNode['kind'] })))
+      );
       card.appendChild(row('Режим', txtInput(n.mode ?? '', (v) => draft.patchNode(ch.index, n.id, { mode: v }))));
       card.appendChild(row('Босс', txtInput(n.boss ?? '', (v) => draft.patchNode(ch.index, n.id, { boss: v }))));
-      card.appendChild(row('Тихий', selInput(n.silent ?? 'record', SILENTS, (v) => draft.patchNode(ch.index, n.id, { silent: v as CampaignNode['silent'] }))));
+      card.appendChild(
+        row(
+          'Тихий',
+          selInput(n.silent ?? 'record', SILENTS, (v) =>
+            draft.patchNode(ch.index, n.id, { silent: v as CampaignNode['silent'] })
+          )
+        )
+      );
       card.appendChild(row('Цель', numInput(n.target ?? 0, 0, 5000, 10, (v) => draft.patchNode(ch.index, n.id, { target: v }))));
       card.appendChild(
         row(
@@ -460,14 +508,24 @@ export function mountAdmin(
       for (const n of laneNodes) {
         const card = el('div', 'admCard');
         card.appendChild(note(`${n.id} · ${n.type} · ${n.cost} импульсов`));
-        card.appendChild(row('Имя', txtInput(n.name, (v) => {
-          const node = TREE.nodes.get(n.id);
-          if (node) node.name = v;
-        })));
-        card.appendChild(row('Описание', txtInput(n.desc, (v) => {
-          const node = TREE.nodes.get(n.id);
-          if (node) node.desc = v;
-        })));
+        card.appendChild(
+          row(
+            'Имя',
+            txtInput(n.name, (v) => {
+              const node = TREE.nodes.get(n.id);
+              if (node) node.name = v;
+            })
+          )
+        );
+        card.appendChild(
+          row(
+            'Описание',
+            txtInput(n.desc, (v) => {
+              const node = TREE.nodes.get(n.id);
+              if (node) node.desc = v;
+            })
+          )
+        );
         card.appendChild(note(n.cardId ? `карта: ${n.cardId}` : n.heroId ? `носитель: ${n.heroId}` : 'без выдачи'));
         wrap.appendChild(card);
       }
@@ -482,7 +540,10 @@ export function mountAdmin(
     wrap.appendChild(label('Заслуги'));
     wrap.appendChild(note(`всего ${ACH.list.length} · цепочки по 25 · скрытые отдельно`));
 
-    const chains = ['depth', 'hunt', 'build', 'nohit', 'speed', 'social', 'collection', 'economy', 'season', 'clan', 'mastery'];
+    const chains = [
+      'depth', 'hunt', 'build', 'nohit', 'speed', 'social',
+      'collection', 'economy', 'season', 'clan', 'mastery',
+    ];
     for (const chain of chains) {
       const list = ACH.byChain.get(chain) ?? [];
       if (list.length === 0) continue;
@@ -531,14 +592,18 @@ export function mountAdmin(
     const wheel = draft.wheel();
     wrap.appendChild(label('Колесо'));
     wrap.appendChild(
-      note(`лимит ${wheel.dailyCap} · свободных ${wheel.freeSpins} · за рекламу ${wheel.adSpins} · гарантия ${wheel.pityAfter}`)
+      note(
+        `лимит ${wheel.dailyCap} · свободных ${wheel.freeSpins} · за рекламу ${wheel.adSpins} · гарантия ${wheel.pityAfter}`
+      )
     );
 
     const cap = el('div', 'admCard');
     cap.appendChild(row('Лимит в сутки', numInput(wheel.dailyCap, 1, 50, 1, (v) => draft.setWheel({ ...wheel, dailyCap: v }))));
     cap.appendChild(row('Свободных', numInput(wheel.freeSpins, 0, 50, 1, (v) => draft.setWheel({ ...wheel, freeSpins: v }))));
     cap.appendChild(row('За рекламу', numInput(wheel.adSpins, 0, 50, 1, (v) => draft.setWheel({ ...wheel, adSpins: v }))));
-    cap.appendChild(row('Гарантия через', numInput(wheel.pityAfter, 1, 500, 1, (v) => draft.setWheel({ ...wheel, pityAfter: v }))));
+    cap.appendChild(
+      row('Гарантия через', numInput(wheel.pityAfter, 1, 500, 1, (v) => draft.setWheel({ ...wheel, pityAfter: v })))
+    );
     wrap.appendChild(cap);
 
     wrap.appendChild(label('слоты'));
@@ -659,7 +724,9 @@ export function mountAdmin(
     const lot = draft.lottery();
     wrap.appendChild(label('Банкнота'));
     wrap.appendChild(
-      note(`номер ${lot.minNumber}…${lot.maxNumber} · ${lot.adsPerTicket} рекламы · ${lot.runsPerTicket} срезов · фонд ${lot.poolBits}`)
+      note(
+        `номер ${lot.minNumber}…${lot.maxNumber} · ${lot.adsPerTicket} рекламы · ${lot.runsPerTicket} срезов · фонд ${lot.poolBits}`
+      )
     );
 
     const card = el('div', 'admCard');
@@ -712,8 +779,22 @@ export function mountAdmin(
 
     draft.pack.modifiers.forEach((rule, idx) => {
       const box = el('div', 'admCheck');
-      box.appendChild(row('Правило', txtInput(rule.id, (v) => { draft.pack.modifiers[idx]!.id = v; })));
-      box.appendChild(row('Заметка', txtInput(rule.note ?? '', (v) => { draft.pack.modifiers[idx]!.note = v; })));
+      box.appendChild(
+        row(
+          'Правило',
+          txtInput(rule.id, (v) => {
+            draft.pack.modifiers[idx]!.id = v;
+          })
+        )
+      );
+      box.appendChild(
+        row(
+          'Заметка',
+          txtInput(rule.note ?? '', (v) => {
+            draft.pack.modifiers[idx]!.note = v;
+          })
+        )
+      );
 
       const whenTa = el('textarea', 'admInput');
       whenTa.rows = 3;
@@ -721,9 +802,9 @@ export function mountAdmin(
       whenTa.addEventListener('change', () => {
         try {
           draft.pack.modifiers[idx]!.when = JSON.parse(whenTa.value) as Record<string, number | string>;
-          whenTa.style.borderColor = '#2A3446';
+          whenTa.style.borderColor = 'var(--stroke-base,#2A3446)';
         } catch {
-          whenTa.style.borderColor = '#FF2E88';
+          whenTa.style.borderColor = 'var(--accent-bad,#FF2E88)';
         }
       });
       box.appendChild(row('Условия', whenTa));
@@ -734,9 +815,9 @@ export function mountAdmin(
       applyTa.addEventListener('change', () => {
         try {
           draft.pack.modifiers[idx]!.apply = JSON.parse(applyTa.value) as typeof rule.apply;
-          applyTa.style.borderColor = '#2A3446';
+          applyTa.style.borderColor = 'var(--stroke-base,#2A3446)';
         } catch {
-          applyTa.style.borderColor = '#FF2E88';
+          applyTa.style.borderColor = 'var(--accent-bad,#FF2E88)';
         }
       });
       box.appendChild(row('Действия', applyTa));
@@ -792,7 +873,9 @@ export function mountAdmin(
       wrap.appendChild(note('Нажми «Проверить», чтобы увидеть отчёт до применения.'));
     }
 
-    wrap.appendChild(note(`заслуг ${ACH.list.length} · статусов ${STATUSES.length} · карт ${MODES.length} режимов`));
+    wrap.appendChild(
+      note(`заслуг ${ACH.list.length} · статусов ${STATUSES.length} · боссов ${BOSSES.length} · режимов ${MODES.length}`)
+    );
     return wrap;
   }
 
@@ -815,7 +898,9 @@ export function mountAdmin(
     body.appendChild(label('Основное'));
     body.appendChild(row('Имя', txtInput(card.name, (v) => draft.patchCard(id, { name: v }))));
     body.appendChild(row('Категория', selInput(card.cat, CATS, (v) => draft.patchCard(id, { cat: v as typeof card.cat }))));
-    body.appendChild(row('Редкость', selInput(card.rarity, RARITIES, (v) => draft.patchCard(id, { rarity: v as typeof card.rarity }))));
+    body.appendChild(
+      row('Редкость', selInput(card.rarity, RARITIES, (v) => draft.patchCard(id, { rarity: v as typeof card.rarity })))
+    );
     body.appendChild(row('Описание', txtInput(card.desc, (v) => draft.patchCard(id, { desc: v }))));
 
     body.appendChild(label('Баланс'));
@@ -831,9 +916,9 @@ export function mountAdmin(
     ta.addEventListener('change', () => {
       try {
         draft.patchCard(id, { ops: JSON.parse(ta.value) as typeof card.ops });
-        ta.style.borderColor = '#2A3446';
+        ta.style.borderColor = 'var(--stroke-base,#2A3446)';
       } catch {
-        ta.style.borderColor = '#FF2E88';
+        ta.style.borderColor = 'var(--accent-bad,#FF2E88)';
       }
     });
     body.appendChild(ta);
@@ -870,7 +955,8 @@ export function mountAdmin(
 
     function redraw(): void {
       body.innerHTML = '';
-      const fresh = draft.merged().enemies.find((e) => e.id === id) ?? def!;
+      const fresh = draft.merged().enemies.find((e) => e.id === id) ?? def;
+      if (!fresh) return;
       if (activeTab === 0) body.appendChild(tabBasic(fresh));
       else if (activeTab === 1) body.appendChild(spriteBlock(fresh.id, previewFor(fresh), fresh.color));
       else if (activeTab === 2) body.appendChild(tabForm(fresh));
@@ -926,7 +1012,8 @@ export function mountAdmin(
 
     function redraw(): void {
       body.innerHTML = '';
-      const fresh = draft.merged().heroes.find((x) => x.id === id) ?? def!;
+      const fresh = draft.merged().heroes.find((x) => x.id === id) ?? def;
+      if (!fresh) return;
       if (activeTab === 0) body.appendChild(heroBasic(fresh));
       else if (activeTab === 1) body.appendChild(heroRig(fresh));
       else if (activeTab === 2) body.appendChild(spriteBlock(fresh.id, heroPreview(fresh), paletteOf(fresh.rig.palette).main));
@@ -1099,7 +1186,9 @@ export function mountAdmin(
     const w = el('div');
     w.appendChild(label('Основное'));
     w.appendChild(row('Имя', txtInput(e.name, (v) => draft.patchEnemy(e.id, { name: v }))));
-    w.appendChild(row('Семейство', selInput(e.family, FAMILIES, (v) => draft.patchEnemy(e.id, { family: v as EnemyDef['family'] }))));
+    w.appendChild(
+      row('Семейство', selInput(e.family, FAMILIES, (v) => draft.patchEnemy(e.id, { family: v as EnemyDef['family'] })))
+    );
     w.appendChild(row('Тир', selInput(e.tier, TIERS, (v) => draft.patchEnemy(e.id, { tier: v as EnemyDef['tier'] }))));
     w.appendChild(row('Цвет', txtInput(e.color, (v) => draft.patchEnemy(e.id, { color: v }))));
     w.appendChild(note('Идентификатор не меняется: на него ссылаются режимы и кодекс.'));
@@ -1118,7 +1207,8 @@ export function mountAdmin(
 
     const upd = (patch: Partial<EnemyDef['form']>): void => {
       const cur = draft.merged().enemies.find((x) => x.id === e.id)?.form ?? e.form;
-      draft.patchEnemy(e.id, { form: { ...cur, ...patch } });
+      const next = { ...cur, ...patch };
+      draft.patchEnemy(e.id, { form: next });
       paint(canvas);
     };
 
@@ -1142,7 +1232,9 @@ export function mountAdmin(
     w.appendChild(
       row(
         'Пресет',
-        selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) => draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] }))
+        selInput(e.behavior ?? 'seek_direct', BEHAVIOR_IDS, (v) =>
+          draft.patchEnemy(e.id, { behavior: v as EnemyDef['behavior'] })
+        )
       )
     );
     for (const b of BEHAVIORS) {
@@ -1184,7 +1276,9 @@ export function mountAdmin(
       w.appendChild(note('запись не найдена'));
       return w;
     }
-    w.appendChild(note(`номер ${entry.number} · ${entry.kind} · открытие ${entry.unlock.type} = ${String(entry.unlock.value)}`));
+    w.appendChild(
+      note(`номер ${entry.number} · ${entry.kind} · открытие ${entry.unlock.type} = ${String(entry.unlock.value)}`)
+    );
     w.appendChild(row('Строка 1', txtInput(entry.lines[0], (v) => draft.setCodexLine(id, 0, v))));
     w.appendChild(row('Строка 2', txtInput(entry.lines[1], (v) => draft.setCodexLine(id, 1, v))));
     return w;
@@ -1282,8 +1376,8 @@ export function mountAdmin(
     return w;
   }
 
+  void CARD_BY_ID;
   void BEHAVIOR_IDS;
-  void ARTIFACTS;
 
   return {
     open(): void {
@@ -1295,4 +1389,4 @@ export function mountAdmin(
       host.innerHTML = '';
     },
   };
-}
+  }
