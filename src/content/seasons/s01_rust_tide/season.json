@@ -1,0 +1,35 @@
+{
+  "id": "s01",
+  "name": "Ржавый прилив",
+  "index": 1,
+  "durationDays": 56,
+  "seasonCurrency": {
+    "id": "scale",
+    "name": "Окалина",
+    "earnPerRun": 12,
+    "earnPerBoss": 25,
+    "convertAtEnd": 100,
+    "purchasable": false
+  },
+  "reskin": {
+    "families": ["firewall", "garbage"],
+    "paletteId": "rust",
+    "namePrefix": "Ржавая ",
+    "spawnFx": "rift"
+  },
+  "modifiers": [
+    { "stat": "armor", "op": "add", "value": 0.06, "whenTag": "terrain.rust" },
+    { "stat": "speed", "op": "mul", "value": 0.94, "whenFamily": "garbage" }
+  ],
+  "conditions": {
+    "pressure": { "durationSec": 75, "spawnMul": 1.6 },
+    "flow": { "spawnMul": 1.15 }
+  },
+  "rewards": [
+    { "tier": "common", "item": "cos_trail_ember", "cost": 40 },
+    { "tier": "rare", "item": "art_warden_veil", "cost": 260 },
+    { "tier": "epic", "item": "art_rust_water", "cost": 900 }
+  ],
+  "strings": "ru_s01.json",
+  "backgrounds": ["bg_rust_01", "bg_rust_02"]
+}
