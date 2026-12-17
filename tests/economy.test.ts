@@ -16,14 +16,13 @@ beforeEach(() => {
 });
 
 import {
-  ACH, ACHIEVEMENTS, ARTIFACTS, LOTTERY, SHOP, STATUSES, VIP, WHEEL,
+  ACH, ACHIEVEMENTS, ARTIFACTS, ART_TPL, LOTTERY, SHOP, STATUSES, VIP, WHEEL,
   validateContent,
 } from '../src/sim/content';
 import { claimable, progressOf } from '../src/sim/achievements';
 import { canSpin, freshWheel, spin, wheelEv } from '../src/sim/wheel';
 import { splitPool, matches, numberFrom, drawNumber, odds } from '../src/sim/lottery';
 import { buildArtifacts, countsByTier, rollDrop } from '../src/sim/artifacts';
-import { ART_TPL } from '../src/sim/content';
 import { Rng } from '../src/sim/rng';
 import { LocalRepo } from '../src/store/localRepo';
 import { freshSave } from '../src/store/db';
@@ -78,15 +77,14 @@ describe('колесо', () => {
 
   it('гарантия срабатывает на пороге', () => {
     const rng = new Rng(11);
-    let s = { ...freshWheel(), pity: WHEEL.pityAfter - 1, used: 0, adUsed: 0 };
+    const s = { ...freshWheel(), pity: WHEEL.pityAfter - 1, used: 0, adUsed: 0 };
     const res = spin(WHEEL, s, 'free', rng);
     expect(res.result.pityHit).toBe(true);
     expect(res.result.slotId).toBe(WHEEL.pitySlot);
-    s = res.state;
-    expect(s.pity).toBe(0);
+    expect(res.state.pity).toBe(0);
   });
 
-  it('просроченный лимитસ даёт ошибку', () => {
+  it('исчерпанный лимит даёт ошибку', () => {
     const rng = new Rng(5);
     const s = { ...freshWheel(), used: WHEEL.dailyCap, adUsed: WHEEL.adSpins };
     expect(() => spin(WHEEL, s, 'ad', rng)).toThrow();
@@ -127,7 +125,7 @@ describe('артефакты', () => {
       bossId: 'boss_admin',
       firstKill: 'uncommon' as const,
       pityAfter: 40,
-      table: ARTIFACTS.map((a) => ({ tier: a.tier, w: a.dropWeight, itemId: a.id })),
+      table: ARTIFACTS.map((a) => ({ tier: a.tier, weight: a.dropWeight, itemId: a.id })),
     };
     const res = rollDrop(ARTIFACTS, drop, 40, rng);
     expect(res.tier).toBe('mythic');
