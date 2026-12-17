@@ -12,6 +12,9 @@ import {
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
 import { equippedDef, type Equipped } from '../sim/cosmetics';
+import {
+  seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
+} from '../sim/seasonRuntime';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
   chapterOf, endingOf, highestCleared, isCampaignFinished,
@@ -26,9 +29,10 @@ import { mountTree } from './tree';
 import { mountCampaign } from './campaign';
 import { mountEconomy } from './economy';
 import { mountAchievements } from './achievements';
+import { mountCodex } from './codex';
 import { mountSocial } from './social';
 import { mountProfile } from './profile';
-import { mountCodex } from './codex';
+import { mountSeasonPanel } from './seasonPanel';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
@@ -91,6 +95,7 @@ function injectStyle(): void {
     right: 76px; width: 44px; height: 44px; border-radius: 22px; font-size: 15px;
   }
   .chip.combo { color: var(--accent-ok, #39FF88); border-color: rgba(57,255,136,.45); }
+  .chip.season { color: var(--accent-warn, #E8C46A); border-color: rgba(232,196,106,.4); }
   `;
   document.head.appendChild(st);
 }
@@ -118,6 +123,7 @@ export function mountApp(root: HTMLElement): void {
       <div id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="cdx" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
+      <div id="sea" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
@@ -136,6 +142,7 @@ export function mountApp(root: HTMLElement): void {
   const ecoHost = root.querySelector<HTMLElement>('#eco');
   const achHost = root.querySelector<HTMLElement>('#ach');
   const cdxHost = root.querySelector<HTMLElement>('#cdx');
+  const seaHost = root.querySelector<HTMLElement>('#sea');
   const socHost = root.querySelector<HTMLElement>('#soc');
   const profHost = root.querySelector<HTMLElement>('#prof');
   const stickEl = root.querySelector<HTMLElement>('#stick');
@@ -144,7 +151,7 @@ export function mountApp(root: HTMLElement): void {
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
-    !socHost || !profHost || !stickEl || !knobEl
+    !seaHost || !socHost || !profHost || !stickEl || !knobEl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -163,6 +170,7 @@ export function mountApp(root: HTMLElement): void {
   let ecoOpen = false;
   let achOpen = false;
   let cdxOpen = false;
+  let seaOpen = false;
   let socOpen = false;
   let profOpen = false;
   let overlayKind: OverlayKind = 'none';
@@ -175,7 +183,7 @@ export function mountApp(root: HTMLElement): void {
   function anyPanel(): boolean {
     return (
       adminOpen || treeOpen || camOpen || ecoOpen || achOpen ||
-      cdxOpen || socOpen || profOpen
+      cdxOpen || seaOpen || socOpen || profOpen
     );
   }
 
@@ -212,6 +220,15 @@ export function mountApp(root: HTMLElement): void {
       cdxOpen = false;
       cdxHost.hidden = true;
       cdxHost.innerHTML = '';
+      showHub();
+    },
+  });
+
+  const sea = mountSeasonPanel(seaHost, {
+    onClose: () => {
+      seaOpen = false;
+      seaHost.hidden = true;
+      seaHost.innerHTML = '';
       showHub();
     },
   });
@@ -426,6 +443,13 @@ export function mountApp(root: HTMLElement): void {
     cdx.open();
   }
 
+  function openSeason(): void {
+    seaOpen = true;
+    setOverlay('none');
+    seaHost!.hidden = false;
+    sea.open();
+  }
+
   function openSocial(): void {
     socOpen = true;
     setOverlay('none');
@@ -505,6 +529,9 @@ export function mountApp(root: HTMLElement): void {
     const codexOpen =
       (st['kills.total'] ?? 0) > 0 || (st['campaign.chapter'] ?? 1) > 1 ? ' · есть' : '';
 
+    const seaCur = seasonCurrency();
+    const seaLeft = seasonDaysLeft(loadSeasonState());
+
     const heroes = unlockedHeroes()
       .map(
         (hh) =>
@@ -528,6 +555,10 @@ export function mountApp(root: HTMLElement): void {
          <span class="chip">биты <b>${w.bits}</b></span>
        </div>
 
+       <div class="hudRow" style="justify-content:center">
+         <span class="chip season" id="openSeasonChip">${seasonName()} · ${seasonCurrencyName()} <b>${seaCur}</b> · ${seaLeft} дн.</span>
+       </div>
+
        <div class="divider"></div>
 
        <button class="btn" id="openCampaign">${T.contourOpen}</button>
@@ -537,6 +568,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
          <button class="btn ghost" id="openCdx">Опись${codexOpen}</button>
          <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
+         <button class="btn ghost" id="openSea">Сезон</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
 
@@ -561,6 +593,10 @@ export function mountApp(root: HTMLElement): void {
 
     bindAdminGate();
 
+    overlay!.querySelector<HTMLButtonElement>('#openSeasonChip')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openSeason();
+    });
     overlay!.querySelector<HTMLButtonElement>('#openCampaign')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openCampaign();
@@ -584,6 +620,10 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#openProf')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openProfile();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#openSea')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openSeason();
     });
     overlay!.querySelector<HTMLButtonElement>('#openSoc')?.addEventListener('click', () => {
       if (!guardOk()) return;
@@ -741,6 +781,9 @@ export function mountApp(root: HTMLElement): void {
     }
 
     const w = repo.wallet();
+    const seaCur = seasonCurrency();
+    const seaName = seasonCurrencyName();
+
     setOverlay(
       'result',
       `<div class="stamp">${T.title}</div>
@@ -756,6 +799,7 @@ export function mountApp(root: HTMLElement): void {
         r.mutator ? '<br>мутатор: ' + r.mutator : ''
       }</div>
        <div class="sub">в описи: <b>${w.bits}</b> бит · <b>${w.impulse}</b> импульсов</div>
+       <div class="sub">сезон: <b>${seaCur}</b> ${seaName}</div>
        <div class="row">
          <button class="btn" id="again">${T.again}</button>
          <button class="btn ghost" id="hubNow">${T.toHub}</button>
@@ -890,15 +934,7 @@ export function mountApp(root: HTMLElement): void {
 
     const plate = equippedDef(eq, 'nameplate');
     if (plate) {
-      drawNameplate(
-        ctx!,
-        plate,
-        s.player.x,
-        s.player.y,
-        repo.state.player.nick,
-        now,
-        cam.scale
-      );
+      drawNameplate(ctx!, plate, s.player.x, s.player.y, repo.state.player.nick, now, cam.scale);
     }
 
     const spawnDef = equippedDef(eq, 'spawnfx');
