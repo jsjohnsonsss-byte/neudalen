@@ -1,0 +1,35 @@
+{
+  "branches": [
+    { "id": "strike", "name": "Удар", "icon": "sword", "stat": "dmg", "archetype": "overclock", "cats": ["weapon", "cursed"] },
+    { "id": "body", "name": "Оболочка", "icon": "shield", "stat": "hp", "archetype": "guard", "cats": ["defense"] },
+    { "id": "flow", "name": "Ход", "icon": "arrow", "stat": "speed", "archetype": "courier", "cats": ["mobility"] },
+    { "id": "field", "name": "Поле", "icon": "ring", "stat": "area", "archetype": "resonate", "cats": ["area"] },
+    { "id": "spark", "name": "Искра", "icon": "spark", "stat": "crit", "archetype": "inject", "cats": ["element"] },
+    { "id": "swarm", "name": "Рой", "icon": "hex", "stat": "rate", "archetype": "dispatch", "cats": ["summon", "control"] },
+    { "id": "mind", "name": "Разум", "icon": "eye", "stat": "luck", "archetype": "crypt", "cats": ["control"] },
+    { "id": "gain", "name": "Доход", "icon": "bit", "stat": "pickup", "archetype": "salvage", "cats": ["economy"] },
+    { "id": "void", "name": "Пустота", "icon": "void", "stat": "mass", "archetype": "scan", "cats": ["cursed"] },
+    { "id": "link", "name": "Связь", "icon": "link", "stat": "regen", "archetype": "archive", "cats": ["economy", "control"] }
+  ],
+  "lanes": {
+    "A": ["leaf", "leaf", "mod"],
+    "B": ["leaf", "mod", "card"],
+    "C": ["mod", "card", "card"]
+  },
+  "laneCostMul": { "A": 1, "B": 1.2, "C": 1.45, "X": 1.6 },
+  "baseCost": 10,
+  "costGrowth": 1.35,
+  "leafMul": 1.03,
+  "capstoneMul": 1.12,
+  "crossBonus": [{ "stat": "luck", "op": "add", "value": 1 }],
+  "heroIndex": 2,
+  "special": { "heroTier": 5, "capstoneTier": 10 },
+  "silentHint": {
+    "leaf": "усиление",
+    "mod": "правило",
+    "card": "запись",
+    "hero": "носитель",
+    "cross": "переход",
+    "capstone": "вершина"
+  }
+}
