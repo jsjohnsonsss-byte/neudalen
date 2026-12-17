@@ -1,0 +1,15 @@
+{
+  "minNumber": 11111,
+  "maxNumber": 99999,
+  "adsPerTicket": 3,
+  "runsPerTicket": 5,
+  "dailyCap": 3,
+  "weeklyCap": 12,
+  "poolBits": 1000000,
+  "splitFive": 0.8,
+  "splitFour": 0.15,
+  "splitThree": 0.05,
+  "drawWeekday": 0,
+  "drawHourUtc": 20,
+  "npcTickets": 200
+}
