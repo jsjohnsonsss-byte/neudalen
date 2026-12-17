@@ -1,15 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { LocalRepo } from '../src/store/localRepo';
-import { RepoError } from '../src/store/code';
-import { freshSave } from '../src/store/db';
-import { ITEM_DEFS } from '../src/store/defs';
-import { commitRun } from '../src/store/progress';
-import { setRepo } from '../src/store/index';
-import type { RunResult } from '../src/sim/run';
 
 const shim: Record<string, string> = {};
 
 beforeEach(() => {
+  for (const k of Object.keys(shim)) delete shim[k];
   (globalThis as unknown as { localStorage: unknown }).localStorage = {
     getItem: (k: string) => (k in shim ? (shim[k] as string) : null),
     setItem: (k: string, v: string) => {
@@ -20,6 +14,14 @@ beforeEach(() => {
     },
   };
 });
+
+import { LocalRepo } from '../src/store/localRepo';
+import { RepoError } from '../src/store/code';
+import { freshSave } from '../src/store/db';
+import { ITEM_DEFS } from '../src/store/defs';
+import { commitRun } from '../src/store/progress';
+import { setRepo } from '../src/store/index';
+import type { RunResult } from '../src/sim/run';
 
 describe('кошелёк', () => {
   it('не уходит в минус', () => {
@@ -45,9 +47,8 @@ describe('тираж', () => {
 
     for (let i = 0; i < 4; i++) {
       const inst = r.grantItem('kern_panic', 'boss');
-      const d = r.state;
-      const idx = d.items.findIndex((x) => x.id === inst.id);
-      if (idx >= 0) d.items[idx]!.tradableAfter = 0;
+      const idx = r.state.items.findIndex((x) => x.id === inst.id);
+      if (idx >= 0) r.state.items[idx]!.tradableAfter = 0;
       r.transfer(inst.id, `owner_${i + 2}`);
     }
     expect(r.state.items.length).toBe(4);
@@ -105,19 +106,26 @@ describe('забег', () => {
       score: 400,
       bits: 90,
       kills: 40,
+      familyKills: { malware: 30, garbage: 10 },
       level: 6,
       seconds: 180,
       status,
       timeline: [],
       mutator: null,
+      heroId: 'hero_scan_01',
+      campaignNodeId: null,
+      bossId: null,
     });
 
     const dead = commitRun(make('dead'), { mode: 'flow', seed: 1 });
     expect(dead.bits).toBe(0);
+
     const won = commitRun(make('won'), { mode: 'flow', seed: 2 });
     expect(won.bits).toBe(90);
     expect(won.total).toBe(90);
+
     expect(r.state.stats['runs.total']).toBe(2);
+    expect(r.state.stats['kills.family.malware']).toBe(30);
     expect(r.wallet().impulse).toBeGreaterThan(0);
   });
 });
