@@ -44,6 +44,7 @@ export interface RunRecord {
   seconds: number;
   status: 'won' | 'dead';
   mutator: string | null;
+  heroId: string;
   at: number;
 }
 
