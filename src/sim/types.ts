@@ -41,7 +41,7 @@ export type CardCat =
   | 'weapon' | 'area' | 'mobility' | 'defense' | 'element'
   | 'economy' | 'summon' | 'control' | 'cursed' | 'ultimate';
 
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic';
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'mythic' | 'unique';
 
 export interface ModOp {
   stat: StatKey;
@@ -90,6 +90,7 @@ export interface ModeReward {
   impulse?: number;
   card?: string;
   hero?: string;
+  artTier?: Rarity;
 }
 
 export interface ModeDef {
@@ -357,4 +358,170 @@ export interface EndingDef {
 export interface CampaignData {
   chapters: CampaignChapter[];
   endings: EndingDef[];
+}
+
+export type RewardType =
+  | 'bits' | 'keys' | 'impulse' | 'status'
+  | 'card' | 'hero' | 'artTier' | 'spin';
+
+export interface Reward {
+  type: RewardType;
+  amount?: number;
+  id?: string;
+  tier?: Rarity;
+}
+
+export interface AchievementDef {
+  id: string;
+  category: string;
+  chain: string;
+  index: number;
+  name: string;
+  hidden: boolean;
+  hint?: string;
+  stat: string;
+  gte: number;
+  rewards: Reward[];
+}
+
+export interface StatusDef {
+  id: string;
+  rank: number;
+  cluster: string;
+  index: number;
+  name: string;
+  frame: string;
+  visibleIn: string[];
+  stat: string;
+  gte: number;
+  rewardBits: number;
+}
+
+export type WheelSlotType = 'bits' | 'keys' | 'impulse' | 'item' | 'vip' | 'spin';
+
+export interface WheelSlot {
+  id: string;
+  weight: number;
+  type: WheelSlotType;
+  amount: number;
+  itemId?: string;
+  hours: number;
+  evBits: number;
+}
+
+export interface WheelDef {
+  dailyCap: number;
+  freeSpins: number;
+  adSpins: number;
+  cooldownMin: number;
+  pitySlot: string;
+  pityAfter: number;
+  slots: WheelSlot[];
+}
+
+export interface VipTier {
+  id: string;
+  hours: number;
+  priceKeys: number;
+  perks: string[];
+}
+
+export interface VipDef {
+  tiers: VipTier[];
+  power: boolean;
+  forbidden: string[];
+}
+
+export type ShopSection = 'склад' | 'магазин' | 'день' | 'витрина';
+
+export interface ShopEntry {
+  id: string;
+  section: ShopSection;
+  itemId: string;
+  priceBits: number;
+  priceKeys: number;
+  limitPerDay: number;
+  rotateEveryDays: number;
+}
+
+export interface ShopDef {
+  entries: ShopEntry[];
+  pricesByTier: Record<string, number>;
+  dailyDiscount: number;
+}
+
+export interface ArtifactDef {
+  id: string;
+  name: string;
+  family: string;
+  tier: Rarity;
+  slot: string;
+  renderer: string;
+  maxSupply: number | null;
+  tradable: boolean;
+  provenance: boolean;
+  dropWeight: number;
+  rolls: number;
+  rollPool: Record<string, (number | string)[]>;
+  lore: [string, string];
+}
+
+export interface ArtifactTierRow {
+  tier: Rarity;
+  weight: number;
+  itemId: string;
+}
+
+export interface ArtifactDrop {
+  bossId: string;
+  firstKill: Rarity | null;
+  pityAfter: number;
+  table: ArtifactTierRow[];
+}
+
+export interface LotteryDef {
+  minNumber: number;
+  maxNumber: number;
+  adsPerTicket: number;
+  runsPerTicket: number;
+  dailyCap: number;
+  weeklyCap: number;
+  poolBits: number;
+  splitFive: number;
+  splitFour: number;
+  splitThree: number;
+  drawWeekday: number;
+  drawHourUtc: number;
+  npcTickets: number;
+}
+
+export interface AchievementTemplate {
+  categories: {
+    id: string;
+    name: string;
+    stat: string;
+    base: number;
+    growth: number;
+    step: number;
+    rewardBits: number;
+    statusEvery: number;
+    words: string[];
+  }[];
+  hidden: { id: string; name: string; hint: string; stat: string; gte: number; rewardBits: number }[];
+  milestones: { chapter: number; name: string; rewardBits: number }[];
+}
+
+export interface StatusTemplate {
+  ranks: { rank: number; title: string; frame: string; visibleIn: string[] }[];
+  clusters: { id: string; name: string; stat: string; base: number; growth: number; words: string[] }[];
+}
+
+export interface ArtifactTemplate {
+  tiers: { tier: Rarity; count: number; maxSupply: number | null; rolls: number; dropWeight: number }[];
+  families: { id: string; name: string; slot: string; renderer: string }[];
+  pre: string[];
+  post: string[];
+  rollPool: Record<string, (number | string)[]>;
+  loreOne: string[];
+  loreTwo: string[];
 }
