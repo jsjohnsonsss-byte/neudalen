@@ -15,6 +15,8 @@ import { equippedDef, type Equipped } from '../sim/cosmetics';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
 } from '../sim/seasonRuntime';
+import { botScoreAt, botTarget, mySide, winnerOf, type LiveRoom } from '../sim/live';
+import { LiveStore } from '../store/liveStore';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
   chapterOf, endingOf, highestCleared, isCampaignFinished,
@@ -34,6 +36,7 @@ import { mountSocial } from './social';
 import { mountProfile } from './profile';
 import { mountSeasonPanel } from './seasonPanel';
 import { mountAuction } from './auction';
+import { mountLive } from './live';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode, ModeDef } from '../sim/types';
@@ -97,6 +100,17 @@ function injectStyle(): void {
   }
   .chip.combo { color: var(--accent-ok, #39FF88); border-color: rgba(57,255,136,.45); }
   .chip.season { color: var(--accent-warn, #E8C46A); border-color: rgba(232,196,106,.4); }
+
+  .ghost { position: absolute; left: 12px; right: 12px; z-index: 5;
+    top: calc(78px + env(safe-area-inset-top)); pointer-events: none; }
+  .ghostTrack { position: relative; height: 5px; border-radius: 3px;
+    background: rgba(42,52,70,.9); border: 1px solid var(--stroke-soft, #1B2233); }
+  .ghostTrack i { position: absolute; left: 0; top: 0; bottom: 0;
+    background: linear-gradient(90deg,#1FBF66,#39FF88); border-radius: 3px; }
+  .ghostTrack b { position: absolute; top: -3px; width: 3px; height: 11px;
+    background: var(--accent-warn, #E8C46A); border-radius: 2px; }
+  .ghostLbl { margin-top: 3px; font-size: 10px; letter-spacing: .04em;
+    color: var(--text-dim, #8C97A8); }
   `;
   document.head.appendChild(st);
 }
@@ -108,11 +122,16 @@ export function mountApp(root: HTMLElement): void {
   const repo = getRepo();
   const cosStore = new CosmeticStore();
   const fx = new CosmeticFx();
+  const liveStore = new LiveStore();
 
   root.innerHTML = `
     <div class="wrap">
       <canvas id="game"></canvas>
       <div class="hud" id="hud"></div>
+      <div class="ghost" id="ghost" style="display:none">
+        <div class="ghostTrack"><i id="ghostMe" style="width:0%"></i><b id="ghostBot" style="left:0%"></b></div>
+        <div class="ghostLbl" id="ghostLbl"></div>
+      </div>
       <div class="kf" id="kf"></div>
       <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
       <button class="round" id="mute" aria-label="звук">♪</button>
@@ -126,6 +145,7 @@ export function mountApp(root: HTMLElement): void {
       <div id="cdx" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="sea" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
       <div id="auc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div id="liveP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
@@ -146,15 +166,21 @@ export function mountApp(root: HTMLElement): void {
   const cdxHost = root.querySelector<HTMLElement>('#cdx');
   const seaHost = root.querySelector<HTMLElement>('#sea');
   const aucHost = root.querySelector<HTMLElement>('#auc');
+  const liveHost = root.querySelector<HTMLElement>('#liveP');
   const socHost = root.querySelector<HTMLElement>('#soc');
   const profHost = root.querySelector<HTMLElement>('#prof');
   const stickEl = root.querySelector<HTMLElement>('#stick');
   const knobEl = root.querySelector<HTMLElement>('#knob');
+  const ghostEl = root.querySelector<HTMLElement>('#ghost');
+  const ghostMe = root.querySelector<HTMLElement>('#ghostMe');
+  const ghostBot = root.querySelector<HTMLElement>('#ghostBot');
+  const ghostLbl = root.querySelector<HTMLElement>('#ghostLbl');
 
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
-    !seaHost || !aucHost || !socHost || !profHost || !stickEl || !knobEl
+    !seaHost || !aucHost || !liveHost || !socHost || !profHost ||
+    !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -175,6 +201,7 @@ export function mountApp(root: HTMLElement): void {
   let cdxOpen = false;
   let seaOpen = false;
   let aucOpen = false;
+  let liveOpen = false;
   let socOpen = false;
   let profOpen = false;
   let overlayKind: OverlayKind = 'none';
@@ -183,11 +210,12 @@ export function mountApp(root: HTMLElement): void {
   let joy: Joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
   let passPending: { score: number; heroId: string; seed: number } | null = null;
   let pendingCampaign: { chapter: number; node: number } | null = null;
+  let liveRoom: LiveRoom | null = null;
 
   function anyPanel(): boolean {
     return (
       adminOpen || treeOpen || camOpen || ecoOpen || achOpen ||
-      cdxOpen || seaOpen || aucOpen || socOpen || profOpen
+      cdxOpen || seaOpen || aucOpen || liveOpen || socOpen || profOpen
     );
   }
 
@@ -245,6 +273,8 @@ export function mountApp(root: HTMLElement): void {
       showHub();
     },
   });
+
+  let live: ReturnType<typeof mountLive> | null = null;
 
   const soc = mountSocial(socHost, {
     onClose: () => {
@@ -311,6 +341,7 @@ export function mountApp(root: HTMLElement): void {
     fx.clear();
     resetAudio();
     kfEl!.innerHTML = '';
+    ghostEl!.style.display = 'none';
   }
 
   function startRun(
@@ -336,6 +367,9 @@ export function mountApp(root: HTMLElement): void {
     paused = false;
     setOverlay('none');
     kfEl!.style.display = 'flex';
+    if (liveRoom) {
+      ghostEl!.style.display = 'block';
+    }
   }
 
   let treeMount: ReturnType<typeof mountTree> | null = null;
@@ -470,6 +504,35 @@ export function mountApp(root: HTMLElement): void {
     auc.open();
   }
 
+  function openLive(): void {
+    liveOpen = true;
+    setOverlay('none');
+    liveHost!.hidden = false;
+    live = mountLive(liveHost!, {
+      onStart: (room) => {
+        liveOpen = false;
+        live = null;
+        liveHost!.hidden = true;
+        liveHost!.innerHTML = '';
+        liveRoom = room;
+        const me = repo.state.player;
+        const side = mySide(room, me.id);
+        if (side === 'guest') {
+          liveStore.join(room.id, me.id, me.nick);
+        }
+        startRun(room.modeId, { seed: room.seed });
+      },
+      onClose: () => {
+        liveOpen = false;
+        live = null;
+        liveHost!.hidden = true;
+        liveHost!.innerHTML = '';
+        showHub();
+      },
+    });
+    live.open();
+  }
+
   function openSocial(): void {
     socOpen = true;
     setOverlay('none');
@@ -589,6 +652,7 @@ export function mountApp(root: HTMLElement): void {
          <button class="btn ghost" id="openCdx">Опись${codexOpen}</button>
          <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
          <button class="btn ghost" id="openAuc">Аукцион</button>
+         <button class="btn ghost" id="openLive">Канал</button>
          <button class="btn ghost" id="openSea">Сезон</button>
          <button class="btn ghost" id="openSoc">Связи</button>
        </div>
@@ -646,6 +710,10 @@ export function mountApp(root: HTMLElement): void {
       if (!guardOk()) return;
       openAuction();
     });
+    overlay!.querySelector<HTMLButtonElement>('#openLive')?.addEventListener('click', () => {
+      if (!guardOk()) return;
+      openLive();
+    });
     overlay!.querySelector<HTMLButtonElement>('#openSea')?.addEventListener('click', () => {
       if (!guardOk()) return;
       openSeason();
@@ -670,6 +738,7 @@ export function mountApp(root: HTMLElement): void {
         const mode = MODES.find((m) => m.id === id);
         if (!mode || !modeUnlocked(mode, progress())) return;
         passPending = null;
+        liveRoom = null;
         startRun(id);
       });
     });
@@ -699,6 +768,7 @@ export function mountApp(root: HTMLElement): void {
       if (!guardOk()) return;
       state = null;
       paused = false;
+      liveRoom = null;
       showHub();
     });
   }
@@ -734,6 +804,19 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
+  function liveSummaryHtml(): string {
+    if (!liveRoom) return '';
+    const me = repo.state.player;
+    const side = mySide(liveRoom, me.id) ?? 'host';
+    const myScore = side === 'host' ? liveRoom.hostScore : liveRoom.guestScore;
+    const oppScore = side === 'host' ? liveRoom.guestScore : liveRoom.hostScore;
+    const bot = botTarget(liveRoom);
+    const win = winnerOf(liveRoom);
+    return `<div class="sub">канал: ты <b>${myScore}</b> · соперник <b>${
+      oppScore || bot
+    }</b>${win ? ' · ' + (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : ''}</div>`;
+  }
+
   function showResult(s: RunState): void {
     const r = runResult(s);
     const mode = MODES.find((m) => m.id === s.modeId);
@@ -741,6 +824,19 @@ export function mountApp(root: HTMLElement): void {
 
     if (lastCommitted !== s) {
       lastCommitted = s;
+
+      if (liveRoom) {
+        const me = repo.state.player;
+        const side = mySide(liveRoom, me.id) ?? 'host';
+        const updated = liveStore.record(liveRoom.id, side, r.score);
+        if (updated) {
+          liveRoom = updated;
+          const myScore = side === 'host' ? updated.hostScore : updated.guestScore;
+          const botScore = botTarget(updated);
+          liveStore.pushHistory(updated, myScore, botScore, myScore >= botScore);
+        }
+      }
+
       commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
     }
 
@@ -823,6 +919,7 @@ export function mountApp(root: HTMLElement): void {
        <div class="sub">${win ? T.winBody : T.loseBody}${
         r.mutator ? '<br>мутатор: ' + r.mutator : ''
       }</div>
+       ${liveSummaryHtml()}
        <div class="sub">в описи: <b>${w.bits}</b> бит · <b>${w.impulse}</b> импульсов</div>
        <div class="sub">сезон: <b>${seaCur}</b> ${seaName}</div>
        <div class="row">
@@ -832,7 +929,8 @@ export function mountApp(root: HTMLElement): void {
     );
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
       if (!guardOk()) return;
-      state = createRun(Math.floor(Math.random() * 1e9), s.modeId, {
+      const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
+      state = createRun(seed, s.modeId, {
         heroId: s.heroId,
         lastRun: s.taken,
         bonusOps: s.treeOps,
@@ -842,10 +940,12 @@ export function mountApp(root: HTMLElement): void {
       lastCommitted = null;
       setOverlay('none');
       kfEl!.style.display = 'flex';
+      if (liveRoom) ghostEl!.style.display = 'block';
     });
     overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
       if (!guardOk()) return;
       state = null;
+      liveRoom = null;
       showHub();
     });
   }
@@ -940,6 +1040,24 @@ export function mountApp(root: HTMLElement): void {
     s.events.length = 0;
   }
 
+  function updateGhost(s: RunState): void {
+    if (!liveRoom) {
+      ghostEl!.style.display = 'none';
+      return;
+    }
+    const mode = MODE_BY_ID.get(s.modeId);
+    const dur = mode?.durationSec ?? 180;
+    const bot = botScoreAt(liveRoom, s.t, dur);
+    const target = Math.max(botTarget(liveRoom), 1);
+    const mePct = Math.min(100, (s.score / target) * 100);
+    const botPct = Math.min(100, (bot / target) * 100);
+
+    ghostEl!.style.display = 'block';
+    ghostMe!.style.width = `${mePct.toFixed(1)}%`;
+    ghostBot!.style.left = `${botPct.toFixed(1)}%`;
+    ghostLbl!.textContent = `ты ${s.score} · призрак ${bot} · цель ${target}`;
+  }
+
   function cosmeticPass(s: RunState, now: number, shake: Shake): void {
     const w = canvas!.clientWidth;
     const h = canvas!.clientHeight;
@@ -984,6 +1102,7 @@ export function mountApp(root: HTMLElement): void {
     const left = Math.max(0, Math.round(total - s.t));
     const hpPct = Math.max(0, Math.min(100, Math.round((s.player.hp / s.player.stats.hp) * 100)));
     const bossTag = s.bossId ? '<span class="chip warn">надзиратель</span>' : '';
+    const liveTag = liveRoom ? '<span class="chip season">канал</span>' : '';
     const combo = visual.combo;
     const comboTag = combo >= 5 ? `<span class="chip combo">×${combo}</span>` : '';
 
@@ -993,6 +1112,7 @@ export function mountApp(root: HTMLElement): void {
         <span class="chip">биты <b>${s.bits}</b></span>
         <span class="chip">${left} с</span>
         ${bossTag}
+        ${liveTag}
         ${comboTag}
       </div>
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>`;
@@ -1033,6 +1153,9 @@ export function mountApp(root: HTMLElement): void {
     if (state && playing) {
       cosmeticPass(state, now, shake);
       drawChrome(ctx!, state, canvas!.clientWidth, canvas!.clientHeight);
+      updateGhost(state);
+    } else if (!liveRoom) {
+      ghostEl!.style.display = 'none';
     }
 
     if (state && !anyPanel()) {
