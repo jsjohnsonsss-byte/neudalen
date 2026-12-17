@@ -1,0 +1,66 @@
+[
+  { "id": "boss_panic_core", "name": "Ядро Паники", "chapter": 1, "family": "admin", "hp": 900, "radius": 46, "color": "#FF2E88", "form": { "symmetry": 8, "jitter": 6, "spikes": 8, "spin": 0.6 },
+    "phases": [ { "hpFraction": 1, "attacks": ["pulse_ring", "spawn_worms"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["pulse_ring", "beam_cross"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["beam_sweep", "panic_wave"], "arenaMod": "shrink" } ],
+    "weakPoint": { "zone": "core", "windowMs": 1400, "multiplier": 2.5 }, "telegraph": { "windupMs": 900, "vfx": "red_ring" },
+    "reward": { "items": ["art_warden_veil"], "bits": 250, "unlocks": ["mode_race"] }, "intro": ["Целостность 61%. Ошибка не исправлена.", "Она называет себя ядром."] },
+
+  { "id": "boss_overflow", "name": "Переполнение", "chapter": 2, "family": "garbage", "hp": 1150, "radius": 52, "color": "#8A7BFF", "form": { "symmetry": 12, "jitter": 26, "spikes": 12, "spin": 0.2 },
+    "phases": [ { "hpFraction": 1, "attacks": ["grow_burst", "arena_shrink"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["grow_burst", "pulse_ring"], "arenaMod": "shrink" }, { "hpFraction": 0.3, "attacks": ["panic_wave", "grow_burst"], "arenaMod": "shrink" } ],
+    "weakPoint": { "zone": "bottom", "windowMs": 1200, "multiplier": 2.2 }, "telegraph": { "windupMs": 1000, "vfx": "swell" },
+    "reward": { "items": ["art_rust_water"], "bits": 320, "unlocks": ["mode_pressure"] }, "intro": ["Буфер переполнен. Сброс невозможен.", "Оно растёт, пожирая собственный мусор."] },
+
+  { "id": "boss_root", "name": "Корень", "chapter": 3, "family": "cryptid", "hp": 1400, "radius": 50, "color": "#9AA7B8", "form": { "symmetry": 10, "jitter": 16, "spikes": 10, "spin": 0.1 },
+    "phases": [ { "hpFraction": 1, "attacks": ["steal_upgrade", "root_grab"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["root_grab", "spawn_worms"], "arenaMod": null }, { "hpFraction": 0.3, "attacks": ["steal_upgrade", "root_grab", "panic_wave"], "arenaMod": "dark" } ],
+    "weakPoint": { "zone": "root", "windowMs": 1600, "multiplier": 2.0 }, "telegraph": { "windupMs": 1100, "vfx": "vines" },
+    "reward": { "items": ["art_first_word"], "bits": 400, "unlocks": ["mode_dark"] }, "intro": ["Права уровня системы. Запись старше тебя.", "Он забирает то, что ты собрал."] },
+
+  { "id": "boss_warden_dog", "name": "Сторожевой Пёс", "chapter": 4, "family": "bots", "hp": 1600, "radius": 44, "color": "#E8C46A", "form": { "symmetry": 6, "jitter": 20, "spikes": 6, "spin": 0.8 },
+    "phases": [ { "hpFraction": 1, "attacks": ["timer_dash", "cone_burst"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["timer_dash", "beam_sweep"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["cone_burst", "timer_dash", "shard_volley"], "arenaMod": null } ],
+    "weakPoint": { "zone": "back", "windowMs": 1000, "multiplier": 2.4 }, "telegraph": { "windupMs": 850, "vfx": "timer" },
+    "reward": { "items": ["art_warden_veil"], "bits": 450, "unlocks": ["mode_node"] }, "intro": ["Сторож не спит с момента сбоя.", "Он считает до твоей ошибки."] },
+
+  { "id": "boss_cold_vault", "name": "Холодное Хранилище", "chapter": 5, "family": "firewall", "hp": 1780, "radius": 54, "color": "#4C7DFF", "form": { "symmetry": 12, "jitter": 14, "spikes": 12, "spin": 0.05 },
+    "phases": [ { "hpFraction": 1, "attacks": ["freeze_arena", "shard_volley"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["shard_volley", "freeze_arena"], "arenaMod": "ice" }, { "hpFraction": 0.3, "attacks": ["freeze_arena", "beam_sweep"], "arenaMod": "ice" } ],
+    "weakPoint": { "zone": "crack", "windowMs": 1500, "multiplier": 2.3 }, "telegraph": { "windupMs": 1200, "vfx": "frost" },
+    "reward": { "items": ["art_rust_water"], "bits": 500, "unlocks": ["mode_chase"] }, "intro": ["Архив закрыт на ключ, которого нет.", "Внутри всё ещё что-то дышит."] },
+
+  { "id": "boss_legacy", "name": "Наследие", "chapter": 6, "family": "cryptid", "hp": 1950, "radius": 48, "color": "#9AA7B8", "form": { "symmetry": 8, "jitter": 6, "spikes": 8, "spin": 0.3 },
+    "phases": [ { "hpFraction": 1, "attacks": ["mirror_copy", "pulse_ring"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["mirror_copy", "invert_controls"], "arenaMod": null }, { "hpFraction": 0.3, "attacks": ["mirror_copy", "purge_items", "panic_wave"], "arenaMod": "deform" } ],
+    "weakPoint": { "zone": "center", "windowMs": 1300, "multiplier": 2.0 }, "telegraph": { "windupMs": 1000, "vfx": "mirror" },
+    "reward": { "items": ["art_first_word"], "bits": 560, "unlocks": ["mode_raid"] }, "intro": ["Оно не признаёт новых записей.", "Только те, что были до тебя."] },
+
+  { "id": "boss_null_pointer", "name": "Нулевой Указатель", "chapter": 7, "family": "glitch", "hp": 1400, "radius": 36, "color": "#3FD1C1", "form": { "symmetry": 3, "jitter": 0, "spikes": 0, "spin": 0 },
+    "phases": [ { "hpFraction": 1, "attacks": ["invis_strike"], "arenaMod": "dark" }, { "hpFraction": 0.6, "attacks": ["invis_strike", "teleport_strike"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["teleport_strike", "invis_strike", "beam_cross"], "arenaMod": "dark" } ],
+    "weakPoint": { "zone": "flash", "windowMs": 700, "multiplier": 3.0 }, "telegraph": { "windupMs": 600, "vfx": "null" },
+    "reward": { "items": ["art_warden_veil"], "bits": 600, "unlocks": ["mode_mutation"] }, "intro": ["Обращение к пустоте. Ответа нет.", "Иногда ответ всё же приходит."] },
+
+  { "id": "boss_rollback", "name": "Откат", "chapter": 8, "family": "threads", "hp": 2100, "radius": 50, "color": "#39FF88", "form": { "symmetry": 8, "jitter": 18, "spikes": 8, "spin": 1.2 },
+    "phases": [ { "hpFraction": 1, "attacks": ["invert_controls", "shard_volley"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["invert_controls", "pulse_ring"], "arenaMod": "reverse" }, { "hpFraction": 0.3, "attacks": ["rotate_arena", "purge_items", "teleport_strike"], "arenaMod": "reverse" } ],
+    "weakPoint": { "zone": "mark", "windowMs": 1200, "multiplier": 2.2 }, "telegraph": { "windupMs": 950, "vfx": "rewind" },
+    "reward": { "items": ["art_rust_water"], "bits": 650, "unlocks": ["mode_duel"] }, "intro": ["Состояние откатано на две минуты назад.", "Ты помнишь больше, чем система."] },
+
+  { "id": "boss_mutual_lock", "name": "Взаимная Блокировка", "chapter": 9, "family": "threads", "hp": 2400, "radius": 46, "color": "#39FF88", "form": { "symmetry": 6, "jitter": 20, "spikes": 0, "spin": 0.9 },
+    "phases": [ { "hpFraction": 1, "attacks": ["timer_dash", "pulse_ring"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["teleport_strike", "timer_dash"], "arenaMod": null }, { "hpFraction": 0.3, "attacks": ["pulse_ring", "beam_cross", "timer_dash"], "arenaMod": "deform" } ],
+    "weakPoint": { "zone": "both", "windowMs": 1100, "multiplier": 2.1 }, "telegraph": { "windupMs": 900, "vfx": "chain" },
+    "reward": { "items": ["art_first_word"], "bits": 700, "unlocks": ["mode_archive"] }, "intro": ["Два потока держат друг друга.", "Ты между ними."] },
+
+  { "id": "boss_sandbox", "name": "Песочница", "chapter": 10, "family": "glitch", "hp": 2200, "radius": 52, "color": "#3FD1C1", "form": { "symmetry": 10, "jitter": 22, "spikes": 0, "spin": 0.4 },
+    "phases": [ { "hpFraction": 1, "attacks": ["mirror_copy", "spawn_worms"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["rewrite_build", "mirror_copy"], "arenaMod": "deform" }, { "hpFraction": 0.3, "attacks": ["rewrite_build", "purge_items", "panic_wave"], "arenaMod": "deform" } ],
+    "weakPoint": { "zone": "core", "windowMs": 1000, "multiplier": 2.3 }, "telegraph": { "windupMs": 1100, "vfx": "sand" },
+    "reward": { "items": ["art_rust_water"], "bits": 760, "unlocks": ["live_endurance"] }, "intro": ["Среда изолирована. Правила временные.", "Твой билд ей нравится."] },
+
+  { "id": "boss_refactor", "name": "Рефактор", "chapter": 11, "family": "admin", "hp": 2600, "radius": 54, "color": "#E6EDF3", "form": { "symmetry": 12, "jitter": 30, "spikes": 12, "spin": 0.7 },
+    "phases": [ { "hpFraction": 1, "attacks": ["rotate_arena", "pulse_ring"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["rotate_arena", "beam_cross"], "arenaMod": "deform" }, { "hpFraction": 0.3, "attacks": ["rewrite_build", "rotate_arena", "beam_sweep"], "arenaMod": "deform" } ],
+    "weakPoint": { "zone": "node", "windowMs": 1000, "multiplier": 2.2 }, "telegraph": { "windupMs": 1200, "vfx": "grid" },
+    "reward": { "items": ["art_first_word"], "bits": 820, "unlocks": ["live_race"] }, "intro": ["Структура перестраивается на ходу.", "Каждый узел помнит своё место."] },
+
+  { "id": "boss_gc", "name": "Сборщик Мусора", "chapter": 11, "family": "garbage", "hp": 2800, "radius": 56, "color": "#8A7BFF", "form": { "symmetry": 12, "jitter": 24, "spikes": 0, "spin": 1.4 },
+    "phases": [ { "hpFraction": 1, "attacks": ["purge_items", "spawn_worms"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["purge_items", "pulse_ring"], "arenaMod": "clean" }, { "hpFraction": 0.3, "attacks": ["purge_items", "beam_sweep", "panic_wave"], "arenaMod": "clean" } ],
+    "weakPoint": { "zone": "center", "windowMs": 900, "multiplier": 2.0 }, "telegraph": { "windupMs": 1150, "vfx": "broom" },
+    "reward": { "items": ["art_rust_water"], "bits": 880, "unlocks": ["live_boss"] }, "intro": ["Он не злой. Он выполняет задание.", "Задание: убрать тебя."] },
+
+  { "id": "boss_admin", "name": "Админ", "chapter": 12, "family": "admin", "hp": 3600, "radius": 62, "color": "#E6EDF3", "form": { "symmetry": 12, "jitter": 6, "spikes": 12, "spin": 1.0 },
+    "phases": [ { "hpFraction": 1, "attacks": ["rewrite_build", "rotate_arena"], "arenaMod": null }, { "hpFraction": 0.6, "attacks": ["invert_controls", "purge_items"], "arenaMod": "flicker" }, { "hpFraction": 0.3, "attacks": ["purge_items", "teleport_strike", "beam_sweep"], "arenaMod": "deform" } ],
+    "weakPoint": { "zone": "unknown", "windowMs": 800, "multiplier": 2.6 }, "telegraph": { "windupMs": 1300, "vfx": "cursor" },
+    "reward": { "items": ["art_first_word"], "bits": 1500, "unlocks": ["campaign_final"] }, "intro": ["Права: полные. Причина: не указана.", "Он решает, что останется."] }
+]
