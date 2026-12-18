@@ -65,6 +65,47 @@ export interface CampaignState {
   endings: string[];
 }
 
+export interface WheelState {
+  day: string;
+  used: number;
+  adUsed: number;
+  pity: number;
+  lastAt: number;
+}
+
+export interface ShopState {
+  day: string;
+  bought: Record<string, number>;
+  dealId: string;
+}
+
+export interface LotteryTicket {
+  number: number;
+  at: number;
+  verified: boolean;
+}
+
+export interface LotteryDraw {
+  week: string;
+  number: number;
+  payout: number;
+  matched: number;
+}
+
+export interface LotteryState {
+  week: string;
+  adMarks: number;
+  tickets: LotteryTicket[];
+  draws: LotteryDraw[];
+  lastClaimAt: number;
+}
+
+export interface VipState {
+  tierId: string;
+  until: number;
+  purchasedAt: number;
+}
+
 export interface SaveState {
   v: number;
   player: Player;
@@ -75,5 +116,11 @@ export interface SaveState {
   prog: Progression;
   campaign: CampaignState;
   stats: Record<string, number>;
+  achieved: string[];
+  wheel: WheelState;
+  shop: ShopState;
+  lottery: LotteryState;
+  vip: VipState;
+  bossKills: number;
   createdAt: number;
 }
