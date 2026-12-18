@@ -401,7 +401,7 @@ export interface AmpTemplate {
     chainStep: number;
     fallbackBits: number;
   };
-  chest: { eliteChance: number; bossChance: number; doubleChance?: number };
+  chest: { eliteChance: number; bossChance: number; doubleChance: number };
 }
 
 export interface LightParams {
@@ -460,6 +460,8 @@ export interface Reward {
   id?: string;
 }
 
+export type AchievementKind = 'chain' | 'secret' | 'milestone';
+
 export interface AchievementDef {
   id: string;
   category: string;
@@ -470,10 +472,10 @@ export interface AchievementDef {
   stat: string;
   gte: number;
   rewards: Reward[];
-  requires?: string[];
-  hint?: string;
-  rewardBits?: number;
-  kind?: 'chain' | 'secret' | 'milestone';
+  requires: string[];
+  hint: string;
+  rewardBits: number;
+  kind: AchievementKind;
 }
 
 export interface AchievementCategoryTpl {
@@ -482,13 +484,13 @@ export interface AchievementCategoryTpl {
   stat: string;
   count: number;
   steps: number[];
-  base?: number;
-  growth?: number;
-  words?: string[];
-  hidden?: boolean;
-  hint?: string;
-  rewards?: Reward[];
-  rewardBits?: number;
+  base: number;
+  growth: number;
+  words: string[];
+  hidden: boolean;
+  hint: string;
+  rewards: Reward[];
+  rewardBits: number;
 }
 
 export interface AchievementSecretTpl {
@@ -497,8 +499,8 @@ export interface AchievementSecretTpl {
   stat: string;
   gte: number;
   rewards: Reward[];
-  hint?: string;
-  rewardBits?: number;
+  hint: string;
+  rewardBits: number;
 }
 
 export interface AchievementMilestoneTpl {
@@ -506,17 +508,17 @@ export interface AchievementMilestoneTpl {
   name: string;
   chapter: number;
   rewards: Reward[];
-  hint?: string;
-  rewardBits?: number;
+  hint: string;
+  rewardBits: number;
 }
 
 export interface AchievementTemplate {
   categories: AchievementCategoryTpl[];
-  hidden?: AchievementSecretTpl[];
-  secrets?: AchievementSecretTpl[];
+  hidden: AchievementSecretTpl[];
+  secrets: AchievementSecretTpl[];
   milestones: AchievementMilestoneTpl[];
-  words?: Record<string, string[]>;
-  defaults?: Record<string, unknown>;
+  words: Record<string, string[]>;
+  defaults: Record<string, unknown>;
 }
 
 export interface StatusDef {
@@ -525,40 +527,40 @@ export interface StatusDef {
   cluster: string;
   index: number;
   name: string;
-  condition?: Record<string, unknown>;
+  condition: Record<string, unknown>;
   visibleIn: string[];
-  hint?: string;
+  hint: string;
 }
 
 export interface StatusStepTpl {
   id: string;
   name: string;
   gte: number;
-  words?: string[];
-  hint?: string;
+  words: string[];
+  hint: string;
 }
 
 export interface StatusClusterTpl {
   id: string;
   name: string;
   steps: (number | StatusStepTpl)[];
-  stat?: string;
-  base?: number;
-  growth?: number;
-  words?: string[];
+  stat: string;
+  base: number;
+  growth: number;
+  words: string[];
 }
 
 export interface StatusRankTpl {
   rank: number;
   name: string;
-  visibleIn?: string[];
+  visibleIn: string[];
   clusters: StatusClusterTpl[];
 }
 
 export interface StatusTemplate {
   ranks: StatusRankTpl[];
-  words?: Record<string, string[]>;
-  defaults?: Record<string, unknown>;
+  words: Record<string, string[]>;
+  defaults: Record<string, unknown>;
 }
 
 export interface ArtifactTierRow {
@@ -620,20 +622,20 @@ export interface WheelSlot {
   id: string;
   weight: number;
   type: WheelPrizeType;
-  amount?: number;
-  itemId?: string;
-  hours?: number;
+  amount: number;
+  itemId: string;
+  hours: number;
   evBits: number;
-  label?: string;
+  label: string;
 }
 
 export interface WheelDef {
-  id?: string;
-  name?: string;
+  id: string;
+  name: string;
   dailyCap: number;
   freeSpins: number;
   adSpins: number;
-  cooldownMin?: number;
+  cooldownMin: number;
   pitySlot: string;
   pityAfter: number;
   slots: WheelSlot[];
@@ -641,11 +643,11 @@ export interface WheelDef {
 
 export interface VipTier {
   id: string;
+  name: string;
   hours: number;
   priceKeys: number;
-  priceBits?: number;
+  priceBits: number;
   perks: string[];
-  name?: string;
 }
 
 export interface VipDef {
@@ -656,22 +658,22 @@ export interface VipDef {
 
 export interface ShopEntry {
   id: string;
+  name: string;
   itemId: string;
+  section: string;
   priceBits: number;
   priceKeys: number;
-  section?: string;
-  dailyLimit?: number;
-  stock?: number;
-  rotateEveryDays?: number;
-  weight?: number;
-  name?: string;
+  limitPerDay: number;
+  rotateEveryDays: number;
+  weight: number;
 }
 
 export interface ShopDef {
   entries: ShopEntry[];
-  rotationDays?: number;
-  maxPerSection?: number;
-  sections?: string[];
+  dailyDiscount: number;
+  rotationDays: number;
+  maxPerSection: number;
+  sections: string[];
 }
 
 export interface LotteryDef {
@@ -685,6 +687,6 @@ export interface LotteryDef {
   splitFour: number;
   splitThree: number;
   poolBits: number;
-  drawWeekday?: number;
-  reserveShare?: number;
+  drawWeekday: number;
+  reserveShare: number;
 }
