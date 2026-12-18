@@ -1,6 +1,7 @@
 import { getRepo } from './index';
 import { uuid } from './code';
 import { earnSeason } from '../sim/seasonRuntime';
+import { track } from '../sim/analytics';
 import type { RunResult } from '../sim/run';
 
 export interface CommitResult {
@@ -38,14 +39,13 @@ export function commitRun(
     mutator: r.mutator,
     heroId: r.heroId,
     nodeId: r.campaignNodeId,
-    bossId: r.bossId,
+    syn: r.syn ? [...r.syn] : [],
     at: Date.now(),
   });
 
-  repo.creditFamilyKills(r.familyKills);
-
   if (carried && bits > 0) repo.credit('bits', bits, 'run');
-  if (carried) repo.credit('impulse', Math.max(10, Math.round(r.score / 40)), 'run');
+  const impulse = carried ? Math.max(10, Math.round(r.score / 40)) : 0;
+  if (impulse > 0) repo.credit('impulse', impulse, 'run');
 
   let advanced = false;
   if (carried && advance && r.campaignNodeId) {
@@ -55,6 +55,8 @@ export function commitRun(
 
   const bossKill = carried && r.bossId ? 1 : 0;
   const seasonGain = earnSeason(1, bossKill);
+
+  track('run_end', r.score, `${meta.mode}:${r.status}`);
 
   return { carried, bits, total: repo.wallet().bits, advanced, seasonGain };
 }
