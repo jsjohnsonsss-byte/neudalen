@@ -14,7 +14,7 @@ import {
 import { cardEffectLine, cardKind } from '../sim/cardText';
 import { equippedDef, type Equipped } from '../sim/cosmetics';
 import { WEAPON_BY_ID, weaponForHero, weaponGlyph } from '../sim/weapons';
-import { ampOf, AMP_TPL } from '../sim/amps';
+import { ampOf } from '../sim/amps';
 import { effectFor } from '../sim/weaponEffects';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
@@ -47,15 +47,7 @@ import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/au
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode } from '../sim/types';
 
-interface Joy {
-  id: number;
-  ox: number;
-  oy: number;
-  x: number;
-  y: number;
-  active: boolean;
-}
-
+interface Joy { id: number; ox: number; oy: number; x: number; y: number; active: boolean }
 type OverlayKind = 'hub' | 'draft' | 'result' | 'pause' | 'none';
 
 const STICK_RADIUS = 44;
@@ -63,15 +55,8 @@ const KF_LIFE_MS = 4200;
 const KF_MAX = 4;
 
 const FAMILY_LABEL: Record<string, string> = {
-  malware: 'вирус',
-  garbage: 'мусор',
-  daemons: 'демон',
-  threads: 'поток',
-  bots: 'бот',
-  firewall: 'фаервол',
-  glitch: 'глюк',
-  cryptid: 'архив',
-  admin: 'админ',
+  malware: 'вирус', garbage: 'мусор', daemons: 'демон', threads: 'поток',
+  bots: 'бот', firewall: 'фаервол', glitch: 'глюк', cryptid: 'архив', admin: 'админ',
 };
 
 function injectStyle(): void {
@@ -79,7 +64,7 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'appExt';
   st.textContent = `
-  .kf{position:absolute;right:12px;top:calc(118px + env(safe-area-inset-top));width:164px;
+  .kf{position:absolute;right:12px;top:calc(112px + env(safe-area-inset-top));width:164px;
     z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
   .kfRow{display:inline-flex;align-items:baseline;gap:6px;font-size:10px;padding:4px 9px;
     border-radius:9px;background:rgba(12,17,25,.82);border:1px solid var(--line-soft);
@@ -87,35 +72,29 @@ function injectStyle(): void {
   .kfRow .fam{color:var(--txt-mute);font-size:9px}
   .kfRow.boss{border-color:rgba(255,198,92,.6);color:var(--warn)}
   .kfRow.out{opacity:0;transition:opacity .35s ease}
-
   .ghost{position:absolute;left:16px;right:16px;z-index:5;
-    top:calc(104px + env(safe-area-inset-top));pointer-events:none}
+    top:calc(150px + env(safe-area-inset-top));pointer-events:none}
   .ghostTrack{position:relative;height:6px;border-radius:4px;background:rgba(30,42,58,.9);
     border:1px solid var(--line-soft);overflow:hidden}
   .ghostTrack i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#25B96E,#46F090)}
   .ghostTrack b{position:absolute;top:-2px;width:3px;height:10px;background:var(--warn);border-radius:2px}
   .ghostLbl{margin-top:4px;font-size:10px;color:var(--txt-mute)}
-
   .wStrip{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:2px}
   .wSlot{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:3px 8px;
-    border-radius:8px;background:rgba(12,17,25,.8);border:1px solid var(--line-soft);
-    color:var(--txt-mute)}
+    border-radius:8px;background:rgba(12,17,25,.8);border:1px solid var(--line-soft);color:var(--txt-mute)}
   .wSlot b{color:var(--ok);font-weight:600}
   .wSlot.eff{border-color:rgba(108,140,255,.4);color:var(--combo)}
   .wSlot .ic{font-size:12px;line-height:1}
-
-  .loot{position:absolute;left:14px;right:14px;z-index:6;bottom:calc(96px + env(safe-area-inset-bottom));
+  .loot{position:absolute;left:14px;right:14px;z-index:5;bottom:calc(104px + env(safe-area-inset-bottom));
     display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .lootRow{font-size:11px;padding:7px 12px;border-radius:12px;
     background:rgba(12,17,25,.92);border:1px solid rgba(70,240,144,.4);color:var(--ok)}
-
   .pcTop{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
   .pcTop .n{font-size:14px}
   .pcRar{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-mute)}
   .pcEff{font-size:11px;color:var(--ok);line-height:1.5;background:rgba(70,240,144,.07);
     border:1px solid rgba(70,240,144,.22);border-radius:10px;padding:7px 10px;margin-top:2px}
   .pcTag{font-size:9px;letter-spacing:.06em;color:var(--txt-mute);margin-top:2px}
-  .pcFlav{font-size:10px;color:var(--txt-dim);line-height:1.45;margin-top:4px;font-style:italic}
   `;
   document.head.appendChild(st);
 }
@@ -142,7 +121,7 @@ export function mountApp(root: HTMLElement): void {
       <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
       <button class="round" id="mute" aria-label="звук">♪</button>
       <button class="round" id="pause" aria-label="пауза">II</button>
-      <button class="round" id="exit" style="display:none" aria-label="выйти">выход</button>
+      <button class="round" id="exit" aria-label="выход">выход</button>
       <button class="round" id="skill" disabled>—</button>
       <div class="overlay" id="overlay"></div>
       <div id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
@@ -194,8 +173,8 @@ export function mountApp(root: HTMLElement): void {
   if (
     !canvas || !hud || !kfEl || !lootEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !exitBtn || !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
-    !seaHost || !aucHost || !liveHost || !socHost || !profHost || !modesHost ||
-    !heroesHost || !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
+    !seaHost || !aucHost || !liveHost || !socHost || !profHost || !modesHost || !heroesHost ||
+    !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -237,6 +216,38 @@ export function mountApp(root: HTMLElement): void {
     );
   }
 
+  /* единственное место, где решается видимость плавающих кнопок */
+  function syncControls(): void {
+    const playing = !!state && !anyPanel() && overlayKind === 'none' && !paused;
+    pauseBtn!.style.display = playing ? 'grid' : 'none';
+    muteBtn!.style.display = playing ? 'grid' : 'none';
+    skillEl.style.display = playing ? 'grid' : 'none';
+    exitBtn!.style.display = playing ? 'grid' : 'none';
+    if (!playing) {
+      stickEl!.style.display = 'none';
+      joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
+    }
+  }
+
+  function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
+    overlayKind = kind;
+    guardUntil = performance.now() + Math.max(0, guardMs);
+
+    if (kind === 'none') {
+      overlay!.classList.add('hidden');
+      overlay!.innerHTML = '';
+      stickEl!.style.display = 'none';
+      kfEl!.style.display = state && !anyPanel() ? 'flex' : 'none';
+    } else {
+      overlay!.classList.remove('hidden');
+      overlay!.innerHTML = html;
+      stickEl!.style.display = 'none';
+      kfEl!.style.display = 'none';
+      overlay!.scrollTop = 0;
+    }
+    syncControls();
+  }
+
   const admin = mountAdmin(adminHost, {
     onClose: () => {
       adminOpen = false;
@@ -271,12 +282,10 @@ export function mountApp(root: HTMLElement): void {
 
   function artifactFamilies(): string[] {
     const me = repo.state.player.id;
-    const out = new Set<string>();
     const map: Record<string, string> = {
-      art_warden_veil: 'firewall',
-      art_rust_water: 'garbage',
-      art_first_word: 'cryptid',
+      art_warden_veil: 'firewall', art_rust_water: 'garbage', art_first_word: 'cryptid',
     };
+    const out = new Set<string>();
     for (const it of repo.state.items) {
       if (it.ownerId !== me) continue;
       const fam = map[it.defId];
@@ -301,26 +310,6 @@ export function mountApp(root: HTMLElement): void {
     if (which === 'prof') { profOpen = false; prof = null; profHost!.hidden = true; profHost!.innerHTML = ''; }
     if (which === 'modes') { modesOpen = false; modesPanel = null; modesHost!.hidden = true; modesHost!.innerHTML = ''; }
     if (which === 'heroes') { heroesOpen = false; heroesPanel = null; heroesHost!.hidden = true; heroesHost!.innerHTML = ''; }
-  }
-
-  function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
-    overlayKind = kind;
-    guardUntil = performance.now() + Math.max(0, guardMs);
-    const inRun = !!state && !anyPanel();
-    exitBtn!.style.display = inRun && kind !== 'none' ? 'none' : inRun ? 'grid' : 'none';
-
-    if (kind === 'none') {
-      overlay!.classList.add('hidden');
-      overlay!.innerHTML = '';
-      stickEl!.style.display = 'none';
-      kfEl!.style.display = state ? 'flex' : 'none';
-      return;
-    }
-    overlay!.classList.remove('hidden');
-    overlay!.innerHTML = html;
-    stickEl!.style.display = 'none';
-    kfEl!.style.display = 'none';
-    overlay!.scrollTop = 0;
   }
 
   function guardOk(): boolean {
@@ -383,8 +372,8 @@ export function mountApp(root: HTMLElement): void {
     paused = false;
     setOverlay('none');
     kfEl!.style.display = 'flex';
-    exitBtn!.style.display = 'grid';
     if (liveRoom) ghostEl!.style.display = 'block';
+    syncControls();
   }
 
   function leaveToHub(): void {
@@ -393,15 +382,29 @@ export function mountApp(root: HTMLElement): void {
     liveRoom = null;
     passPending = null;
     ghostEl!.style.display = 'none';
-    exitBtn!.style.display = 'none';
     setOverlay('none');
     showHub();
   }
 
-  function openTree(): void {
-    treeOpen = true;
+  function openPanel(kind: 'tree' | 'cam' | 'eco' | 'ach' | 'cdx' | 'sea' | 'auc' | 'live' | 'soc' | 'prof' | 'modes' | 'heroes'): void {
+    if (kind === 'tree') treeOpen = true;
+    if (kind === 'cam') camOpen = true;
+    if (kind === 'eco') ecoOpen = true;
+    if (kind === 'ach') achOpen = true;
+    if (kind === 'cdx') cdxOpen = true;
+    if (kind === 'sea') seaOpen = true;
+    if (kind === 'auc') aucOpen = true;
+    if (kind === 'live') liveOpen = true;
+    if (kind === 'soc') socOpen = true;
+    if (kind === 'prof') profOpen = true;
+    if (kind === 'modes') modesOpen = true;
+    if (kind === 'heroes') heroesOpen = true;
     setOverlay('none');
-    exitBtn!.style.display = 'none';
+    syncControls();
+  }
+
+  function openTree(): void {
+    openPanel('tree');
     treeHost!.hidden = false;
     treeMount = mountTree(treeHost!, {
       tree: TREE as TreeData,
@@ -433,9 +436,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openCampaign(): void {
-    camOpen = true;
-    setOverlay('none');
-    exitBtn!.style.display = 'none';
+    openPanel('cam');
     camHost!.hidden = false;
     camMount = mountCampaign(camHost!, {
       data: CAMPAIGN,
@@ -470,9 +471,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openModes(): void {
-    modesOpen = true;
-    setOverlay('none');
-    exitBtn!.style.display = 'none';
+    openPanel('modes');
     modesHost!.hidden = false;
     modesPanel = mountModes(modesHost!, {
       onStart: (modeId) => { closePanel('modes'); liveRoom = null; startRun(modeId); },
@@ -482,9 +481,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openHeroes(): void {
-    heroesOpen = true;
-    setOverlay('none');
-    exitBtn!.style.display = 'none';
+    openPanel('heroes');
     heroesHost!.hidden = false;
     heroesPanel = mountHeroes(heroesHost!, {
       current: heroId,
@@ -494,17 +491,15 @@ export function mountApp(root: HTMLElement): void {
     heroesPanel.open();
   }
 
-  function openEconomy(): void { ecoOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; ecoHost!.hidden = false; eco.open(); }
-  function openAchievements(): void { achOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; achHost!.hidden = false; ach.open(); }
-  function openCodex(): void { cdxOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; cdxHost!.hidden = false; cdx.open(); }
-  function openSeason(): void { seaOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; seaHost!.hidden = false; sea.open(); }
-  function openAuction(): void { aucOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; aucHost!.hidden = false; auc.open(); }
-  function openSocial(): void { socOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; socHost!.hidden = false; soc.open(); }
+  function openEconomy(): void { openPanel('eco'); ecoHost!.hidden = false; eco.open(); }
+  function openAchievements(): void { openPanel('ach'); achHost!.hidden = false; ach.open(); }
+  function openCodex(): void { openPanel('cdx'); cdxHost!.hidden = false; cdx.open(); }
+  function openSeason(): void { openPanel('sea'); seaHost!.hidden = false; sea.open(); }
+  function openAuction(): void { openPanel('auc'); aucHost!.hidden = false; auc.open(); }
+  function openSocial(): void { openPanel('soc'); socHost!.hidden = false; soc.open(); }
 
   function openLive(): void {
-    liveOpen = true;
-    setOverlay('none');
-    exitBtn!.style.display = 'none';
+    openPanel('live');
     liveHost!.hidden = false;
     live = mountLive(liveHost!, {
       onStart: (room) => {
@@ -520,9 +515,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function openProfile(): void {
-    profOpen = true;
-    setOverlay('none');
-    exitBtn!.style.display = 'none';
+    openPanel('prof');
     profHost!.hidden = false;
     prof = mountProfile(profHost!, { heroId, onClose: () => { closePanel('prof'); showHub(); } });
     prof.open();
@@ -531,15 +524,14 @@ export function mountApp(root: HTMLElement): void {
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
-    exitBtn!.style.display = 'none';
     adminHost!.hidden = false;
     setOverlay('none');
     admin.open();
+    syncControls();
   }
 
   function showHub(): void {
     if (anyPanel()) return;
-    exitBtn!.style.display = 'none';
     const p = progress();
     const top = highestCleared(CAMPAIGN, p);
     const finished = isCampaignFinished(CAMPAIGN, p);
@@ -624,6 +616,7 @@ export function mountApp(root: HTMLElement): void {
     if (!state) return;
     const mode = MODE_BY_ID.get(state.modeId);
     const left = Math.max(0, Math.round((mode?.durationSec ?? 180) - state.t));
+    paused = true;
     setOverlay(
       'pause',
       `<div class="sheetWrap"><div class="sheet">
@@ -665,6 +658,7 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
         <div class="divider"></div>
         ${cards}
+        <div class="divider"></div>
         <button class="btn ghost" data-act="reroll" ${s.rerollsLeft > 0 ? '' : 'disabled'}>${
         s.rerollsLeft > 0 ? 'сменить предложение' : 'рероллов нет'
       }</button>
@@ -747,8 +741,6 @@ export function mountApp(root: HTMLElement): void {
         ${liveRoom ? `<div class="sheetSub">канал: твой счёт ${r.score} · призрак ${botTarget(liveRoom)}</div>` : ''}
         <button class="btn primary" data-act="again">ещё срез</button>
         <button class="btn ghost" data-act="leave">в хаб</button>
-        <div class="divider"></div>
-        <div class="sheetSub">если кнопка не сработала — крестик «выход» в левом нижнем углу работает всегда</div>
       </div></div>`,
       0
     );
@@ -765,34 +757,22 @@ export function mountApp(root: HTMLElement): void {
     ev.stopPropagation();
 
     switch (act) {
-      case 'resume':
-        paused = false;
-        setOverlay('none');
-        break;
-      case 'mute-row':
-        toggleMuted();
-        updateMuteLabel();
-        showPause();
-        break;
-      case 'leave':
-        leaveToHub();
-        break;
+      case 'resume': paused = false; setOverlay('none'); break;
+      case 'mute-row': toggleMuted(); updateMuteLabel(); showPause(); break;
+      case 'leave': leaveToHub(); break;
       case 'again': {
         if (!state) return;
         const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
         const prev = state;
         state = createRun(seed, prev.modeId, {
-          heroId: prev.heroId,
-          lastRun: prev.taken,
-          bonusOps: prev.treeOps,
-          unlockedCards: prev.unlocked,
-          artifactFamilies: artifactFamilies(),
+          heroId: prev.heroId, lastRun: prev.taken, bonusOps: prev.treeOps,
+          unlockedCards: prev.unlocked, artifactFamilies: artifactFamilies(),
         });
         resetRunVisuals();
         lastCommitted = null;
+        paused = false;
         setOverlay('none');
         kfEl!.style.display = 'flex';
-        exitBtn!.style.display = 'grid';
         if (liveRoom) ghostEl!.style.display = 'block';
         break;
       }
@@ -801,16 +781,11 @@ export function mountApp(root: HTMLElement): void {
         if (!state || !first) return;
         passPending = null;
         state = createRun(first.seed, state.modeId, { heroId: first.heroId });
-        visual.reset();
-        fx.clear();
-        resetAudio();
-        kfEl!.innerHTML = '';
-        lootEl!.innerHTML = '';
-        lastLootSeen = 0;
-        lastCommitted = null;
+        visual.reset(); fx.clear(); resetAudio();
+        kfEl!.innerHTML = ''; lootEl!.innerHTML = ''; lastLootSeen = 0;
+        lastCommitted = null; paused = false;
         setOverlay('none');
         kfEl!.style.display = 'flex';
-        exitBtn!.style.display = 'grid';
         break;
       }
       case 'pick': {
@@ -839,8 +814,7 @@ export function mountApp(root: HTMLElement): void {
       case 'live': openLive(); break;
       case 'sea': openSeason(); break;
       case 'soc': openSocial(); break;
-      default:
-        break;
+      default: break;
     }
   });
 
@@ -861,10 +835,7 @@ export function mountApp(root: HTMLElement): void {
       if (now - gateLast > 1200) gateTaps = 0;
       gateLast = now;
       gateTaps += 1;
-      if (gateTaps >= 5) {
-        gateTaps = 0;
-        openAdmin();
-      }
+      if (gateTaps >= 5) { gateTaps = 0; openAdmin(); }
     }
   });
 
@@ -872,14 +843,11 @@ export function mountApp(root: HTMLElement): void {
   overlay!.addEventListener('pointercancel', () => window.clearTimeout(holdTimer));
   overlay!.addEventListener('pointerleave', () => window.clearTimeout(holdTimer));
 
-  exitBtn.addEventListener('click', () => {
-    leaveToHub();
-  });
+  exitBtn.addEventListener('click', () => leaveToHub());
 
   pauseBtn.addEventListener('click', () => {
     if (anyPanel()) return;
     if (!state) return;
-    paused = true;
     showPause();
   });
 
@@ -901,11 +869,7 @@ export function mountApp(root: HTMLElement): void {
     stickEl!.style.left = `${e.clientX}px`;
     stickEl!.style.top = `${e.clientY}px`;
     knobEl!.style.transform = 'translate(0px, 0px)';
-    try {
-      canvas!.setPointerCapture(e.pointerId);
-    } catch {
-      /* канал ввода недоступен */
-    }
+    try { canvas!.setPointerCapture(e.pointerId); } catch { /* канал ввода */ }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -985,10 +949,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function updateGhost(s: RunState): void {
-    if (!liveRoom) {
-      ghostEl!.style.display = 'none';
-      return;
-    }
+    if (!liveRoom) { ghostEl!.style.display = 'none'; return; }
     const mode = MODE_BY_ID.get(s.modeId);
     const dur = mode?.durationSec ?? 180;
     const bot = botScoreAt(liveRoom, s.t, dur);
@@ -1050,16 +1011,16 @@ export function mountApp(root: HTMLElement): void {
     const a1 = ampOf(s.amps, w1.id);
     const eff = effectFor(w1);
     const rampTag =
-      s.ramp > 0.5 ? `<span class="wSlot eff">разгон ×${(1 + Math.min(1.2, s.ramp * eff.value)).toFixed(2)}</span>` : '';
+      s.ramp > 0.5
+        ? `<span class="wSlot eff">разгон ×${(1 + Math.min(1.2, s.ramp * eff.value)).toFixed(2)}</span>`
+        : '';
 
     hud!.innerHTML = `
       <div class="hudRow">
         <span class="chip">слой <b>${s.level}</b></span>
         <span class="chip">биты <b>${s.bits}</b></span>
         <span class="chip">${left} с</span>
-        ${bossTag}
-        ${liveTag}
-        ${comboTag}
+        ${bossTag}${liveTag}${comboTag}
       </div>
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>
       <div class="xp"><i style="width:${xpPct}%"></i></div>
@@ -1093,13 +1054,10 @@ export function mountApp(root: HTMLElement): void {
       stepRun(state, input, dt);
     }
 
-    if (state) {
-      drainEvents(state);
-      fx.update(dt);
-    }
+    if (state) { drainEvents(state); fx.update(dt); }
     visual.update(dt);
 
-    const playing = !!state && !anyPanel() && overlayKind === 'none';
+    const playing = !!state && !anyPanel() && overlayKind === 'none' && !paused;
     const shake: Shake = playing ? visual.shakeOffset() : NO_SHAKE;
 
     draw(ctx!, state, canvas!.clientWidth, canvas!.clientHeight, now, visual, shake);
