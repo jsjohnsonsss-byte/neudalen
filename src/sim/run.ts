@@ -16,6 +16,7 @@ import {
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import { pushEvent, type CombatEvent } from './events';
+import { activeSynergies } from './synergy';
 import type {
   ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, LootDrop, ModOp,
   MutatorDef, StrikeFx, WeaponDef,
@@ -39,6 +40,7 @@ export interface Enemy {
   shotCd: number;
   isBoss: boolean;
   markedMs: number;
+  slowMs: number;
 }
 
 export interface Bullet {
@@ -101,6 +103,8 @@ export interface RunState {
   loot: LootDrop[];
   resNote: string;
   ramp: number;
+  syn: string[];
+  synTimer: number;
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
@@ -142,6 +146,10 @@ const STRIKE_LIFE_MS = 1400;
 const MAX_STRIKES = 40;
 const RAMP_DECAY = 2.5;
 const MARK_MS = 2600;
+const CHAIN_RADIUS = 210;
+const FIRE_RADIUS = 130;
+const SLOW_MS = 700;
+const ICE_TICK = 0.45;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -177,8 +185,7 @@ function weapon2Of(id: string | null): WeaponDef | null {
 function primaryWeapon(s: RunState): WeaponDef | null {
   const direct = WEAPON_BY_ID.get(s.weaponId);
   if (direct) return direct;
-  const hero = heroOf(s.heroId);
-  return weaponForHero(hero);
+  return weaponForHero(heroOf(s.heroId));
 }
 
 function opsOfCards(s: RunState): ModOp[] {
@@ -189,6 +196,39 @@ function opsOfCards(s: RunState): ModOp[] {
     for (let i = 0; i < n; i++) for (const o of def.ops) ops.push(o);
   }
   return ops;
+}
+
+function takenCards(s: RunState): CardDef[] {
+  const out: CardDef[] = [];
+  for (const [id, n] of Object.entries(s.taken)) {
+    const def = CARD_BY_ID.get(id);
+    if (!def) continue;
+    for (let i = 0; i < n; i++) out.push(def);
+  }
+  return out;
+}
+
+function synergyOps(syn: string[]): ModOp[] {
+  const ops: ModOp[] = [];
+  if (syn.includes('syn_armor_regen')) {
+    ops.push({ stat: 'armor', op: 'add', value: 0.04 });
+    ops.push({ stat: 'regen', op: 'add', value: 1 });
+  }
+  if (syn.includes('syn_magnet_luck')) {
+    ops.push({ stat: 'pickup', op: 'mul', value: 1.1 });
+    ops.push({ stat: 'luck', op: 'add', value: 5 });
+  }
+  if (syn.includes('syn_swarm_area')) {
+    ops.push({ stat: 'area', op: 'mul', value: 1.08 });
+  }
+  if (syn.includes('syn_void_crit')) {
+    ops.push({ stat: 'crit', op: 'add', value: 0.03 });
+  }
+  return ops;
+}
+
+export function recomputeSynergies(s: RunState): void {
+  s.syn = activeSynergies(takenCards(s)).map((x) => x.id);
 }
 
 function baseOf(s: RunState): Stats {
@@ -208,7 +248,14 @@ function activeOps(s: RunState): ModOp[] {
 }
 
 export function refreshStats(s: RunState): void {
-  const ops = [...passiveOps(s), ...s.treeOps, ...opsOfCards(s), ...activeOps(s)];
+  recomputeSynergies(s);
+  const ops = [
+    ...passiveOps(s),
+    ...s.treeOps,
+    ...opsOfCards(s),
+    ...synergyOps(s.syn),
+    ...activeOps(s),
+  ];
   const prevMax = s.player.stats.hp;
   s.player.stats = resolveStats(baseOf(s), ops);
   const diff = s.player.stats.hp - prevMax;
@@ -277,6 +324,8 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     loot: [],
     resNote: res.note,
     ramp: 0,
+    syn: [],
+    synTimer: 0,
     enemies: [],
     bullets: [],
     pickups: [],
@@ -419,6 +468,7 @@ function pushEnemy(
     shotCd: 600,
     isBoss,
     markedMs: 0,
+    slowMs: 0,
   });
   return uid;
 }
@@ -478,7 +528,8 @@ function spawnEnemy(s: RunState): void {
 
 function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
   const b = e.behavior;
-  const baseSpeed = e.def.speed * b.speedMul * (s.mutator?.speedMul ?? 1);
+  const slowK = e.slowMs > 0 ? 0.45 : 1;
+  const baseSpeed = e.def.speed * b.speedMul * (s.mutator?.speedMul ?? 1) * slowK;
   const dx = s.player.x - e.x;
   const dy = s.player.y - e.y;
   const d = Math.hypot(dx, dy) || 0.0001;
@@ -567,6 +618,13 @@ function weaponChainFlat(s: RunState, w: WeaponDef): number {
   return w.chain + ampChain(a.special) + res.chain;
 }
 
+function applyBurn(e: Enemy, value: number, ms: number): void {
+  e.status = {
+    burnMs: Math.max(e.status?.burnMs ?? 0, ms),
+    burnValue: Math.max(e.status?.burnValue ?? 0, Math.max(1, Math.round(value))),
+  };
+}
+
 function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): void {
   const eff: WeaponEffect = effectFor(w);
   const range = weaponRange(s.player.stats.range, w);
@@ -574,6 +632,11 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   const chain = weaponChainFlat(s, w);
   const baseTargets = Math.min(6, Math.max(1, w.targets + chain));
   const limit = eff.kind === 'sweep' ? Math.min(14, Math.round(eff.value) + chain) : baseTargets;
+
+  const hasFireField = s.syn.includes('syn_fire_field');
+  const hasVoltChain = s.syn.includes('syn_volt_chain');
+  const hasVoidCrit = s.syn.includes('syn_void_crit');
+  const hasControl = s.syn.includes('syn_control_chain');
 
   const sorted = s.enemies
     .map((e) => ({ e, d: Math.hypot(e.x - s.player.x, e.y - s.player.y) }))
@@ -587,6 +650,7 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   const angle = Math.atan2(first.y - s.player.y, first.x - s.player.x);
   const baseMul = weaponMulFlat(s, w);
   let rampGain = 0;
+  const hitPoints: { x: number; y: number; dmg: number }[] = [];
 
   for (let i = 0; i < sorted.length; i++) {
     const e = sorted[i]!.e;
@@ -596,13 +660,13 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     if (eff.kind === 'ramp') mul *= rampMul(s.ramp, eff);
     if (e.markedMs > 0) mul *= 1 + MARK_BONUS;
 
-    const critBonus = eff.kind === 'pierce' ? 0.2 : 0;
+    const critBonus = (eff.kind === 'pierce' ? 0.2 : 0) + (hasVoidCrit ? 0.05 : 0);
 
     const hit = computeHit(
       {
         dmg: s.player.stats.dmg * w.dmgMul * mul,
         critChance: Math.min(0.75, s.player.stats.crit + critBonus),
-        critMul: CRIT_MUL,
+        critMul: hasVoidCrit && hit_isCritPreview(s, critBonus) ? CRIT_MUL * 1.25 : CRIT_MUL,
         armor: 0,
         elementMul: 1,
       },
@@ -610,31 +674,50 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     );
 
     e.hp -= hit.amount;
+    hitPoints.push({ x: e.x, y: e.y, dmg: hit.amount });
 
-    if (eff.kind === 'cleave') {
-      e.status = {
-        burnMs: Math.max(e.status?.burnMs ?? 0, 2400),
-        burnValue: Math.max(e.status?.burnValue ?? 0, Math.max(1, Math.round(hit.amount * eff.value))),
-      };
-    }
-
-    if (eff.kind === 'mark') {
-      e.markedMs = Math.max(e.markedMs, MARK_MS);
-    }
-
+    if (eff.kind === 'cleave') applyBurn(e, hit.amount * eff.value, 2400);
+    if (eff.kind === 'mark') e.markedMs = Math.max(e.markedMs, MARK_MS);
     if (eff.kind === 'ramp') rampGain += 1;
 
+    if (hasControl && s.rng.crit.chance(0.2)) {
+      e.slowMs = Math.max(e.slowMs, SLOW_MS * 2);
+    }
+
     if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
-      e.status = {
-        burnMs: Math.max(e.status?.burnMs ?? 0, s.statusOnHit.durationMs),
-        burnValue: Math.max(e.status?.burnValue ?? 0, s.statusOnHit.value),
-      };
+      applyBurn(e, s.statusOnHit.value, s.statusOnHit.durationMs);
     }
 
     pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: hit.amount, crit: hit.crit });
   }
 
   if (eff.kind === 'ramp') s.ramp = Math.min(12, s.ramp + rampGain);
+
+  if (hasFireField && hitPoints.length > 0) {
+    for (const list of s.enemies) {
+      if (list.hp <= 0) continue;
+      const near = hitPoints.some(
+        (hp) => Math.hypot(hp.x - list.x, hp.y - list.y) <= FIRE_RADIUS
+      );
+      if (!near) continue;
+      applyBurn(list, s.player.stats.dmg * 0.18, 2400);
+    }
+  }
+
+  if (hasVoltChain && first) {
+    const others = s.enemies
+      .filter((e) => e.hp > 0 && !sorted.some((x) => x.e === e))
+      .map((e) => ({ e, d: Math.hypot(e.x - first.x, e.y - first.y) }))
+      .filter((x) => x.d <= CHAIN_RADIUS)
+      .sort((a, b) => a.d - b.d)
+      .slice(0, 2);
+
+    for (const { e } of others) {
+      const dmg = Math.max(1, Math.round(s.player.stats.dmg * w.dmgMul * baseMul * 0.4));
+      e.hp -= dmg;
+      pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: dmg, crit: false });
+    }
+  }
 
   s.strikes.push({
     kind: w.anim.kind,
@@ -658,12 +741,34 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   }
 }
 
+function hit_isCritPreview(s: RunState, bonus: number): boolean {
+  return s.player.stats.crit + bonus >= 0.5;
+}
+
 function dropChest(s: RunState, fromBoss: boolean): void {
   const w = primaryWeapon(s);
   if (!w) return;
   const loot = chestLoot(s.amps, w, () => s.rng.loot.f(), fromBoss);
   s.loot.push(loot);
   if (s.loot.length > 12) s.loot.splice(0, s.loot.length - 12);
+}
+
+function iceTrail(s: RunState, dt: number): void {
+  if (!s.syn.includes('syn_ice_trail')) return;
+  s.synTimer -= dt;
+  if (s.synTimer > 0) return;
+  s.synTimer = ICE_TICK;
+
+  const moving =
+    Math.abs(s.player.x - s.player.lastX) + Math.abs(s.player.y - s.player.lastY) > 0.4;
+  if (!moving) return;
+
+  for (const e of s.enemies) {
+    if (e.hp <= 0) continue;
+    const d = Math.hypot(e.x - s.player.x, e.y - s.player.y);
+    if (d > 120) continue;
+    e.slowMs = Math.max(e.slowMs, SLOW_MS);
+  }
 }
 
 export function stepRun(s: RunState, input: Input, dtMs: number): void {
@@ -695,6 +800,8 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
   s.player.x = Math.min(ARENA_W - EDGE, Math.max(EDGE, s.player.x + input.mx * sp * dt));
   s.player.y = Math.min(ARENA_H - EDGE, Math.max(EDGE, s.player.y + input.my * sp * dt));
 
+  iceTrail(s, dt);
+
   s.spawnAcc += rateAt(mode.spawnCurve, s.t) * dt;
   while (s.spawnAcc >= 1) {
     s.spawnAcc -= 1;
@@ -722,6 +829,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   for (const e of s.enemies) {
     if (e.markedMs > 0) e.markedMs = Math.max(0, e.markedMs - dtMs);
+    if (e.slowMs > 0) e.slowMs = Math.max(0, e.slowMs - dtMs);
 
     if (e.status && e.status.burnMs > 0) {
       e.status.burnMs -= dtMs;
@@ -800,11 +908,8 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       boss: e.isBoss,
     });
 
-    if (e.isBoss && s.rng.loot.chance(AMP_TPL.chest.bossChance)) {
-      dropChest(s, true);
-    } else if (e.def.tier === 'elite' && s.rng.loot.chance(AMP_TPL.chest.eliteChance)) {
-      dropChest(s, false);
-    }
+    if (e.isBoss && s.rng.loot.chance(AMP_TPL.chest.bossChance)) dropChest(s, true);
+    else if (e.def.tier === 'elite' && s.rng.loot.chance(AMP_TPL.chest.eliteChance)) dropChest(s, false);
 
     const spawn = e.behavior.spawnOnDeath;
     if (!e.isBoss && spawn && s.enemies.length < mode.maxConcurrent) {
@@ -875,6 +980,7 @@ export interface RunResult {
   heroId: string;
   campaignNodeId: string | null;
   bossId: string | null;
+  syn: string[];
 }
 
 export function runResult(s: RunState): RunResult {
@@ -892,6 +998,7 @@ export function runResult(s: RunState): RunResult {
     heroId: s.heroId,
     campaignNodeId: s.campaignNodeId,
     bossId: s.bossId,
+    syn: [...s.syn],
   };
 }
 
