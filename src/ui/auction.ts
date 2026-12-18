@@ -1,5 +1,6 @@
 import { ARTIFACT_BY_ID, ARTIFACTS } from '../sim/content';
 import { minNextBid, taxOf, type Lot } from '../sim/auction';
+import { artifactFlavor, artifactSecondLine } from '../sim/texts';
 import { AuctionStore } from '../store/auctionStore';
 import { getRepo } from '../store';
 
@@ -29,6 +30,7 @@ function injectStyle(): void {
   .aucCard{border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;
     background:linear-gradient(180deg,var(--bg-2),var(--bg-1));display:grid;gap:6px}
   .aucCard .nm{font-size:14px}
+  .aucCard .fl{font-size:11px;color:var(--txt-dim);line-height:1.5}
   .aucCard .ds{font-size:10px;color:var(--txt-mute);line-height:1.5}
   .aucCard .pr{font-size:12px;color:var(--ok)}
   .aucRow{display:flex;gap:8px;flex-wrap:wrap}
@@ -40,6 +42,14 @@ function injectStyle(): void {
     border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
   .aucToast.ok{border-color:rgba(70,240,144,.55);color:var(--ok)}
   .aucToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
+  .aucModal{position:absolute;inset:0;z-index:24;background:rgba(6,8,13,.97);
+    overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
+  .aucKv{display:flex;gap:10px;align-items:center;border:1px solid var(--line-soft);
+    border-radius:12px;padding:8px 11px;background:var(--bg-1);font-size:11px}
+  .aucKv .grow{flex:1;min-width:0}
+  .aucKv .k{color:var(--txt-mute);font-size:10px}
+  .aucKv .v{color:var(--txt)}
+  .aucMeta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-mute)}
   `;
   document.head.appendChild(st);
 }
@@ -53,6 +63,7 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
   const store = new AuctionStore();
   let toast: { text: string; ok: boolean } | null = null;
   let timer = 0;
+  let detailId: string | null = null;
 
   function flash(text: string, ok: boolean): void {
     toast = { text, ok };
@@ -89,6 +100,44 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
     }
   }
 
+  function detailHtml(lot: Lot): string {
+    const art = ARTIFACT_BY_ID.get(lot.itemId);
+    const next = minNextBid(lot);
+    const left = Math.max(0, Math.ceil((lot.endsAt - Date.now()) / 1000));
+    const tax = Math.round(taxOf(lot.buyoutBits));
+
+    const kv = (k: string, v: string): string =>
+      `<div class="aucKv"><span class="grow"><span class="k">${k}</span></span><span class="v">${v}</span></div>`;
+
+    return `<div class="aucModal">
+      <div class="aucTop" style="padding:0 0 8px;border:0">
+        <div class="grow">
+          <div class="ttl">${artName(lot.itemId)} · №${lot.serial}</div>
+          <div class="sub">лот ${lot.id.slice(0, 8)}</div>
+        </div>
+        <button class="aucBtn bad" id="aucBack">Закрыть</button>
+      </div>
+
+      <div class="aucMeta">происхождение</div>
+      ${art ? `<div class="aucNote">${artifactFlavor(art)}<br>${artifactSecondLine(art)}</div>` : ''}
+
+      <div class="aucMeta">состояние</div>
+      ${kv('серийный номер', `№${lot.serial}${art?.maxSupply ? ' из ' + art.maxSupply : ''}`)}
+      ${kv('печатей побед', String(lot.seals))}
+      ${kv('роллов', art ? String(art.rolls) : '—')}
+      ${kv('торгуется', art?.tradable ? 'да' : 'нет')}
+
+      <div class="aucMeta">торги</div>
+      ${kv('продавец', lot.sellerName)}
+      ${kv('ставка', lot.bidBits > 0 ? `${lot.bidBits} · ${lot.bidderName ?? '—'}` : 'ставок нет')}
+      ${kv('минимум', String(next))}
+      ${kv('выкуп', String(lot.buyoutBits))}
+      ${kv('налог', `${Math.round(store.taxRate() * 100)}% · ${tax}`)}
+      ${kv('до закрытия', `${left} с`)}
+      ${kv('статус', lot.status)}
+    </div>`;
+  }
+
   function render(): void {
     seedNpc();
     settleAll();
@@ -99,6 +148,7 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
     const w = repo.wallet();
     const lots = store.openRows();
     const mine = store.myLots(me.id).filter((l) => l.status === 'open');
+    const detail = detailId ? store.openRows().find((l) => l.id === detailId) : null;
 
     const rows = lots
       .map((l: Lot) => {
@@ -106,25 +156,21 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
         const next = minNextBid(l);
         const own = l.sellerId === me.id;
         const bidder = l.bidderName ? `ставка ${l.bidBits} · ${l.bidderName}` : 'ставок нет';
+        const art = ARTIFACT_BY_ID.get(l.itemId);
+
         return `<div class="aucCard">
-          <div class="nm">${artName(l.itemId)} · №${l.serial}${
-          l.seals > 0 ? ` · печатей ${l.seals}` : ''
-        }</div>
+          <div class="nm">${artName(l.itemId)} · №${l.serial}${l.seals > 0 ? ` · печатей ${l.seals}` : ''}</div>
+          <div class="fl">${art ? artifactFlavor(art) : 'происхождение не установлено'}</div>
           <div class="ds">${own ? 'твой лот' : l.sellerName} · ${bidder} · до закрытия ${left} с</div>
           <div class="pr">минимум ${next} · выкуп ${l.buyoutBits}</div>
           <div class="aucRow">
             ${
               own
-                ? `<button class="aucBtn bad" data-cancel="${l.id}" ${
-                    l.bidBits > 0 ? 'disabled' : ''
-                  }>Снять</button>`
-                : `<button class="aucBtn on" data-bid="${l.id}" ${
-                    w.bits >= next ? '' : 'disabled'
-                  }>Ставка ${next}</button>
-                   <button class="aucBtn" data-buy="${l.id}" ${
-                     w.bits >= l.buyoutBits ? '' : 'disabled'
-                   }>Выкуп ${l.buyoutBits}</button>`
+                ? `<button class="aucBtn bad" data-cancel="${l.id}" ${l.bidBits > 0 ? 'disabled' : ''}>Снять</button>`
+                : `<button class="aucBtn on" data-bid="${l.id}" ${w.bits >= next ? '' : 'disabled'}>Ставка ${next}</button>
+                   <button class="aucBtn" data-buy="${l.id}" ${w.bits >= l.buyoutBits ? '' : 'disabled'}>Выкуп ${l.buyoutBits}</button>`
             }
+            <button class="aucBtn" data-detail="${l.id}">Подробнее</button>
           </div>
         </div>`;
       })
@@ -133,13 +179,15 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
     const myItems = repo.state.items
       .filter((i) => i.ownerId === me.id && i.tradableAfter <= Date.now() && ARTIFACT_BY_ID.has(i.defId))
       .slice(0, 6)
-      .map(
-        (i) => `<div class="aucCard">
+      .map((i) => {
+        const art = ARTIFACT_BY_ID.get(i.defId);
+        return `<div class="aucCard">
           <div class="nm">${artName(i.defId)} · №${i.serial}</div>
+          <div class="fl">${art ? artifactFlavor(art) : ''}</div>
           <div class="ds">печатей ${i.seals} · экземпляр ${i.id.slice(0, 8)}</div>
           <div class="aucRow"><button class="aucBtn on" data-sell="${i.id}">Выставить</button></div>
-        </div>`
-      )
+        </div>`;
+      })
       .join('');
 
     const hist = store
@@ -158,9 +206,7 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
         <div class="aucTop">
           <div class="grow">
             <div class="ttl">Аукцион</div>
-            <div class="sub">биты ${w.bits} · налог ${Math.round(store.taxRate() * 100)}% · лотов ${
-      lots.length
-    } · моих ${mine.length}</div>
+            <div class="sub">биты ${w.bits} · налог ${Math.round(store.taxRate() * 100)}% · лотов ${lots.length} · моих ${mine.length}</div>
           </div>
           <button class="aucBtn bad" id="aucClose">Назад</button>
         </div>
@@ -175,9 +221,23 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
         </div>
 
         ${toast ? `<div class="aucToast ${toast.ok ? 'ok' : 'bad'}">${toast.text}</div>` : ''}
-      </div>`;
+      </div>
+
+      ${detail ? detailHtml(detail) : ''}`;
 
     host.querySelector<HTMLButtonElement>('#aucClose')?.addEventListener('click', () => deps.onClose());
+
+    host.querySelector<HTMLButtonElement>('#aucBack')?.addEventListener('click', () => {
+      detailId = null;
+      render();
+    });
+
+    host.querySelectorAll<HTMLButtonElement>('[data-detail]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        detailId = btn.dataset.detail ?? null;
+        render();
+      });
+    });
 
     host.querySelectorAll<HTMLButtonElement>('[data-bid]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -259,9 +319,11 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
   return {
     open(): void {
       host.hidden = false;
+      detailId = null;
       render();
     },
     close(): void {
+      window.clearTimeout(timer);
       host.hidden = true;
       host.innerHTML = '';
     },
