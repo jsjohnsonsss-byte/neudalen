@@ -1,4 +1,5 @@
-import { ACHIEVEMENTS, ARTIFACT_BY_ID, HEROES, STATUSES } from '../../sim/content';
+import { ACHIEVEMENTS, ARTIFACT_BY_ID, ARTIFACTS, HEROES, STATUSES } from '../../sim/content';
+import { seasonCurrency, loadSeasonState, saveSeasonState } from '../../sim/seasonRuntime';
 import { getRepo } from '../../store';
 import { el, note, numInput, row, txtInput } from '../fields';
 
@@ -10,7 +11,6 @@ const LOG_KEY = 'neudalen.adminlog';
 
 interface LogRow {
   at: number;
-  who: string;
   what: string;
   amount: string;
   reason: string;
@@ -32,7 +32,7 @@ function readLog(): LogRow[] {
     const raw = ls()?.getItem(LOG_KEY);
     if (!raw) return [];
     const p = JSON.parse(raw) as unknown;
-    return Array.isArray(p) ? (p as LogRow[]).slice(-40) : [];
+    return Array.isArray(p) ? (p as LogRow[]).slice(-60) : [];
   } catch {
     return [];
   }
@@ -42,179 +42,275 @@ function writeLog(row: LogRow): void {
   const list = readLog();
   list.push(row);
   try {
-    ls()?.setItem(LOG_KEY, JSON.stringify(list.slice(-40)));
+    ls()?.setItem(LOG_KEY, JSON.stringify(list.slice(-60)));
   } catch {
     /* канал недоступен */
   }
 }
 
+type Grant =
+  | 'bits'
+  | 'keys'
+  | 'impulse'
+  | 'season'
+  | 'item'
+  | 'hero'
+  | 'status'
+  | 'achievement';
+
+const GRANT_LABEL: Record<Grant, string> = {
+  bits: 'биты',
+  keys: 'ключи',
+  impulse: 'импульсы',
+  season: 'валюта сезона',
+  item: 'артефакт',
+  hero: 'носитель',
+  status: 'статус',
+  achievement: 'засчитать достижение',
+};
+
+const COMPENSATIONS: [string, string, number][] = [
+  ['потеря среза', 'incident', 800],
+  ['сломанное награждение', 'reward-fail', 2500],
+  ['баг аукциона', 'auction-bug', 4000],
+  ['блокировка', 'lockout', 6000],
+];
+
+const BANDS: [string, number][] = [
+  ['топ 1%', 5000],
+  ['топ 5%', 2500],
+  ['топ 10%', 1200],
+  ['топ 25%', 600],
+  ['топ 50%', 300],
+];
+
+function section(title: string, hint?: string): HTMLElement {
+  const box = el('div', 'admCheck');
+  box.appendChild(el('div', 'admSect', title));
+  if (hint) box.appendChild(note(hint));
+  return box;
+}
+
 export function tabPlayers(deps: PlayersDeps): HTMLElement {
+  injectLocalStyle();
+
   const wrap = el('div');
-  let query = getRepo().state.player.id;
+  const repo = getRepo();
+  const me = repo.state.player;
+
+  let query = me.code;
   let amount = 500;
   let reason = 'compensation';
-  let artifactId = 'art_warden_veil';
+  let grant: Grant = 'bits';
+  let itemId = ARTIFACTS[0]?.id ?? '';
   let heroId = HEROES[0]?.id ?? '';
   let statusId = STATUSES[0]?.id ?? '';
+  let out: HTMLElement | null = null;
+  let found: HTMLElement | null = null;
 
-  function apply(kind: string, target: string): string {
-    const repo = getRepo();
-    const me = repo.state.player;
+  const stat = (): Record<string, number> => repo.state.stats ?? {};
 
-    if (target.trim() !== me.id && target.trim() !== me.code) {
-      return 'в локальном профиле есть только твой игрок. выдай себе или войди в облачный профиль';
+  function showResult(text: string, ok: boolean): void {
+    if (!out) return;
+    out.innerHTML = '';
+    const line = el('div', ok ? 'admOk' : 'admBad', text);
+    out.appendChild(line);
+  }
+
+  function resolveTarget(): string {
+    const t = query.trim();
+    if (t === me.id || t === me.code) return me.id;
+    return '';
+  }
+
+  function apply(g: Grant, reasonText: string): boolean {
+    const target = resolveTarget();
+    if (!target) {
+      showResult('игрок не найден. в локальном профиле есть только ты: введи свой код из карточки.', false);
+      return false;
     }
 
     try {
-      if (kind === 'bits') repo.credit('bits', amount, 'manual');
-      else if (kind === 'keys') repo.credit('keys', amount, 'manual');
-      else if (kind === 'impulse') repo.credit('impulse', amount, 'manual');
-      else if (kind === 'season') {
-        const raw = ls()?.getItem('neudalen.season.v1');
-        const cur = raw ? (JSON.parse(raw) as { currency?: number }) : { currency: 0 };
-        const next = { v: 1, seasonId: 's01', startedAt: Date.now(), currency: (cur.currency ?? 0) + amount, claimed: [] };
-        ls()?.setItem('neudalen.season.v1', JSON.stringify(next));
-      } else if (kind === 'item') {
-        repo.grantItem(artifactId, 'manual');
-      } else if (kind === 'hero') {
+      if (g === 'bits') repo.credit('bits', amount, 'manual');
+      else if (g === 'keys') repo.credit('keys', amount, 'manual');
+      else if (g === 'impulse') repo.credit('impulse', amount, 'manual');
+      else if (g === 'season') {
+        const st = loadSeasonState();
+        saveSeasonState({ ...st, currency: st.currency + amount });
+      } else if (g === 'item') {
+        repo.grantItem(itemId, 'manual');
+      } else if (g === 'hero') {
         repo.unlockHero(heroId);
-      } else if (kind === 'status') {
+      } else if (g === 'status') {
         repo.claimStatus(statusId);
-      } else if (kind === 'achievement') {
+      } else {
         const first = ACHIEVEMENTS[0];
-        if (!first) return 'достижений нет';
+        if (!first) {
+          showResult('достижений нет в описи', false);
+          return false;
+        }
         repo.state.stats[first.stat] = Math.max(repo.state.stats[first.stat] ?? 0, first.gte);
         repo.claimAchievement(first.id);
-      } else if (kind === 'reset-wheel') {
-        repo.wheelReset();
-      } else if (kind === 'reset-campaign') {
-        repo.campaignReset();
-      } else {
-        return 'неизвестное действие';
       }
     } catch (e) {
-      return e instanceof Error ? e.message : 'не вышло';
+      showResult(e instanceof Error ? e.message : 'не вышло', false);
+      return false;
     }
 
-    writeLog({ at: Date.now(), who: target, what: kind, amount: String(amount), reason });
+    writeLog({ at: Date.now(), what: GRANT_LABEL[g], amount: String(amount), reason: reasonText });
+    showResult(`выдано: ${GRANT_LABEL[g]}${g === 'bits' || g === 'keys' || g === 'impulse' || g === 'season' ? ` · ${amount}` : ''}`, true);
     deps.rerender();
-    return 'выдано';
+    return true;
   }
 
-  const repo = getRepo();
-  const me = repo.state.player;
-  const stat = repo.state.stats ?? {};
-  const runs = repo.state.runs ?? [];
-
-  wrap.appendChild(
-    note(
-      'поиск строго по id или короткому коду. в локальном профиле существует только твой игрок; в облачном поиск работает по любому id.'
-    )
-  );
-
-  wrap.appendChild(row('игрок', txtInput(query, (v) => { query = v; })));
-
-  const find = el('button', 'admBtn primary', 'Найти');
-  find.addEventListener('click', () => {
-    const target = query.trim();
-    const ok = target === me.id || target === me.code;
-    const box = el('div', 'admCheck');
-    box.appendChild(note(ok ? 'найден: ' + me.nick : 'не найден в локальном профиле'));
+  /* ── 1. поиск ── */
+  const search = section('поиск игрока', 'строго по id или короткому коду. в локальном профиле существует только твой игрок.');
+  search.appendChild(row('id или код', txtInput(query, (v) => { query = v; })));
+  const findBtn = el('button', 'admBtn primary', 'Найти');
+  findBtn.addEventListener('click', () => {
+    found?.remove();
+    const box = el('div', 'admFound');
+    const ok = resolveTarget() !== '';
+    box.appendChild(el('div', ok ? 'admOk' : 'admBad', ok ? 'найден' : 'не найден'));
     box.appendChild(note(`id ${me.id}`));
     box.appendChild(note(`код ${me.code}`));
-    box.appendChild(note(`срезов ${Math.round(stat['runs.total'] ?? 0)} · лучший ${Math.round(stat['score.best'] ?? 0)}`));
-    wrap.appendChild(box);
+    box.appendChild(note(`срезов ${Math.round(stat()['runs.total'] ?? 0)} · лучший ${Math.round(stat()['score.best'] ?? 0)}`));
+    search.appendChild(box);
+    found = box;
   });
-  wrap.appendChild(find);
+  search.appendChild(findBtn);
+  wrap.appendChild(search);
 
-  wrap.appendChild(note('твоя карточка:'));
-  wrap.appendChild(note(`${me.nick} · ${me.code} · id ${me.id}`));
-  wrap.appendChild(note(`биты ${repo.wallet().bits} · ключи ${repo.wallet().keys} · импульсы ${repo.wallet().impulse}`));
-  wrap.appendChild(note(`срезов ${Math.round(stat['runs.total'] ?? 0)} · последний ${runs.length > 0 ? new Date(runs[runs.length - 1]!.at).toISOString().slice(0, 16) : '—'}`));
+  /* ── 2. карточка ── */
+  const card = section('карточка игрока');
+  card.appendChild(note(`ник · ${me.nick}`));
+  card.appendChild(note(`код · ${me.code}`));
+  card.appendChild(note(`id · ${me.id}`));
+  card.appendChild(note(`биты ${repo.wallet().bits} · ключи ${repo.wallet().keys} · импульсы ${repo.wallet().impulse}`));
+  card.appendChild(note(`сезон ${seasonCurrency()} · срезов ${Math.round(stat()['runs.total'] ?? 0)} · убито ${Math.round(stat()['kills.total'] ?? 0)}`));
+  wrap.appendChild(card);
 
-  wrap.appendChild(row('Сумма', numInput(amount, 1, 1000000, 10, (v) => { amount = v; })));
-  wrap.appendChild(row('Причина', txtInput(reason, (v) => { reason = v; })));
-  wrap.appendChild(row('Артефакт', txtInput(artifactId, (v) => { artifactId = v; })));
-  wrap.appendChild(row('Носитель', txtInput(heroId, (v) => { heroId = v; })));
-  wrap.appendChild(row('Статус', txtInput(statusId, (v) => { statusId = v; })));
+  /* ── 3. выдача ── */
+  const give = section('выдать награду', 'выбери, что выдаёшь, укажи сумму или предмет, нажми «выдать».');
 
-  const actions: [string, string][] = [
-    ['bits', 'выдать биты'],
-    ['keys', 'выдать ключи'],
-    ['impulse', 'выдать импульсы'],
-    ['season', 'выдать валюту сезона'],
-    ['item', 'выдать артефакт'],
-    ['hero', 'открыть носителя'],
-    ['status', 'выдать статус'],
-    ['achievement', 'засчитать первое достижение'],
-    ['reset-wheel', 'сбросить лимит колеса'],
-    ['reset-campaign', 'сбросить контур'],
-  ];
-
-  const out = el('div');
-  for (const [kind, label] of actions) {
-    const b = el('button', 'admBtn', label);
+  const chips = el('div', 'admChips');
+  const grantList = Object.keys(GRANT_LABEL) as Grant[];
+  for (const g of grantList) {
+    const b = el('button', `admBtn ${grant === g ? 'primary' : ''}`, GRANT_LABEL[g]);
     b.addEventListener('click', () => {
-      const res = apply(kind, query);
-      out.innerHTML = '';
-      out.appendChild(note(res));
+      grant = g;
+      deps.rerender();
     });
-    wrap.appendChild(b);
+    chips.appendChild(b);
   }
-  wrap.appendChild(out);
+  give.appendChild(chips);
 
-  wrap.appendChild(note('быстрые компенсации:'));
-  const comp: [string, number][] = [
-    ['за потерю среза', 800],
-    ['за сломанное награждение', 2500],
-    ['за баг аукциона', 4000],
-    ['за блокировку', 6000],
-  ];
-  for (const [label, sum] of comp) {
+  if (grant === 'bits' || grant === 'keys' || grant === 'impulse' || grant === 'season') {
+    give.appendChild(row('Сумма', numInput(amount, 1, 1000000, 10, (v) => { amount = v; })));
+  } else if (grant === 'item') {
+    give.appendChild(row('Артефакт', txtInput(itemId, (v) => { itemId = v; })));
+    give.appendChild(note(`примеры: ${Object.keys(ARTIFACT_BY_ID).slice(0, 3).join(', ')}`));
+  } else if (grant === 'hero') {
+    give.appendChild(row('Носитель', txtInput(heroId, (v) => { heroId = v; })));
+    give.appendChild(note(`примеры: ${HEROES.slice(0, 3).map((h) => h.id).join(', ')}`));
+  } else if (grant === 'status') {
+    give.appendChild(row('Статус', txtInput(statusId, (v) => { statusId = v; })));
+    give.appendChild(note(`примеры: ${STATUSES.slice(0, 3).map((s) => s.id).join(', ')}`));
+  }
+
+  give.appendChild(row('Причина', txtInput(reason, (v) => { reason = v; })));
+
+  const giveBtn = el('button', 'admBtn primary', 'Выдать');
+  giveBtn.addEventListener('click', () => {
+    apply(grant, reason);
+  });
+  give.appendChild(giveBtn);
+
+  out = el('div', 'admOut');
+  give.appendChild(out);
+  wrap.appendChild(give);
+
+  /* ── 4. компенсации ── */
+  const comp = section('компенсации', 'быстрые суммы под типовые инциденты. пишутся в журнал.');
+  const compGrid = el('div', 'admChips');
+  for (const [label, why, sum] of COMPENSATIONS) {
     const b = el('button', 'admBtn', `${label} · ${sum}`);
     b.addEventListener('click', () => {
       amount = sum;
-      reason = label;
-      const res = apply('bits', query);
-      out.innerHTML = '';
-      out.appendChild(note(res + ' (' + label + ')'));
+      reason = why;
+      apply('bits', why);
     });
-    wrap.appendChild(b);
+    compGrid.appendChild(b);
   }
+  comp.appendChild(compGrid);
+  wrap.appendChild(comp);
 
-  wrap.appendChild(note('награды лидерам (по полосам рейтинга):'));
-  const bands: [string, number, number][] = [
-    ['топ 1%', 1, 5000],
-    ['топ 5%', 5, 2500],
-    ['топ 10%', 10, 1200],
-    ['топ 25%', 25, 600],
-    ['топ 50%', 50, 300],
-  ];
-  for (const [label, , sum] of bands) {
+  /* ── 5. награды лидерам ── */
+  const lead = section('награды лидерам', 'в облачном профиле применяется к списку id из полосы рейтинга. локально — только к тебе.');
+  const leadGrid = el('div', 'admChips');
+  for (const [label, sum] of BANDS) {
     const b = el('button', 'admBtn', `${label} · ${sum}`);
     b.addEventListener('click', () => {
       amount = sum;
       reason = 'leader-reward';
-      const res = apply('bits', query);
-      out.innerHTML = '';
-      out.appendChild(note(res + ' (' + label + ')'));
+      apply('bits', 'leader-reward');
     });
-    wrap.appendChild(b);
+    leadGrid.appendChild(b);
   }
-  wrap.appendChild(
-    note('в облачном профиле эти кнопки применяются к списку id из полосы рейтинга. в локальном — только к своему id.')
-  );
+  lead.appendChild(leadGrid);
+  wrap.appendChild(lead);
 
-  wrap.appendChild(note('журнал действий (последние 40):'));
-  const log = readLog().slice(-12).reverse();
-  for (const r of log) {
-    wrap.appendChild(
-      note(`${new Date(r.at).toISOString().slice(11, 19)} · ${r.what} · ${r.amount} · ${r.reason}`)
-    );
+  /* ── 6. служебное ── */
+  const service = section('служебное');
+  const resetWheel = el('button', 'admBtn', 'сбросить лимит колеса');
+  resetWheel.addEventListener('click', () => {
+    try {
+      repo.wheelReset();
+      showResult('лимит колеса сброшен', true);
+    } catch {
+      showResult('в хранилище нет сброса лимита', false);
+    }
+    deps.rerender();
+  });
+  service.appendChild(resetWheel);
+
+  const resetCamp = el('button', 'admBtn bad', 'сбросить контур');
+  resetCamp.addEventListener('click', () => {
+    repo.campaignReset();
+    showResult('контур сброшен', true);
+    deps.rerender();
+  });
+  service.appendChild(resetCamp);
+  wrap.appendChild(service);
+
+  /* ── 7. журнал ── */
+  const log = section('журнал действий', 'последние 12 записей. каждое действие пишется с причиной.');
+  const rows = readLog().slice(-12).reverse();
+  if (rows.length === 0) log.appendChild(note('пока пусто'));
+  for (const r of rows) {
+    const when = new Date(r.at).toISOString().replace('T', ' ').slice(5, 16);
+    log.appendChild(note(`${when} · ${r.what}${r.amount !== '0' ? ' · ' + r.amount : ''} · ${r.reason}`));
   }
-  if (log.length === 0) wrap.appendChild(note('пока пусто'));
-
-  wrap.appendChild(note(`артефактов в описи: ${Object.keys(ARTIFACT_BY_ID).length}`));
+  wrap.appendChild(log);
 
   return wrap;
+}
+
+function injectLocalStyle(): void {
+  if (document.getElementById('admPlayersS')) return;
+  const st = document.createElement('style');
+  st.id = 'admPlayersS';
+  st.textContent = `
+  .admSect{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+    display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .admSect::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .admChips{display:flex;flex-wrap:wrap;gap:6px}
+  .admChips .admBtn{min-height:36px;font-size:11px;padding:0 10px}
+  .admFound{margin-top:6px;display:grid;gap:2px;padding:8px 10px;border-radius:10px;
+    border:1px dashed var(--line);background:rgba(255,255,255,.02)}
+  .admOut{min-height:20px}
+  .admOk{font-size:11px;color:var(--ok);line-height:1.5}
+  .admBad{font-size:11px;color:var(--bad);line-height:1.5}
+  `;
+  document.head.appendChild(st);
 }
