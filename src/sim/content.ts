@@ -28,9 +28,15 @@ import { buildArtifacts, countsByTier } from './artifacts';
 import { silentCount, totalNodes } from './campaign';
 import { wheelEv } from './wheel';
 import { WEAPONS, validateWeapons } from './weapons';
+import { validateWeaponEffects } from './weaponEffects';
 import { validateAmps } from './amps';
 import { validateLighting } from './lighting';
-import { LIGHTING, lightLabel, lightRange } from '../render/stage';
+import { BULK_CARDS, validateBulkCards } from './cardsBulk';
+import { validateSeasonPacks } from './seasonPacks';
+import { validateTheme, loadTheme } from '../render/theme';
+import { validateLayers } from '../render/layers';
+import { LIGHTING } from '../render/stage';
+import { lightLabel, lightRange } from '../render/stage';
 import type {
   AchievementDef, AchievementTemplate, ActiveDef, ArtifactDef, ArtifactDrop,
   ArtifactTemplate, AttackDef, BossDef, CampaignData, CardDef, CodexEntry,
@@ -71,7 +77,7 @@ export const PACK = loadPublished();
 export const CONTENT_VERSION = PACK?.version ?? 0;
 
 export const ENEMIES = mergeEnemies(BASE_ENEMIES, PACK);
-export const CARDS = mergeCards(BASE_CARDS, PACK);
+export const CARDS = mergeCards([...BASE_CARDS, ...BULK_CARDS], PACK);
 export const HEROES = mergeHeroes(baseHeroes(), PACK);
 export const MODES = mergeModes(BASE_MODES, PACK);
 export const CAMPAIGN = mergeCampaign(BASE_CAMPAIGN, PACK);
@@ -170,6 +176,7 @@ export function validateContent(): string[] {
     if (seen.has(c.id)) errs.push(`дубль id сущности: ${c.id}`);
     seen.add(c.id);
     if (c.stack < 1) errs.push(`stack < 1: ${c.id}`);
+    if (!c.desc || c.desc.length < 3) errs.push(`нет описания: ${c.id}`);
     if (c.weaponId && !WEAPONS.some((w) => w.id === c.weaponId)) {
       errs.push(`карта ${c.id} ссылается на неизвестное оружие ${c.weaponId}`);
     }
@@ -181,6 +188,7 @@ export function validateContent(): string[] {
   if (CODEX.length !== ENEMIES.length + BOSSES.length) errs.push('кодекс не совпадает с описью');
   if (ACHIEVEMENTS.length !== 352) errs.push(`достижений: ${ACHIEVEMENTS.length} из 352`);
   if (STATUSES.length !== 360) errs.push(`статусов: ${STATUSES.length} из 360`);
+  if (CARDS.length !== 150) errs.push(`карт в описи: ${CARDS.length} из 150`);
 
   const tiers = countsByTier(ARTIFACTS);
   if (ARTIFACTS.length !== 240) errs.push(`артефактов: ${ARTIFACTS.length} из 240`);
@@ -190,8 +198,13 @@ export function validateContent(): string[] {
   if (ev > 40) errs.push(`EV колеса ${ev.toFixed(1)} бит, предел 40`);
 
   for (const e of validateWeapons()) errs.push(e);
+  for (const e of validateWeaponEffects(WEAPONS)) errs.push(e);
   for (const e of validateAmps()) errs.push(e);
   for (const e of validateLighting(LIGHTING, lightRange, lightLabel)) errs.push(e);
+  for (const e of validateBulkCards()) errs.push(e);
+  for (const e of validateSeasonPacks()) errs.push(e);
+  for (const e of validateTheme(loadTheme())) errs.push(e);
+  for (const e of validateLayers()) errs.push(e);
 
   const c = CAMPAIGN;
   if (c.chapters.length !== 12) errs.push(`глав в контуре: ${c.chapters.length} из 12`);
