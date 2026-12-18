@@ -4,7 +4,7 @@ import { AMP_TPL, loadAmpLevels, saveAmpLevels } from '../sim/amps';
 import { loadWheelSkin, saveWheelSkin, slotColor, slotLabel, type WheelSkin } from '../sim/wheelSkin';
 import { LORE_BASE, loadLoreOverrides, saveLoreOverrides, loreFor, type LorePair } from '../sim/lore';
 import {
-  SEASON_LIST, loadSeasonState, saveSeasonState, seasonDaysLeft, seasonName,
+  SEASON_LIST, loadSeasonState, saveSeasonState, seasonCurrency, seasonDaysLeft, seasonName,
 } from '../sim/seasonRuntime';
 import {
   BASE_LIGHT, loadLighting, saveLighting, lightLabel, lightRange,
@@ -26,11 +26,15 @@ import { drawProfileScene } from '../render/profileScene';
 import { drawRig } from '../render/rig';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { el, note, numInput, rangeInput, row, txtInput } from './fields';
+import { tabAssets } from './tabs/assets';
+import { tabPlayers } from './tabs/players';
+import { tabTuning } from './tabs/tuning';
 import type { LightParams, LightingSet } from '../sim/types';
 
 type Tab =
-  | 'about' | 'weapons' | 'amps' | 'light' | 'fxlight'
-  | 'stage' | 'layers' | 'scene' | 'lore' | 'wheel' | 'calendar' | 'content';
+  | 'about' | 'players' | 'assets' | 'weapons' | 'amps' | 'tuning'
+  | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
+  | 'lore' | 'wheel' | 'calendar' | 'content';
 
 export function mountAdmin(
   host: HTMLElement,
@@ -51,7 +55,7 @@ export function mountAdmin(
   let loreId = '';
   let loreBuf: LorePair = ['', ''];
 
-  function previewHero(): { rig: typeof HEROES[number]['rig']; pal: typeof PALETTES[number] } {
+  function previewHero(): { rig: (typeof HEROES)[number]['rig']; pal: (typeof PALETTES)[number] } {
     const hh = HEROES.find((h) => h.unlock.type === 'default') ?? HEROES[0]!;
     const pal = PALETTES.find((p) => p.id === hh.rig.palette) ?? PALETTES[0]!;
     return { rig: hh.rig, pal };
@@ -103,8 +107,11 @@ export function mountAdmin(
     const tabs = el('div', 'admTabs');
     const defs: [Tab, string][] = [
       ['about', 'Обзор'],
+      ['players', 'Игроки'],
+      ['assets', 'Спрайты'],
       ['weapons', 'Оружие'],
       ['amps', 'Усилители'],
+      ['tuning', 'Баланс'],
       ['light', 'Свет'],
       ['fxlight', 'Взаимодействие'],
       ['stage', 'Позиция'],
@@ -127,8 +134,11 @@ export function mountAdmin(
 
     const body = el('div', 'admBody');
     if (tab === 'about') body.appendChild(tabAbout());
+    else if (tab === 'players') body.appendChild(tabPlayers({ rerender: render }));
+    else if (tab === 'assets') body.appendChild(tabAssets({ rerender: render }));
     else if (tab === 'weapons') body.appendChild(tabWeapons());
     else if (tab === 'amps') body.appendChild(tabAmps());
+    else if (tab === 'tuning') body.appendChild(tabTuning({ rerender: render }));
     else if (tab === 'light') body.appendChild(tabLight());
     else if (tab === 'fxlight') body.appendChild(tabFxLight());
     else if (tab === 'stage') body.appendChild(tabStage());
@@ -144,11 +154,10 @@ export function mountAdmin(
   function tabAbout(): HTMLElement {
     const w = el('div');
     const errs = validateContent();
-    w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены или описи.'));
-    w.appendChild(
-      note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`)
-    );
-    for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
+    w.appendChild(el('div', 'admNote', 'правки сохраняются сразу. каждая вкладка меняет свой кусок сцены или описи.'));
+    w.appendChild(el('div', 'admNote', errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
+    for (const e of errs.slice(0, 10)) w.appendChild(el('div', 'admNote', `· ${e}`));
+    w.appendChild(el('div', 'admNote', 'игроки — выдача и компенсации. спрайты — загрузка картинок. баланс — цены, веса и дроп.'));
     return w;
   }
 
@@ -160,42 +169,30 @@ export function mountAdmin(
       const cur: WeaponOverride = ov[base.id] ?? {};
       const card = el('div', 'admCheck');
       card.appendChild(note(`${base.id} · ${base.archetype} · ${base.kind}`));
-      card.appendChild(
-        row('Имя', txtInput(cur.name ?? base.name, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), name: v };
-          saveWeaponOverrides(ov);
-        }))
-      );
-      card.appendChild(
-        row('Урон ×', numInput(cur.dmgMul ?? base.dmgMul, 0.2, 4, 0.05, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), dmgMul: v };
-          saveWeaponOverrides(ov);
-        }))
-      );
-      card.appendChild(
-        row('Частота ×', numInput(cur.rateMul ?? base.rateMul, 0.2, 3, 0.05, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), rateMul: v };
-          saveWeaponOverrides(ov);
-        }))
-      );
-      card.appendChild(
-        row('Целей', numInput(cur.targets ?? base.targets, 1, 6, 1, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), targets: v };
-          saveWeaponOverrides(ov);
-        }))
-      );
-      card.appendChild(
-        row('Цвет удара', txtInput(cur.anim?.color ?? base.anim.color, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), anim: { ...(ov[base.id]?.anim ?? {}), color: v } };
-          saveWeaponOverrides(ov);
-        }))
-      );
-      card.appendChild(
-        row('Взмах, мс', numInput(cur.anim?.swingMs ?? base.anim.swingMs, 60, 900, 10, (v) => {
-          ov[base.id] = { ...(ov[base.id] ?? {}), anim: { ...(ov[base.id]?.anim ?? {}), swingMs: v } };
-          saveWeaponOverrides(ov);
-        }))
-      );
+      card.appendChild(row('Имя', txtInput(cur.name ?? base.name, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), name: v };
+        saveWeaponOverrides(ov);
+      })));
+      card.appendChild(row('Урон ×', numInput(cur.dmgMul ?? base.dmgMul, 0.2, 4, 0.05, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), dmgMul: v };
+        saveWeaponOverrides(ov);
+      })));
+      card.appendChild(row('Частота ×', numInput(cur.rateMul ?? base.rateMul, 0.2, 3, 0.05, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), rateMul: v };
+        saveWeaponOverrides(ov);
+      })));
+      card.appendChild(row('Целей', numInput(cur.targets ?? base.targets, 1, 6, 1, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), targets: v };
+        saveWeaponOverrides(ov);
+      })));
+      card.appendChild(row('Цвет удара', txtInput(cur.anim?.color ?? base.anim.color, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), anim: { ...(ov[base.id]?.anim ?? {}), color: v } };
+        saveWeaponOverrides(ov);
+      })));
+      card.appendChild(row('Взмах, мс', numInput(cur.anim?.swingMs ?? base.anim.swingMs, 60, 900, 10, (v) => {
+        ov[base.id] = { ...(ov[base.id] ?? {}), anim: { ...(ov[base.id]?.anim ?? {}), swingMs: v } };
+        saveWeaponOverrides(ov);
+      })));
       card.appendChild(note(base.lore[0]));
       w.appendChild(card);
     }
@@ -212,31 +209,21 @@ export function mountAdmin(
   function tabAmps(): HTMLElement {
     const w = el('div');
     const levels = loadAmpLevels();
-    w.appendChild(
-      note(`простой: ${AMP_TPL.simple.levels} уровней, +${Math.round(AMP_TPL.simple.dmgStep * 100)}% за шаг`)
-    );
-    w.appendChild(
-      note(`особый: ${AMP_TPL.special.levels} уровней, +${Math.round(AMP_TPL.special.dmgStep * 100)}%, цепь +${AMP_TPL.special.chainStep}`)
-    );
+    w.appendChild(note(`простой: ${AMP_TPL.simple.levels} уровней, +${Math.round(AMP_TPL.simple.dmgStep * 100)}% за шаг`));
+    w.appendChild(note(`особый: ${AMP_TPL.special.levels} уровней, +${Math.round(AMP_TPL.special.dmgStep * 100)}%, цепь +${AMP_TPL.special.chainStep}`));
 
     for (const wp of WEAPONS) {
       const cur = levels[wp.id] ?? { simple: 0, special: 0 };
       const card = el('div', 'admCheck');
-      card.appendChild(
-        note(`${wp.name} · ${cur.simple}/${AMP_TPL.simple.levels} · ${cur.special}/${AMP_TPL.special.levels}`)
-      );
-      card.appendChild(
-        row('Простой', numInput(cur.simple, 0, AMP_TPL.simple.levels, 1, (v) => {
-          levels[wp.id] = { simple: v, special: cur.special };
-          saveAmpLevels(levels);
-        }))
-      );
-      card.appendChild(
-        row('Особый', numInput(cur.special, 0, AMP_TPL.special.levels, 1, (v) => {
-          levels[wp.id] = { simple: cur.simple, special: v };
-          saveAmpLevels(levels);
-        }))
-      );
+      card.appendChild(note(`${wp.name} · ${cur.simple}/${AMP_TPL.simple.levels} · ${cur.special}/${AMP_TPL.special.levels}`));
+      card.appendChild(row('Простой', numInput(cur.simple, 0, AMP_TPL.simple.levels, 1, (v) => {
+        levels[wp.id] = { simple: v, special: cur.special };
+        saveAmpLevels(levels);
+      })));
+      card.appendChild(row('Особый', numInput(cur.special, 0, AMP_TPL.special.levels, 1, (v) => {
+        levels[wp.id] = { simple: cur.simple, special: v };
+        saveAmpLevels(levels);
+      })));
       w.appendChild(card);
     }
 
@@ -286,16 +273,11 @@ export function mountAdmin(
 
     for (const key of Object.keys(L) as (keyof LightParams)[]) {
       const [lo, hi] = lightRange(key);
-      w.appendChild(
-        row(
-          lightLabel(key),
-          rangeInput(L[key], lo, hi, 0.01, (v) => {
-            lightSet[lightKey] = { ...L, [key]: v };
-            saveLighting(lightSet);
-            scenePaint(canvas);
-          })
-        )
-      );
+      w.appendChild(row(lightLabel(key), rangeInput(L[key], lo, hi, 0.01, (v) => {
+        lightSet[lightKey] = { ...L, [key]: v };
+        saveLighting(lightSet);
+        scenePaint(canvas);
+      })));
     }
 
     const reset = el('button', 'admBtn bad', 'Вернуть базовый свет');
@@ -319,25 +301,18 @@ export function mountAdmin(
     const keys: (keyof LightFxParams)[] = ['contact', 'contactWidth', 'halo', 'haloSize', 'dim'];
     for (const key of keys) {
       const v = fxLight[key];
-      w.appendChild(
-        row(
-          lightFxLabel(key),
-          rangeInput(typeof v === 'number' ? v : 0, 0, 1.4, 0.01, (val) => {
-            fxLight = { ...fxLight, [key]: val };
-            saveLightFx(fxLight);
-            scenePaint(canvas);
-          })
-        )
-      );
-    }
-
-    w.appendChild(
-      row('Цвет источника', txtInput(fxLight.tint, (v) => {
-        fxLight = { ...fxLight, tint: v };
+      w.appendChild(row(lightFxLabel(key), rangeInput(typeof v === 'number' ? v : 0, 0, 1.4, 0.01, (val) => {
+        fxLight = { ...fxLight, [key]: val };
         saveLightFx(fxLight);
         scenePaint(canvas);
-      }))
-    );
+      })));
+    }
+
+    w.appendChild(row('Цвет источника', txtInput(fxLight.tint, (v) => {
+      fxLight = { ...fxLight, tint: v };
+      saveLightFx(fxLight);
+      scenePaint(canvas);
+    })));
 
     const reset = el('button', 'admBtn bad', 'Сбросить взаимодействие');
     reset.addEventListener('click', () => {
@@ -351,9 +326,7 @@ export function mountAdmin(
 
   function tabStage(): HTMLElement {
     const w = el('div');
-    w.appendChild(
-      note('общий сдвиг сцены: X вправо/влево, Y вверх/вниз, Z ближе/дальше. отдельные элементы двигаются во вкладке «Сцена».')
-    );
+    w.appendChild(note('общий сдвиг сцены: X вправо/влево, Y вверх/вниз, Z ближе/дальше. отдельные элементы — во вкладке «Сцена».'));
 
     const canvas = previewCanvas(260, 300);
     w.appendChild(canvas);
@@ -370,7 +343,6 @@ export function mountAdmin(
     w.appendChild(row('Z глубина', rangeInput(stage.z, -1, 1, 0.02, (v) => put({ z: v }))));
     w.appendChild(row('Масштаб', rangeInput(stage.scale, 0.5, 2.5, 0.05, (v) => put({ scale: v }))));
     w.appendChild(row('Наклон', rangeInput(stage.tilt, -45, 45, 1, (v) => put({ tilt: v }))));
-
     w.appendChild(note(`сейчас: x ${stage.x.toFixed(2)} · y ${stage.y.toFixed(2)} · z ${stage.z.toFixed(2)}`));
 
     const reset = el('button', 'admBtn bad', 'Сбросить позицию');
@@ -393,26 +365,14 @@ export function mountAdmin(
 
     const sorted = LAYER_IDS.slice().sort((a, b) => (layers[a] ?? 0) - (layers[b] ?? 0));
     for (const id of sorted) {
-      w.appendChild(
-        row(
-          LAYER_LABEL[id],
-          numInput(layers[id] ?? 0, 0, 999, 1, (v) => {
-            layers = { ...layers, [id]: Math.round(v) };
-            saveLayerOrder(layers);
-            render();
-          })
-        )
-      );
+      w.appendChild(row(LAYER_LABEL[id], numInput(layers[id] ?? 0, 0, 999, 1, (v) => {
+        layers = { ...layers, [id]: Math.round(v) };
+        saveLayerOrder(layers);
+        render();
+      })));
     }
 
-    w.appendChild(
-      note(
-        'порядок: ' +
-          sorted
-            .map((id) => LAYER_LABEL[id])
-            .join(' → ')
-      )
-    );
+    w.appendChild(note('порядок: ' + sorted.map((id) => LAYER_LABEL[id]).join(' → ')));
 
     const reset = el('button', 'admBtn bad', 'Вернуть порядок по умолчанию');
     reset.addEventListener('click', () => {
@@ -426,19 +386,13 @@ export function mountAdmin(
 
   function tabSceneEditor(): HTMLElement {
     const w = el('div');
-    w.appendChild(
-      note('каждый элемент двигается сам. правка видна сразу. слой решает, кто выше, ▲ и ▼ меняют порядок.')
-    );
+    w.appendChild(note('каждый элемент двигается сам. правка видна сразу. слой решает, кто выше, ▲ и ▼ меняют порядок.'));
 
     const canvas = previewCanvas(240, 320);
     w.appendChild(canvas);
     scenePaint(canvas);
 
-    const groupBtn = el(
-      'button',
-      `admBtn ${groupEdit ? 'primary' : ''}`,
-      groupEdit ? 'правки: группа героя' : 'правки: только элемент'
-    );
+    const groupBtn = el('button', `admBtn ${groupEdit ? 'primary' : ''}`, groupEdit ? 'правки: группа героя' : 'правки: только элемент');
     groupBtn.addEventListener('click', () => {
       groupEdit = !groupEdit;
       render();
@@ -472,31 +426,19 @@ export function mountAdmin(
       head.appendChild(name);
 
       const vis = el('button', `admBtn ${item.visible ? 'primary' : ''}`, item.visible ? 'виден' : 'скрыт');
-      vis.addEventListener('click', () => {
-        commit({ ...scene, [id]: { ...item, visible: !item.visible } });
-      });
+      vis.addEventListener('click', () => commit({ ...scene, [id]: { ...item, visible: !item.visible } }));
       head.appendChild(vis);
 
       const up = el('button', 'admBtn', '▲');
-      up.addEventListener('click', () => {
-        commit(moveLayer(scene, id, -1));
-      });
+      up.addEventListener('click', () => commit(moveLayer(scene, id, -1)));
       head.appendChild(up);
 
       const down = el('button', 'admBtn', '▼');
-      down.addEventListener('click', () => {
-        commit(moveLayer(scene, id, 1));
-      });
+      down.addEventListener('click', () => commit(moveLayer(scene, id, 1)));
       head.appendChild(down);
 
       box.appendChild(head);
-      box.appendChild(
-        note(
-          `слой ${item.layer} · x ${item.x.toFixed(2)} · y ${item.y.toFixed(2)} · z ${item.z.toFixed(
-            2
-          )} · ×${item.scale.toFixed(2)}${heroGroup ? ' · группа героя' : ''}`
-        )
-      );
+      box.appendChild(note(`слой ${item.layer} · x ${item.x.toFixed(2)} · y ${item.y.toFixed(2)} · z ${item.z.toFixed(2)} · ×${item.scale.toFixed(2)}${heroGroup ? ' · группа героя' : ''}`));
 
       if (sceneSelected === id) {
         const patch = (p: Partial<SceneElement>): void => {
@@ -515,9 +457,7 @@ export function mountAdmin(
         box.appendChild(row('X', rangeInput(item.x, -0.6, 0.6, 0.01, (v) => patch({ x: v }))));
         box.appendChild(row('Y', rangeInput(item.y, -0.6, 0.6, 0.01, (v) => patch({ y: v }))));
         box.appendChild(row('Z ближе', rangeInput(item.z, -1, 1, 0.02, (v) => patch({ z: v }))));
-        box.appendChild(
-          row('Масштаб', rangeInput(item.scale, 0.15, 4, 0.05, (v) => patch({ scale: v })))
-        );
+        box.appendChild(row('Масштаб', rangeInput(item.scale, 0.15, 4, 0.05, (v) => patch({ scale: v }))));
         box.appendChild(row('Поворот', rangeInput(item.rot, -180, 180, 1, (v) => patch({ rot: v }))));
 
         const rst = el('button', 'admBtn bad', 'Сбросить элемент');
@@ -533,7 +473,6 @@ export function mountAdmin(
     }
 
     w.appendChild(list);
-
     w.appendChild(note(`порядок: ${order.map((id) => SCENE_LABEL[id]).join(' → ')}`));
 
     const all = el('button', 'admBtn bad', 'Сбросить всю сцену');
@@ -550,15 +489,12 @@ export function mountAdmin(
   function tabLore(): HTMLElement {
     const w = el('div');
     const local = loadLoreOverrides();
-
     w.appendChild(note('опись сущностей и носителей. правка сохраняется сразу и видна в описи.'));
 
     const pick = el('div', 'admBar');
     pick.style.position = 'static';
     const sel = el('select', 'admInput');
-    const uniq = Array.from(
-      new Set([...Object.keys(LORE_BASE), ...Object.keys(local), ...HEROES.map((h) => h.id)])
-    ).sort();
+    const uniq = Array.from(new Set([...Object.keys(LORE_BASE), ...Object.keys(local), ...HEROES.map((h) => h.id)])).sort();
     for (const id of uniq.slice(0, 400)) {
       const opt = el('option', '', id);
       opt.value = id;
@@ -611,7 +547,7 @@ export function mountAdmin(
 
   function tabWheel(): HTMLElement {
     const w = el('div');
-    w.appendChild(note('подписи и цвета секторов. веса и EV правятся паком контента.'));
+    w.appendChild(note('подписи и цвета секторов. веса и EV правятся во вкладке «Баланс».'));
 
     const canvas = previewCanvas(260, 260);
     w.appendChild(canvas);
@@ -663,20 +599,16 @@ export function mountAdmin(
       const card = el('div', 'admCheck');
       const cur = skin[s.id] ?? { label: '', color: '' };
       card.appendChild(note(`${s.id} · вес ${s.weight} · EV ${s.evBits}`));
-      card.appendChild(
-        row('Подпись', txtInput(cur.label || s.label, (v) => {
-          skin = { ...skin, [s.id]: { label: v, color: cur.color } };
-          saveWheelSkin(skin);
-          paintWheel();
-        }))
-      );
-      card.appendChild(
-        row('Цвет', txtInput(cur.color || slotColor(skin, s.id, i), (v) => {
-          skin = { ...skin, [s.id]: { label: cur.label, color: v } };
-          saveWheelSkin(skin);
-          paintWheel();
-        }))
-      );
+      card.appendChild(row('Подпись', txtInput(cur.label || s.label, (v) => {
+        skin = { ...skin, [s.id]: { label: v, color: cur.color } };
+        saveWheelSkin(skin);
+        paintWheel();
+      })));
+      card.appendChild(row('Цвет', txtInput(cur.color || slotColor(skin, s.id, i), (v) => {
+        skin = { ...skin, [s.id]: { label: cur.label, color: v } };
+        saveWheelSkin(skin);
+        paintWheel();
+      })));
       card.appendChild(note(`сейчас: ${slotLabel(skin, s.id, s.label || s.id)}`));
       w.appendChild(card);
     });
@@ -695,33 +627,19 @@ export function mountAdmin(
     const w = el('div');
     let st = loadSeasonState();
 
-    const refresh = (next: typeof st): void => {
-      st = next;
-      saveSeasonState(st);
-      render();
-    };
-
     const stamp = new Date(st.startedAt);
-    const iso = `${stamp.getUTCFullYear()}-${String(stamp.getUTCMonth() + 1).padStart(2, '0')}-${String(
-      stamp.getUTCDate()
-    ).padStart(2, '0')}`;
+    const iso = `${stamp.getUTCFullYear()}-${String(stamp.getUTCMonth() + 1).padStart(2, '0')}-${String(stamp.getUTCDate()).padStart(2, '0')}`;
 
-    w.appendChild(note('сезон уже назначен паком контента. здесь меняется его старт, валюта и отметки.'));
-    w.appendChild(
-      note(
-        `сейчас: ${seasonName()} · старт ${iso} · осталось ${seasonDaysLeft(st)} дн. · валюта ${st.currency}`
-      )
-    );
+    w.appendChild(note('сезон назначается паком контента. здесь меняется старт, валюта и отметки.'));
+    w.appendChild(note(`сейчас: ${seasonName()} · старт ${iso} · осталось ${seasonDaysLeft(st)} дн. · валюта ${seasonCurrency()}`));
 
-    w.appendChild(
-      row('Дата старта', txtInput(iso, (v) => {
-        const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        if (!m) return;
-        const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-        if (!Number.isFinite(t)) return;
-        st = { ...st, startedAt: t };
-      }))
-    );
+    w.appendChild(row('Дата старта', txtInput(iso, (v) => {
+      const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return;
+      const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+      if (!Number.isFinite(t)) return;
+      st = { ...st, startedAt: t };
+    })));
 
     const applyDate = el('button', 'admBtn primary', 'Сохранить дату старта');
     applyDate.addEventListener('click', () => {
@@ -730,11 +648,9 @@ export function mountAdmin(
     });
     w.appendChild(applyDate);
 
-    w.appendChild(
-      row('Валюта сезона', numInput(st.currency, 0, 999999, 10, (v) => {
-        st = { ...st, currency: Math.round(v) };
-      }))
-    );
+    w.appendChild(row('Валюта сезона', numInput(st.currency, 0, 999999, 10, (v) => {
+      st = { ...st, currency: Math.round(v) };
+    })));
 
     const applyCur = el('button', 'admBtn primary', 'Сохранить валюту');
     applyCur.addEventListener('click', () => {
@@ -745,20 +661,22 @@ export function mountAdmin(
 
     const grant = el('button', 'admBtn', '+100 валюты');
     grant.addEventListener('click', () => {
-      refresh({ ...st, currency: st.currency + 100 });
+      st = { ...st, currency: st.currency + 100 };
+      saveSeasonState(st);
+      render();
     });
     w.appendChild(grant);
 
     const clear = el('button', 'admBtn bad', 'Сбросить полученные награды сезона');
     clear.addEventListener('click', () => {
-      refresh({ ...st, claimed: [] });
+      st = { ...st, claimed: [] };
+      saveSeasonState(st);
+      render();
     });
     w.appendChild(clear);
 
     w.appendChild(note('паки сезонов:'));
-    for (const s of SEASON_LIST) {
-      w.appendChild(note(`· ${s.id} · ${s.name}`));
-    }
+    for (const s of SEASON_LIST) w.appendChild(note(`· ${s.id} · ${s.name}`));
 
     return w;
   }
@@ -766,11 +684,9 @@ export function mountAdmin(
   function tabContent(): HTMLElement {
     const w = el('div');
     const errs = validateContent();
-    w.appendChild(
-      note(`проверка описи: ${errs.length === 0 ? 'без замечаний' : errs.length + ' замечаний'}`)
-    );
+    w.appendChild(note(`проверка описи: ${errs.length === 0 ? 'без замечаний' : errs.length + ' замечаний'}`));
     for (const e of errs.slice(0, 20)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note(`носителей: ${HEROES.length} · секторов колеса: ${WHEEL.slots.length}`));
+    w.appendChild(note(`носителей: ${HEROES.length} · секторов колеса: ${WHEEL.slots.length} · оружий: ${WEAPONS.length}`));
     return w;
   }
 
