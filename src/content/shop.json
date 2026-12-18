@@ -1,13 +1,15 @@
 {
-  "pricesByTier": { "common": 150, "uncommon": 600, "rare": 2400, "epic": 9000, "mythic": 0, "unique": 0 },
-  "dailyDiscount": 0.25,
   "entries": [
-    { "id": "shop_frag_1", "section": "склад", "itemId": "frag_common", "priceBits": 40, "priceKeys": 0, "limitPerDay": 10, "rotateEveryDays": 0 },
-    { "id": "shop_frag_5", "section": "склад", "itemId": "frag_common", "priceBits": 170, "priceKeys": 0, "limitPerDay": 3, "rotateEveryDays": 0 },
-    { "id": "shop_cos_1", "section": "склад", "itemId": "cos_trail_ember", "priceBits": 300, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 0 },
-    { "id": "shop_rare_1", "section": "магазин", "itemId": "art_warden_veil", "priceBits": 2400, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 3 },
-    { "id": "shop_epic_1", "section": "магазин", "itemId": "art_rust_water", "priceBits": 0, "priceKeys": 3, "limitPerDay": 1, "rotateEveryDays": 7 },
-    { "id": "shop_day_1", "section": "день", "itemId": "cos_trail_ember", "priceBits": 220, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 1 },
-    { "id": "shop_season_1", "section": "витрина", "itemId": "art_first_word", "priceBits": 0, "priceKeys": 12, "limitPerDay": 1, "rotateEveryDays": 56 }
-  ]
+    { "id": "sh_trail_ember", "name": "Тлеющий След", "itemId": "cos_trail_ember", "section": "склад", "priceBits": 300, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 0, "weight": 100 },
+    { "id": "sh_frag", "name": "Фрагмент", "itemId": "frag_common", "section": "склад", "priceBits": 120, "priceKeys": 0, "limitPerDay": 3, "rotateEveryDays": 0, "weight": 100 },
+    { "id": "sh_aura_orbit", "name": "Кольцо Отсчёта", "itemId": "cos_aura_orbit_common", "section": "магазин", "priceBits": 900, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 3, "weight": 80 },
+    { "id": "sh_plate_ash", "name": "Серая Плашка", "itemId": "cos_plate_ash", "section": "магазин", "priceBits": 700, "priceKeys": 0, "limitPerDay": 1, "rotateEveryDays": 3, "weight": 80 },
+    { "id": "sh_filter_scan", "name": "Сканлайны", "itemId": "cos_filter_scan", "section": "магазин", "priceBits": 0, "priceKeys": 1, "limitPerDay": 1, "rotateEveryDays": 7, "weight": 60 },
+    { "id": "sh_spawn_fade", "name": "Проявление", "itemId": "cos_spawnfx_fade", "section": "магазин", "priceBits": 0, "priceKeys": 2, "limitPerDay": 1, "rotateEveryDays": 7, "weight": 40 },
+    { "id": "sh_plate_thin", "name": "Тонкая Линия", "itemId": "cos_plate_thin", "section": "магазин", "priceBits": 0, "priceKeys": 2, "limitPerDay": 1, "rotateEveryDays": 7, "weight": 40 }
+  ],
+  "dailyDiscount": 0.2,
+  "rotationDays": 3,
+  "maxPerSection": 6,
+  "sections": ["склад", "магазин"]
 }
