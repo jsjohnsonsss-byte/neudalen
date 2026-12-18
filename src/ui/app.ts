@@ -25,6 +25,7 @@ import {
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
 import { CosmeticStore } from '../store/cosmeticStore';
+import { GAME_TAGLINE, GAME_TITLE } from '../version';
 import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 import { mountTree } from './tree';
@@ -73,44 +74,26 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'appExt';
   st.textContent = `
-  .kf {
-    position: absolute; right: 12px;
-    top: calc(96px + env(safe-area-inset-top));
-    width: 172px; z-index: 5; pointer-events: none;
-    display: flex; flex-direction: column; gap: 4px; align-items: flex-end;
-  }
-  .kfRow {
-    display: inline-flex; align-items: baseline; gap: 6px;
-    font-size: 11px; padding: 3px 8px; border-radius: 4px;
-    background: rgba(18, 24, 38, .82);
-    border: 1px solid var(--stroke-soft, #1B2233);
-    color: var(--text-primary, #E6EDF3);
-    animation: kfIn .18s ease-out;
-    transition: opacity .35s ease;
-    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .kfRow .fam { color: var(--text-dim, #8C97A8); font-size: 10px; }
-  .kfRow.boss { border-color: rgba(232,196,106,.6); color: var(--accent-warn, #E8C46A); }
-  .kfRow.out { opacity: 0; }
-  @keyframes kfIn { from { transform: translateX(18px); opacity: 0; } to { transform: none; opacity: 1; } }
-
-  .round#mute {
-    top: calc(10px + env(safe-area-inset-top));
-    right: 76px; width: 44px; height: 44px; border-radius: 22px; font-size: 15px;
-  }
-  .chip.combo { color: var(--accent-ok, #39FF88); border-color: rgba(57,255,136,.45); }
-  .chip.season { color: var(--accent-warn, #E8C46A); border-color: rgba(232,196,106,.4); }
-
-  .ghost { position: absolute; left: 12px; right: 12px; z-index: 5;
-    top: calc(78px + env(safe-area-inset-top)); pointer-events: none; }
-  .ghostTrack { position: relative; height: 5px; border-radius: 3px;
-    background: rgba(42,52,70,.9); border: 1px solid var(--stroke-soft, #1B2233); }
-  .ghostTrack i { position: absolute; left: 0; top: 0; bottom: 0;
-    background: linear-gradient(90deg,#1FBF66,#39FF88); border-radius: 3px; }
-  .ghostTrack b { position: absolute; top: -3px; width: 3px; height: 11px;
-    background: var(--accent-warn, #E8C46A); border-radius: 2px; }
-  .ghostLbl { margin-top: 3px; font-size: 10px; letter-spacing: .04em;
-    color: var(--text-dim, #8C97A8); }
+  .kf{position:absolute;right:12px;top:calc(96px + env(safe-area-inset-top));width:168px;
+    z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+  .kfRow{display:inline-flex;align-items:baseline;gap:6px;font-size:10px;padding:4px 9px;
+    border-radius:9px;background:rgba(12,17,25,.82);border:1px solid var(--line-soft);
+    color:var(--txt);animation:kfIn .18s ease-out;max-width:100%;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kfRow .fam{color:var(--txt-mute);font-size:9px}
+  .kfRow.boss{border-color:rgba(255,198,92,.6);color:var(--warn)}
+  .kfRow.out{opacity:0}
+  @keyframes kfIn{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
+  .round#mute{top:calc(10px + env(safe-area-inset-top));right:74px;width:44px;height:44px;
+    border-radius:22px;font-size:14px}
+  .ghost{position:absolute;left:16px;right:16px;z-index:5;
+    top:calc(80px + env(safe-area-inset-top));pointer-events:none}
+  .ghostTrack{position:relative;height:6px;border-radius:4px;background:rgba(30,42,58,.9);
+    border:1px solid var(--line-soft);overflow:hidden}
+  .ghostTrack i{position:absolute;left:0;top:0;bottom:0;
+    background:linear-gradient(90deg,#25B96E,#46F090)}
+  .ghostTrack b{position:absolute;top:-2px;width:3px;height:10px;background:var(--warn);border-radius:2px}
+  .ghostLbl{margin-top:4px;font-size:10px;letter-spacing:.04em;color:var(--txt-mute)}
   `;
   document.head.appendChild(st);
 }
@@ -295,9 +278,9 @@ export function mountApp(root: HTMLElement): void {
     return repo.campaignGet();
   }
 
-  function setOverlay(kind: OverlayKind, html = ''): void {
+  function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
     overlayKind = kind;
-    screenEnteredAt = performance.now();
+    screenEnteredAt = performance.now() - Math.max(0, 0) + (guardMs > 0 ? 0 : 1000);
     if (kind === 'none') {
       overlay!.classList.add('hidden');
       overlay!.innerHTML = '';
@@ -313,7 +296,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function guardOk(): boolean {
-    return performance.now() - screenEnteredAt >= 150;
+    return performance.now() - screenEnteredAt >= 140;
   }
 
   function resize(): void {
@@ -348,9 +331,11 @@ export function mountApp(root: HTMLElement): void {
     modeId: string,
     extra?: { bossId?: string; nodeId?: string; chapter?: number; node?: number; seed?: number }
   ): void {
-    const owned = new Set(repo.state.prog.nodes);
+    const owned = new Set(repo.state.prog.nodes ?? []);
     const bonusOps = treeBonusOps(TREE as TreeData, owned);
-    const unlocked = Array.from(new Set([...defaultUnlockedCards(), ...repo.state.prog.cards]));
+    const unlocked = Array.from(
+      new Set([...defaultUnlockedCards(), ...(repo.state.prog.cards ?? [])])
+    );
     pendingCampaign =
       extra?.chapter !== undefined && extra?.node !== undefined
         ? { chapter: extra.chapter, node: extra.node }
@@ -367,9 +352,7 @@ export function mountApp(root: HTMLElement): void {
     paused = false;
     setOverlay('none');
     kfEl!.style.display = 'flex';
-    if (liveRoom) {
-      ghostEl!.style.display = 'block';
-    }
+    if (liveRoom) ghostEl!.style.display = 'block';
   }
 
   let treeMount: ReturnType<typeof mountTree> | null = null;
@@ -382,7 +365,7 @@ export function mountApp(root: HTMLElement): void {
     treeMount = mountTree(treeHost!, {
       tree: TREE as TreeData,
       heroArchetype: heroById(heroId)?.archetype ?? '',
-      getOwned: () => repo.state.prog.nodes,
+      getOwned: () => repo.state.prog.nodes ?? [],
       getBoughtAt: () => repo.state.prog.nodeAt ?? {},
       getImpulses: () => repo.wallet().impulse,
       onBuy: (node) => {
@@ -517,9 +500,7 @@ export function mountApp(root: HTMLElement): void {
         liveRoom = room;
         const me = repo.state.player;
         const side = mySide(room, me.id);
-        if (side === 'guest') {
-          liveStore.join(room.id, me.id, me.nick);
-        }
+        if (side === 'guest') liveStore.join(room.id, me.id, me.nick);
         startRun(room.modeId, { seed: room.seed });
       },
       onClose: () => {
@@ -566,7 +547,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function unlockedHeroes() {
-    const own = repo.state.prog.heroes;
+    const own = repo.state.prog.heroes ?? [];
     return HEROES.filter((hh) => hh.unlock.type === 'default' || own.includes(hh.id));
   }
 
@@ -587,141 +568,24 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
-  function modeButtons(): string {
-    const p = progress();
-    return MODES.map((m: ModeDef) => {
-      const unlocked = modeUnlocked(m, p);
-      const label = unlocked ? m.name : `${m.name} · ${T.modesLocked} ${m.unlock?.chapter ?? 1}`;
-      return `<button class="card ${unlocked ? '' : 'common'}" data-mode="${m.id}" ${
-        unlocked ? '' : 'disabled'
-      } style="opacity:${unlocked ? '1' : '0.42'};min-height:64px">
-        <div class="n">${label}</div>
-        <div class="d">${modeNetLabel(m)} · ${Math.round(m.durationSec / 60)} мин</div>
-      </button>`;
-    }).join('');
-  }
+  function bindHub(): void {
+    const on = (sel: string, fn: () => void): void => {
+      overlay!.querySelector<HTMLButtonElement>(sel)?.addEventListener('click', () => {
+        if (!guardOk()) return;
+        fn();
+      });
+    };
 
-  function showHub(): void {
-    if (anyPanel()) return;
-    const p = progress();
-    const top = highestCleared(CAMPAIGN, p);
-    const finished = isCampaignFinished(CAMPAIGN, p);
-    const w = repo.wallet();
-    const cosCount = cosStore.owned().length;
-    const st = repo.state.stats;
-    const codexOpen =
-      (st['kills.total'] ?? 0) > 0 || (st['campaign.chapter'] ?? 1) > 1 ? ' · есть' : '';
-
-    const seaCur = seasonCurrency();
-    const seaLeft = seasonDaysLeft(loadSeasonState());
-
-    const heroes = unlockedHeroes()
-      .map(
-        (hh) =>
-          `<button class="card ${heroId === hh.id ? 'picked rare' : ''}" data-hero="${hh.id}">
-             <div class="n">${hh.name}</div>
-             <div class="d">${hh.archetype} · ${hh.rig.palette}</div>
-           </button>`
-      )
-      .join('');
-
-    setOverlay(
-      'hub',
-      `<div class="stamp" data-admin-gate>${T.title}</div>
-       <div class="title">${T.title}</div>
-       <div class="sub">${T.tagline}</div>
-
-       <div class="hudRow" style="justify-content:center">
-         <span class="chip">${nodeProgressLabel(p)}</span>
-         <span class="chip">глав <b>${top}</b>/12</span>
-         <span class="chip">импульсы <b>${w.impulse}</b></span>
-         <span class="chip">биты <b>${w.bits}</b></span>
-       </div>
-
-       <div class="hudRow" style="justify-content:center">
-         <span class="chip season" id="openSeasonChip">${seasonName()} · ${seasonCurrencyName()} <b>${seaCur}</b> · ${seaLeft} дн.</span>
-       </div>
-
-       <div class="divider"></div>
-
-       <button class="btn" id="openCampaign">${T.contourOpen}</button>
-       <div class="row">
-         <button class="btn ghost" id="openTree">${T.treeOpen} · ${repo.state.prog.nodes.length}</button>
-         <button class="btn ghost" id="openEco">${T.econOpen}</button>
-         <button class="btn ghost" id="openAch">${T.achOpen} · ${repo.state.achieved.length}</button>
-         <button class="btn ghost" id="openCdx">Опись${codexOpen}</button>
-         <button class="btn ghost" id="openProf">Профиль · ${cosCount}</button>
-         <button class="btn ghost" id="openAuc">Аукцион</button>
-         <button class="btn ghost" id="openLive">Канал</button>
-         <button class="btn ghost" id="openSea">Сезон</button>
-         <button class="btn ghost" id="openSoc">Связи</button>
-       </div>
-
-       ${finished ? '<div class="chip">контур пройден</div>' : ''}
-
-       <div class="divider"></div>
-
-       <div class="sub">носитель</div>
-       <div class="cards">${heroes}</div>
-
-       <div class="divider"></div>
-
-       <div class="sub">${T.modesLead}</div>
-       <div class="row" id="modes">${modeButtons()}</div>
-
-       ${
-         errors.length
-           ? `<div class="notice">Опись контента: ${errors.length} замечаний — открой админку (5 тапов по названию выше) и нажми «Проверить».</div>`
-           : ''
-       }`
-    );
-
-    bindAdminGate();
-
-    overlay!.querySelector<HTMLButtonElement>('#openSeasonChip')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openSeason();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openCampaign')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openCampaign();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openTree')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openTree();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openEco')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openEconomy();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openAch')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openAchievements();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openCdx')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openCodex();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openProf')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openProfile();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openAuc')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openAuction();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openLive')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openLive();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openSea')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openSeason();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#openSoc')?.addEventListener('click', () => {
-      if (!guardOk()) return;
-      openSocial();
-    });
+    on('#openCampaign', openCampaign);
+    on('#openTree', openTree);
+    on('#openEco', openEconomy);
+    on('#openAch', openAchievements);
+    on('#openCdx', openCodex);
+    on('#openProf', openProfile);
+    on('#openAuc', openAuction);
+    on('#openLive', openLive);
+    on('#openSea', openSeason);
+    on('#openSoc', openSocial);
 
     overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -744,18 +608,121 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
+  function modeCards(): string {
+    const p = progress();
+    return MODES.map((m: ModeDef) => {
+      const ok = modeUnlocked(m, p);
+      const lock = ok ? '' : ` · нужен контур ${m.unlock?.chapter ?? 1}`;
+      return `<button class="modeCard ${ok ? '' : 'locked'}" data-mode="${m.id}" ${ok ? '' : 'disabled'}>
+        <div class="g">
+          <div class="n">${m.name}</div>
+          <div class="d">${modeNetLabel(m)} · ${Math.round(m.durationSec / 60)} мин${lock}</div>
+        </div>
+        <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
+      </button>`;
+    }).join('');
+  }
+
+  function heroCards(): string {
+    return unlockedHeroes()
+      .map((hh) => {
+        const on = heroId === hh.id ? 'on' : '';
+        const letter = hh.name.trim().charAt(0).toUpperCase() || '·';
+        return `<button class="hCard ${on}" data-hero="${hh.id}">
+          <div class="av">${letter}</div>
+          <div class="nm">${hh.name}</div>
+          <div class="ar">${hh.archetype}</div>
+        </button>`;
+      })
+      .join('');
+  }
+
+  function showHub(): void {
+    if (anyPanel()) return;
+    const p = progress();
+    const top = highestCleared(CAMPAIGN, p);
+    const finished = isCampaignFinished(CAMPAIGN, p);
+    const w = repo.wallet();
+    const cosCount = cosStore.owned().length;
+    const st = repo.state.stats ?? {};
+    const achieved = repo.state.achieved ?? [];
+    const nodes = repo.state.prog.nodes ?? [];
+    const codexOpen = (st['kills.total'] ?? 0) > 0 || (st['campaign.chapter'] ?? 1) > 1;
+
+    const seaCur = seasonCurrency();
+    const seaLeft = seasonDaysLeft(loadSeasonState());
+    const me = repo.state.player;
+
+    setOverlay(
+      'hub',
+      `<div class="ovWrap">
+        <div class="brand" data-admin-gate>${GAME_TITLE}</div>
+        <div class="brandSub">${GAME_TAGLINE}</div>
+
+        <div class="pillRow">
+          <span class="chip">${nodeProgressLabel(p)}</span>
+          <span class="chip">глав <b>${top}</b>/12</span>
+          <span class="chip">импульсы <b>${w.impulse}</b></span>
+          <span class="chip">биты <b>${w.bits}</b></span>
+        </div>
+
+        <button class="btn primary" id="openCampaign">
+          войти в узел<span class="sub">${finished ? 'контур пройден' : 'история · глава ' + p.chapter}</span>
+        </button>
+
+        <div class="nav">
+          <button class="tile" id="openTree"><b>◈</b><span>тракт</span><em>${nodes.length}</em></button>
+          <button class="tile" id="openEco"><b>⌬</b><span>оборот</span><em>${w.bits}</em></button>
+          <button class="tile" id="openAch"><b>✦</b><span>заслуги</span><em>${achieved.length}</em></button>
+          <button class="tile" id="openCdx"><b>▦</b><span>опись</span><em>${codexOpen ? 'есть' : '—'}</em></button>
+          <button class="tile" id="openProf"><b>☗</b><span>профиль</span><em>${cosCount}</em></button>
+          <button class="tile" id="openAuc"><b>⇄</b><span>аукцион</span><em>лоты</em></button>
+          <button class="tile" id="openLive"><b>⌁</b><span>канал</span><em>общий seed</em></button>
+          <button class="tile" id="openSea"><b>◷</b><span>сезон</span><em>${seaCur}</em></button>
+          <button class="tile" id="openSoc"><b>✉</b><span>связи</span><em>обмен</em></button>
+        </div>
+
+        <div class="chip season" style="align-self:center">${seasonName()} · ${seasonCurrencyName()} ${seaCur} · ${seaLeft} дн.</div>
+
+        <div class="head">срезы</div>
+        ${modeCards()}
+
+        <div class="head">носитель</div>
+        <div class="hscroll">${heroCards()}</div>
+
+        <div class="head">опись игрока</div>
+        <div class="chip" style="align-self:flex-start">${me.nick} · ${me.code}</div>
+
+        ${
+          errors.length
+            ? `<div class="notice">контент: ${errors.length} замечаний — 5 тапов по названию, затем «Проверить».</div>`
+            : ''
+        }
+      </div>`
+    );
+
+    bindAdminGate();
+    bindHub();
+  }
+
   function showPause(): void {
+    if (!state) return;
+    const mode = MODE_BY_ID.get(state.modeId);
+    const left = Math.max(0, Math.round((mode?.durationSec ?? 180) - state.t));
     setOverlay(
       'pause',
-      `<div class="stamp">${T.title}</div>
-       <div class="title">${T.pauseTitle}</div>
-       <div class="divider"></div>
-       <button class="btn" id="resume">${T.pauseResume}</button>
-       <button class="btn ghost" id="muteRow">${isMuted() ? 'звук выключен' : 'звук включён'}</button>
-       <button class="btn ghost" id="leave">${T.pauseLeave}</button>`
+      `<div class="sheetWrap"><div class="sheet">
+        <div class="sheetT">пауза</div>
+        <div class="sheetSub">слой ${state.level} · биты ${state.bits} · до выхода ${left} с</div>
+        <div class="divider"></div>
+        <button class="btn primary" id="resume">продолжить</button>
+        <button class="btn ghost" id="muteRow">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
+        <button class="btn ghost" id="leave">покинуть срез</button>
+        <button class="btn ghost" id="hubNow">в хаб</button>
+      </div></div>`
     );
+
     overlay!.querySelector<HTMLButtonElement>('#resume')?.addEventListener('click', () => {
-      if (!guardOk()) return;
       paused = false;
       setOverlay('none');
     });
@@ -765,7 +732,12 @@ export function mountApp(root: HTMLElement): void {
       showPause();
     });
     overlay!.querySelector<HTMLButtonElement>('#leave')?.addEventListener('click', () => {
-      if (!guardOk()) return;
+      state = null;
+      paused = false;
+      liveRoom = null;
+      showHub();
+    });
+    overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
       state = null;
       paused = false;
       liveRoom = null;
@@ -777,28 +749,27 @@ export function mountApp(root: HTMLElement): void {
     if (!s.offers) return;
     const cards = s.offers
       .map(
-        (c, i) => `<button class="card ${c.rarity}" data-i="${i}">
+        (c, i) => `<button class="pickCard ${c.rarity}" data-i="${i}">
           <div class="n">${c.name}</div><div class="d">${c.desc}</div></button>`
       )
       .join('');
     setOverlay(
       'draft',
-      `<div class="stamp">${T.title}</div>
-       <div class="title">${T.draftTitle}</div>
-       <div class="sub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
-       <div class="divider"></div>
-       <div class="cards">${cards}</div>
-       <button class="btn ghost" id="reroll">${T.draftReroll}</button>`
+      `<div class="sheetWrap"><div class="sheet">
+        <div class="sheetT">выбери запись</div>
+        <div class="sheetSub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
+        <div class="divider"></div>
+        ${cards}
+        <button class="btn ghost" id="reroll">сменить предложение</button>
+      </div></div>`
     );
     overlay!.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (!guardOk()) return;
         pickCard(s, Number(btn.dataset.i ?? '0'));
         setOverlay('none');
       });
     });
     overlay!.querySelector<HTMLButtonElement>('#reroll')?.addEventListener('click', () => {
-      if (!guardOk()) return;
       rerollOffers(s);
       showDraft(s);
     });
@@ -812,9 +783,8 @@ export function mountApp(root: HTMLElement): void {
     const oppScore = side === 'host' ? liveRoom.guestScore : liveRoom.hostScore;
     const bot = botTarget(liveRoom);
     const win = winnerOf(liveRoom);
-    return `<div class="sub">канал: ты <b>${myScore}</b> · соперник <b>${
-      oppScore || bot
-    }</b>${win ? ' · ' + (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : ''}</div>`;
+    const verdict = win ? (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : 'без итога';
+    return `<div class="sheetSub">канал: ты ${myScore} · соперник ${oppScore || bot} · ${verdict}</div>`;
   }
 
   function showResult(s: RunState): void {
@@ -845,15 +815,15 @@ export function mountApp(root: HTMLElement): void {
         passPending = { score: r.score, heroId: s.heroId, seed: s.seed };
         setOverlay(
           'result',
-          `<div class="stamp">${T.title}</div>
-           <div class="title">${T.modesPassFirst}</div>
-           <div class="stat">${r.score}</div>
-           <div class="sub">${T.modesPassHandoff}</div>
-           <button class="btn" id="passNext">${T.modesPassSecond}</button>
-           <button class="btn ghost" id="hubNow">${T.toHub}</button>`
+          `<div class="sheetWrap"><div class="sheet">
+            <div class="sheetT">первый заход</div>
+            <div class="scoreBig">${r.score}</div>
+            <div class="sheetSub">передай телефон второму</div>
+            <button class="btn primary" id="passNext">второй заход</button>
+            <button class="btn ghost" id="hubNow">в хаб</button>
+          </div></div>`
         );
         overlay!.querySelector<HTMLButtonElement>('#passNext')?.addEventListener('click', () => {
-          if (!guardOk()) return;
           const first = passPending;
           passPending = null;
           state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
@@ -863,7 +833,6 @@ export function mountApp(root: HTMLElement): void {
           kfEl!.style.display = 'flex';
         });
         overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-          if (!guardOk()) return;
           passPending = null;
           state = null;
           showHub();
@@ -876,17 +845,15 @@ export function mountApp(root: HTMLElement): void {
       passPending = null;
       setOverlay(
         'result',
-        `<div class="stamp">${T.title}</div>
-         <div class="title">${T.modesPassResult}</div>
-         <div class="stat">${best}</div>
-         <div class="sub">первый ${firstScore} · второй ${r.score}</div>
-         <div class="row">
-           <button class="btn" id="again">${T.again}</button>
-           <button class="btn ghost" id="hubNow">${T.toHub}</button>
-         </div>`
+        `<div class="sheetWrap"><div class="sheet">
+          <div class="sheetT">итог двоих</div>
+          <div class="scoreBig">${best}</div>
+          <div class="sheetSub">первый ${firstScore} · второй ${r.score}</div>
+          <button class="btn primary" id="again">ещё срез</button>
+          <button class="btn ghost" id="hubNow">в хаб</button>
+        </div></div>`
       );
       overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
-        if (!guardOk()) return;
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
         resetRunVisuals();
         lastCommitted = null;
@@ -894,7 +861,6 @@ export function mountApp(root: HTMLElement): void {
         kfEl!.style.display = 'flex';
       });
       overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-        if (!guardOk()) return;
         state = null;
         showHub();
       });
@@ -902,33 +868,26 @@ export function mountApp(root: HTMLElement): void {
     }
 
     const w = repo.wallet();
-    const seaCur = seasonCurrency();
-    const seaName = seasonCurrencyName();
-
     setOverlay(
       'result',
-      `<div class="stamp">${T.title}</div>
-       <div class="title">${win ? T.winTitle : T.loseTitle}</div>
-       <div class="stat">${r.score}</div>
-       <div class="divider"></div>
-       <div class="hudRow" style="justify-content:center">
-         <span class="chip">биты <b>${r.bits}</b></span>
-         <span class="chip">убито <b>${r.kills}</b></span>
-         <span class="chip">слой <b>${r.level}</b></span>
-       </div>
-       <div class="sub">${win ? T.winBody : T.loseBody}${
-        r.mutator ? '<br>мутатор: ' + r.mutator : ''
+      `<div class="sheetWrap"><div class="sheet">
+        <div class="sheetT">${win ? 'срез вынесен' : 'сессия прервана'}</div>
+        <div class="scoreBig">${r.score}</div>
+        <div class="pillRow">
+          <span class="chip">биты <b>${r.bits}</b></span>
+          <span class="chip">убито <b>${r.kills}</b></span>
+          <span class="chip">слой <b>${r.level}</b></span>
+        </div>
+        <div class="sheetSub">${win ? 'вынесенное сохранилось' : 'невынесенное утрачено'}${
+        r.mutator ? ' · мутатор ' + r.mutator : ''
       }</div>
-       ${liveSummaryHtml()}
-       <div class="sub">в описи: <b>${w.bits}</b> бит · <b>${w.impulse}</b> импульсов</div>
-       <div class="sub">сезон: <b>${seaCur}</b> ${seaName}</div>
-       <div class="row">
-         <button class="btn" id="again">${T.again}</button>
-         <button class="btn ghost" id="hubNow">${T.toHub}</button>
-       </div>`
+        ${liveSummaryHtml()}
+        <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов</div>
+        <button class="btn primary" id="again">ещё срез</button>
+        <button class="btn ghost" id="hubNow">в хаб</button>
+      </div></div>`
     );
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
-      if (!guardOk()) return;
       const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
       state = createRun(seed, s.modeId, {
         heroId: s.heroId,
@@ -943,7 +902,6 @@ export function mountApp(root: HTMLElement): void {
       if (liveRoom) ghostEl!.style.display = 'block';
     });
     overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-      if (!guardOk()) return;
       state = null;
       liveRoom = null;
       showHub();
@@ -952,21 +910,28 @@ export function mountApp(root: HTMLElement): void {
 
   pauseBtn.addEventListener('click', () => {
     if (anyPanel()) return;
-    if (!state || state.status !== 'running' || state.offers) return;
+    if (!state) return;
+    if (state.status === 'running' && !state.offers) {
+      paused = true;
+      showPause();
+      return;
+    }
     paused = true;
     showPause();
   });
 
   skillBtn.addEventListener('click', () => {
     if (anyPanel()) return;
-    if (!state || paused || state.status !== 'running' || state.offers) return;
+    if (!state || paused || state.offers) return;
+    if (state.status !== 'running') return;
     wantActive = true;
   });
 
   canvas.addEventListener('pointerdown', (e) => {
     ensureAudio();
     if (anyPanel()) return;
-    if (!state || paused || state.status !== 'running' || state.offers) return;
+    if (!state || paused || state.offers) return;
+    if (state.status !== 'running') return;
     if (joy.active) return;
     joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0, active: true };
     stickEl!.style.display = 'block';
@@ -1020,7 +985,6 @@ export function mountApp(root: HTMLElement): void {
 
   function drainEvents(s: RunState): void {
     if (s.events.length === 0) return;
-
     const eq = cosStore.equipped();
     const killDef = equippedDef(eq, 'killfx');
 
@@ -1049,12 +1013,9 @@ export function mountApp(root: HTMLElement): void {
     const dur = mode?.durationSec ?? 180;
     const bot = botScoreAt(liveRoom, s.t, dur);
     const target = Math.max(botTarget(liveRoom), 1);
-    const mePct = Math.min(100, (s.score / target) * 100);
-    const botPct = Math.min(100, (bot / target) * 100);
-
     ghostEl!.style.display = 'block';
-    ghostMe!.style.width = `${mePct.toFixed(1)}%`;
-    ghostBot!.style.left = `${botPct.toFixed(1)}%`;
+    ghostMe!.style.width = `${Math.min(100, (s.score / target) * 100).toFixed(1)}%`;
+    ghostBot!.style.left = `${Math.min(100, (bot / target) * 100).toFixed(1)}%`;
     ghostLbl!.textContent = `ты ${s.score} · призрак ${bot} · цель ${target}`;
   }
 
@@ -1090,9 +1051,7 @@ export function mountApp(root: HTMLElement): void {
     }
 
     fx.draw(ctx!, cam.scale);
-
     ctx!.restore();
-
     drawFilter(ctx!, equippedDef(eq, 'filter'), w, h, now);
   }
 
@@ -1121,7 +1080,7 @@ export function mountApp(root: HTMLElement): void {
     if (act) {
       const ready = s.activeCd <= 0;
       skillEl.disabled = !ready;
-      skillEl.textContent = ready ? act.name.slice(0, 5) : `${Math.ceil(s.activeCd)}`;
+      skillEl.textContent = ready ? act.name.slice(0, 6) : `${Math.ceil(s.activeCd)}`;
     } else {
       skillEl.disabled = true;
       skillEl.textContent = '—';
@@ -1133,7 +1092,7 @@ export function mountApp(root: HTMLElement): void {
     const dt = Math.min(33, now - last);
     last = now;
 
-    if (!anyPanel() && state && !paused && state.status === 'running' && !state.offers) {
+    if (!anyPanel() && state && !paused && !state.offers && state.status === 'running') {
       const input: Input = { mx: joy.x, my: joy.y, active: wantActive };
       wantActive = false;
       stepRun(state, input, dt);
