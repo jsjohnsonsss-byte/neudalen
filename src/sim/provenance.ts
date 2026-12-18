@@ -8,6 +8,8 @@ export interface ProvEvent {
   note: string;
 }
 
+export type ProvMap = Record<string, ProvEvent[]>;
+
 const KEY = 'neudalen.prov.v1';
 const CAP = 24;
 
@@ -26,9 +28,14 @@ export function provKey(defId: string, serial: number): string {
   return `${defId}#${serial}`;
 }
 
-type ProvMap = Record<string, ProvEvent[]>;
+function sane(kind: unknown): kind is ProvKind {
+  return (
+    kind === 'mint' || kind === 'sell' || kind === 'buy' ||
+    kind === 'seal' || kind === 'grant' || kind === 'archive'
+  );
+}
 
-function readAll(): ProvMap {
+export function readProv(): ProvMap {
   const store = ls();
   if (!store) return {};
   try {
@@ -43,14 +50,10 @@ function readAll(): ProvMap {
       for (const item of v) {
         if (!item || typeof item !== 'object') continue;
         const r = item as Record<string, unknown>;
-        const kind = r.kind;
-        if (
-          kind !== 'mint' && kind !== 'sell' && kind !== 'buy' &&
-          kind !== 'seal' && kind !== 'grant' && kind !== 'archive'
-        ) continue;
+        if (!sane(r.kind)) continue;
         list.push({
           at: typeof r.at === 'number' ? r.at : Date.now(),
-          kind,
+          kind: r.kind,
           actor: typeof r.actor === 'string' ? r.actor : '—',
           bits: typeof r.bits === 'number' ? r.bits : 0,
           note: typeof r.note === 'string' ? r.note : '',
@@ -64,34 +67,36 @@ function readAll(): ProvMap {
   }
 }
 
+export function writeProv(map: ProvMap): void {
+  try {
+    ls()?.setItem(KEY, JSON.stringify(map));
+  } catch {
+    /* канал переполнен */
+  }
+}
+
 export function provEvents(defId: string, serial: number): ProvEvent[] {
-  const all = readAll();
-  return (all[provKey(defId, serial)] ?? []).slice().reverse();
+  return (readProv()[provKey(defId, serial)] ?? []).slice().reverse();
 }
 
 export function addProv(defId: string, serial: number, ev: Omit<ProvEvent, 'at'>): void {
   const store = ls();
   if (!store) return;
-  const all = readAll();
+  const all = readProv();
   const key = provKey(defId, serial);
   const list = all[key] ?? [];
   list.push({ ...ev, at: Date.now() });
   all[key] = list.slice(-CAP);
-  try {
-    store.setItem(KEY, JSON.stringify(all));
-  } catch {
-    /* канал недоступен */
-  }
+  writeProv(all);
 }
 
 export function provSummary(defId: string, serial: number): string {
   const list = provEvents(defId, serial);
   if (list.length === 0) return 'история не записана';
   const seals = list.filter((e) => e.kind === 'seal').length;
-  const last = list[0]!;
   const parts = [`записей ${list.length}`];
   if (seals > 0) parts.push(`печатей ${seals}`);
-  parts.push(`последнее: ${labelOf(last.kind)}`);
+  parts.push(`последнее: ${labelOf(list[0]!.kind)}`);
   return parts.join(' · ');
 }
 
@@ -102,4 +107,45 @@ export function labelOf(kind: ProvKind): string {
   if (kind === 'seal') return 'печать победителя';
   if (kind === 'grant') return 'выдан';
   return 'в архиве';
+}
+
+export function exportProv(): ProvMap {
+  return readProv();
+}
+
+export function importProv(map: unknown): number {
+  if (!map || typeof map !== 'object') return 0;
+  const store = ls();
+  if (!store) return 0;
+  const clean: ProvMap = {};
+  let count = 0;
+
+  for (const [k, v] of Object.entries(map as Record<string, unknown>)) {
+    if (!Array.isArray(v)) continue;
+    const list: ProvEvent[] = [];
+    for (const item of v) {
+      if (!item || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      if (!sane(r.kind)) continue;
+      list.push({
+        at: typeof r.at === 'number' ? r.at : Date.now(),
+        kind: r.kind,
+        actor: typeof r.actor === 'string' ? r.actor : '—',
+        bits: typeof r.bits === 'number' ? r.bits : 0,
+        note: typeof r.note === 'string' ? r.note : '',
+      });
+      count += 1;
+    }
+    if (list.length > 0) clean[k] = list.slice(-CAP);
+  }
+
+  writeProv(clean);
+  return count;
+}
+
+export function countProv(): number {
+  const all = readProv();
+  let n = 0;
+  for (const [, v] of Object.entries(all)) n += v.length;
+  return n;
 }
