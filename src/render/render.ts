@@ -1,13 +1,16 @@
 import type { RunState } from '../sim/run';
 import { ENEMY_BY_ID, HEROES, FX, PALETTES, PACK, MODE_BY_ID } from '../sim/content';
 import { reskinColor } from '../sim/seasonRuntime';
+import { weaponForHero } from '../sim/weapons';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
+import { drawStrikes } from './weaponFx';
 import { getSprite } from './sprites';
+import { LIGHTING, drawStage } from './stage';
 import type { VisualState } from './visual';
 import type { EnemyDef, HeroDef, PaletteDef } from '../sim/types';
 
-const FALLBACK_PAL: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
+const FALLBACK_PAL: PaletteDef = { id: 'ash', main: '#8494A9', accent: '#E8EEF6', dark: '#121A26' };
 
 const MIN_ZOOM = 0.85;
 const MAX_ZOOM = 2.2;
@@ -105,7 +108,7 @@ function heroDefOf(state: RunState): HeroDef | null {
 }
 
 function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#0B0E14';
+  ctx.fillStyle = '#06080D';
   ctx.fillRect(0, 0, w, h);
 
   const grad = ctx.createRadialGradient(
@@ -116,22 +119,11 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void
     h / 2,
     Math.max(w, h) * 0.9
   );
-  grad.addColorStop(0, 'rgba(57,255,136,0.035)');
-  grad.addColorStop(0.6, 'rgba(57,255,136,0.012)');
-  grad.addColorStop(1, 'rgba(11,14,20,0)');
+  grad.addColorStop(0, 'rgba(70,240,144,0.035)');
+  grad.addColorStop(0.6, 'rgba(70,240,144,0.012)');
+  grad.addColorStop(1, 'rgba(6,8,13,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
-}
-
-function drawArenaFrame(ctx: CanvasRenderingContext2D, s: RunState, scale: number): void {
-  const pulse = 0.35 + 0.08 * Math.sin(s.t * 2.4);
-  ctx.strokeStyle = `rgba(255,46,136,${pulse.toFixed(3)})`;
-  ctx.lineWidth = 3 / scale;
-  ctx.strokeRect(0, 0, s.arena.w, s.arena.h);
-
-  ctx.strokeStyle = 'rgba(255,46,136,0.14)';
-  ctx.lineWidth = 12 / scale;
-  ctx.strokeRect(-6, -6, s.arena.w + 12, s.arena.h + 12);
 }
 
 export function draw(
@@ -163,7 +155,7 @@ export function draw(
   const gx0 = Math.floor(left / step) * step;
   const gy0 = Math.floor(top / step) * step;
 
-  ctx.strokeStyle = 'rgba(57,255,136,0.055)';
+  ctx.strokeStyle = 'rgba(70,240,144,0.05)';
   ctx.lineWidth = 1 / cam.scale;
   for (let gx = gx0; gx <= right; gx += step) {
     ctx.beginPath();
@@ -178,15 +170,18 @@ export function draw(
     ctx.stroke();
   }
 
-  drawArenaFrame(ctx, s, cam.scale);
+  const pulse = 0.32 + 0.08 * Math.sin(s.t * 2.4);
+  ctx.strokeStyle = `rgba(255,77,126,${pulse.toFixed(3)})`;
+  ctx.lineWidth = 3 / cam.scale;
+  ctx.strokeRect(0, 0, s.arena.w, s.arena.h);
 
   for (const p of s.pickups) {
     if (p.x < left || p.x > right || p.y < top || p.y > bottom) continue;
-    ctx.fillStyle = 'rgba(57,255,136,0.85)';
+    ctx.fillStyle = 'rgba(70,240,144,0.85)';
     ctx.beginPath();
     ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(57,255,136,0.18)';
+    ctx.fillStyle = 'rgba(70,240,144,0.18)';
     ctx.beginPath();
     ctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
     ctx.fill();
@@ -194,13 +189,9 @@ export function draw(
 
   for (const b of s.bullets) {
     if (b.x < left || b.x > right || b.y < top || b.y > bottom) continue;
-    ctx.fillStyle = '#FF2E88';
+    ctx.fillStyle = '#FF4D7E';
     ctx.beginPath();
     ctx.arc(b.x, b.y, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,46,136,0.22)';
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -227,25 +218,15 @@ export function draw(
       ctx.lineWidth = e.isBoss ? 4 : 2;
       drawPoly(ctx, e.x, e.y, def.radius * scaleK, def.form.symmetry, def.form.jitter, e.uid, def.form.spin, nowMs);
       ctx.stroke();
-
-      if (e.isBoss) {
-        ctx.fillStyle = 'rgba(232,196,106,0.10)';
-        ctx.fill();
-      }
-
       if (def.form.spikes > 0) {
         for (let i = 0; i < def.form.spikes; i++) {
           const a = (i / def.form.spikes) * Math.PI * 2 + (def.form.spin * nowMs) / 1000;
           ctx.beginPath();
           ctx.moveTo(e.x + Math.cos(a) * def.radius * scaleK, e.y + Math.sin(a) * def.radius * scaleK);
-          ctx.lineTo(
-            e.x + Math.cos(a) * def.radius * 1.45 * scaleK,
-            e.y + Math.sin(a) * def.radius * 1.45 * scaleK
-          );
+          ctx.lineTo(e.x + Math.cos(a) * def.radius * 1.45 * scaleK, e.y + Math.sin(a) * def.radius * 1.45 * scaleK);
           ctx.stroke();
         }
       }
-
       if (e.status) {
         ctx.fillStyle = 'rgba(255,120,40,0.25)';
         ctx.fill();
@@ -260,7 +241,7 @@ export function draw(
     const barY = e.y - def.radius - (e.isBoss ? 20 : 13);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(e.x - barW / 2, barY, barW, e.isBoss ? 5 : 4);
-    ctx.fillStyle = hpK > 0.5 ? '#39FF88' : '#FF2E88';
+    ctx.fillStyle = hpK > 0.5 ? '#46F090' : '#FF4D7E';
     ctx.fillRect(e.x - barW / 2, barY, barW * hpK, e.isBoss ? 5 : 4);
   }
 
@@ -268,9 +249,10 @@ export function draw(
   if (hero) {
     const pal = paletteOf(hero.rig.palette);
     const img = spriteFor(hero.id);
+    const wdef = weaponForHero(hero);
 
-    const pulse = 0.24 + 0.1 * Math.sin(nowMs / 260);
-    ctx.strokeStyle = `rgba(57,255,136,${pulse.toFixed(3)})`;
+    const glow = 0.24 + 0.1 * Math.sin(nowMs / 260);
+    ctx.strokeStyle = `rgba(70,240,144,${glow.toFixed(3)})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(s.player.x, s.player.y - 8, 26, 0, Math.PI * 2);
@@ -290,18 +272,27 @@ export function draw(
         flash: s.activeLeft > 0 ? 0.9 : 0,
       });
     }
-  } else {
-    ctx.strokeStyle = '#E6EDF3';
+
+    // оружие в руке: процедурный значок, пока нет спрайта
+    const wx = s.player.x + 16;
+    const wy = s.player.y - 22;
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = wdef.anim.color;
     ctx.lineWidth = 2;
-    drawPoly(ctx, s.player.x, s.player.y, 18, 6, 8, 7, 0.5, nowMs);
+    ctx.beginPath();
+    ctx.moveTo(wx, wy + 8);
+    ctx.lineTo(wx + 8, wy - 8);
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 
-  ctx.strokeStyle = 'rgba(57,255,136,0.26)';
+  ctx.strokeStyle = 'rgba(70,240,144,0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.arc(s.player.x, s.player.y, s.player.stats.range, 0, Math.PI * 2);
   ctx.stroke();
+
+  drawStrikes(ctx, s.strikes, nowMs);
 
   if (visual) visual.draw(ctx, cam.scale);
 
@@ -314,85 +305,49 @@ export function drawChrome(
   w: number,
   h: number
 ): void {
-  drawScanlines(ctx, w, h);
-  if (!s) return;
-  drawMinimap(ctx, s, w, h, 52);
-  drawWaveProgress(ctx, s, w, h, 24);
-}
-
-function drawScanlines(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = 'rgba(255,255,255,0.022)';
+  ctx.fillStyle = 'rgba(255,255,255,0.02)';
   for (let y = 0; y < h; y += 3) ctx.fillRect(0, y, w, 1);
-}
+  if (!s) return;
 
-function drawMinimap(
-  ctx: CanvasRenderingContext2D,
-  s: RunState,
-  w: number,
-  h: number,
-  insetTop: number
-): void {
   const pad = 10;
   const mw = 84;
   const mh = Math.round((mw * s.arena.h) / s.arena.w);
   const mx = w - mw - pad;
-  const my = insetTop + pad;
+  const my = 52 + pad;
 
   ctx.save();
-  ctx.globalAlpha = 0.72;
-  ctx.fillStyle = 'rgba(11,14,20,0.72)';
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = 'rgba(6,8,13,0.72)';
   ctx.fillRect(mx, my, mw, mh);
-
-  ctx.strokeStyle = 'rgba(42,52,70,0.9)';
+  ctx.strokeStyle = 'rgba(30,42,58,0.9)';
   ctx.lineWidth = 1;
   ctx.strokeRect(mx + 0.5, my + 0.5, mw - 1, mh - 1);
 
   const sx = mw / s.arena.w;
   const sy = mh / s.arena.h;
-
   for (const e of s.enemies) {
     if (e.isBoss) continue;
-    ctx.fillStyle = 'rgba(255,46,136,0.5)';
+    ctx.fillStyle = 'rgba(255,77,126,0.5)';
     ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
   }
+  ctx.fillStyle = '#46F090';
+  ctx.fillRect(mx + s.player.x * sx - 2, my + s.player.y * sy - 2, 4, 4);
+  ctx.restore();
 
-  for (const e of s.enemies) {
-    if (!e.isBoss) continue;
-    ctx.fillStyle = '#E8C46A';
-    ctx.fillRect(mx + e.x * sx - 2, my + e.y * sy - 2, 4, 4);
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (mode) {
+    const k = Math.max(0, Math.min(1, s.t / Math.max(1, mode.winSec)));
+    const barW = w - 28;
+    const barY = h - 27;
+    ctx.fillStyle = 'rgba(30,42,58,0.9)';
+    ctx.fillRect(14, barY, barW, 3);
+    const g = ctx.createLinearGradient(14, barY, 14 + barW, barY);
+    g.addColorStop(0, '#25B96E');
+    g.addColorStop(1, '#46F090');
+    ctx.fillStyle = g;
+    ctx.fillRect(14, barY, barW * k, 3);
   }
 
-  ctx.fillStyle = '#39FF88';
-  ctx.fillRect(mx + s.player.x * sx - 2, my + s.player.y * sy - 2, 4, 4);
-
-  ctx.restore();
-}
-
-function drawWaveProgress(
-  ctx: CanvasRenderingContext2D,
-  s: RunState,
-  w: number,
-  h: number,
-  insetBottom: number
-): void {
-  const mode = MODE_BY_ID.get(s.modeId);
-  if (!mode) return;
-
-  const k = Math.max(0, Math.min(1, s.t / Math.max(1, mode.winSec)));
-  const pad = 14;
-  const barW = w - pad * 2;
-  const barH = 3;
-  const barY = h - insetBottom - barH - pad;
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(42,52,70,0.9)';
-  ctx.fillRect(pad, barY, barW, barH);
-
-  const grad = ctx.createLinearGradient(pad, barY, pad + barW, barY);
-  grad.addColorStop(0, '#1FBF66');
-  grad.addColorStop(1, '#39FF88');
-  ctx.fillStyle = grad;
-  ctx.fillRect(pad, barY, barW * k, barH);
-
-  ctx.restore();
+  void LIGHTING;
+  void drawStage;
 }
