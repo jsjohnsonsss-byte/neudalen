@@ -1,13 +1,13 @@
 export type EventName =
-  | 'app_open' | 'run_start' | 'run_end' | 'draft_offer' | 'card_pick'
-  | 'boss_kill' | 'death_cause' | 'artifact_drop' | 'tree_buy' | 'wheel_spin'
-  | 'lottery_ticket' | 'offer_create' | 'offer_accept' | 'mail_claim'
-  | 'purchase' | 'ad_reward' | 'auction_bid' | 'season_claim';
+  | 'app_open' | 'run_start' | 'run_end' | 'draft_pick'
+  | 'tree_buy' | 'wheel_spin' | 'season_claim' | 'auction_bid'
+  | 'live_start' | 'backup_export' | 'backup_import' | 'admin_open';
 
 export interface EventRow {
-  name: EventName;
   at: number;
-  props: Record<string, string | number | boolean>;
+  name: EventName;
+  value: number;
+  note: string;
 }
 
 const KEY = 'neudalen.analytics.v1';
@@ -24,85 +24,80 @@ function ls(): LS | null {
   return g.localStorage ?? null;
 }
 
-let buffer: EventRow[] = [];
-
-function load(): EventRow[] {
-  const store = ls();
-  if (!store) return [];
+function read(): EventRow[] {
   try {
-    const raw = store.getItem(KEY);
+    const raw = ls()?.getItem(KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as EventRow[];
+    const p = JSON.parse(raw) as unknown;
+    if (!Array.isArray(p)) return [];
+    const out: EventRow[] = [];
+    for (const item of p) {
+      if (!item || typeof item !== 'object') continue;
+      const r = item as Record<string, unknown>;
+      if (typeof r.name !== 'string') continue;
+      out.push({
+        at: typeof r.at === 'number' ? r.at : Date.now(),
+        name: r.name as EventName,
+        value: typeof r.value === 'number' ? r.value : 0,
+        note: typeof r.note === 'string' ? r.note : '',
+      });
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
+function write(list: EventRow[]): void {
+  try {
+    ls()?.setItem(KEY, JSON.stringify(list.slice(-CAP)));
+  } catch {
+    /* канал недоступен */
+  }
+}
+
+let started = false;
+
 export function initAnalytics(): void {
-  buffer = load();
+  if (started) return;
+  started = true;
+  const list = read();
+  if (list.length === 0) write([]);
 }
 
-export function track(name: EventName, props: Record<string, string | number | boolean> = {}): void {
-  buffer.push({ name, at: Date.now(), props });
-  if (buffer.length > CAP) buffer = buffer.slice(-CAP);
-  try {
-    ls()?.setItem(KEY, JSON.stringify(buffer));
-  } catch {
-    /* канал недоступен */
+export function track(name: EventName, value = 0, note = ''): void {
+  const list = read();
+  list.push({ at: Date.now(), name, value, note });
+  write(list);
+}
+
+export function events(): EventRow[] {
+  return read().slice().reverse();
+}
+
+export function countBy(name: EventName): number {
+  return read().filter((e) => e.name === name).length;
+}
+
+export function lastAt(name: EventName): number {
+  const list = read();
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]!.name === name) return list[i]!.at;
   }
+  return 0;
 }
 
-export function rows(): EventRow[] {
-  return buffer.slice();
-}
-
-export interface Summary {
-  total: number;
-  d1Proxy: number;
-  avgRunSec: number;
-  runsPerDay: number;
-  deathCauses: Record<string, number>;
-  modes: Record<string, number>;
-}
-
-export function summary(): Summary {
-  const runs = buffer.filter((e) => e.name === 'run_end');
-  const days = new Set(runs.map((e) => new Date(e.at).toISOString().slice(0, 10)));
-  const secs = runs.map((e) => Number(e.props.seconds ?? 0)).filter((n) => n > 0);
-
-  const deathCauses: Record<string, number> = {};
-  for (const e of runs) {
-    if (e.props.status === 'dead') {
-      const c = String(e.props.cause ?? 'unknown');
-      deathCauses[c] = (deathCauses[c] ?? 0) + 1;
-    }
+export function summary(): { name: EventName; total: number; value: number }[] {
+  const map = new Map<EventName, { total: number; value: number }>();
+  for (const e of read()) {
+    const cur = map.get(e.name) ?? { total: 0, value: 0 };
+    cur.total += 1;
+    cur.value += e.value;
+    map.set(e.name, cur);
   }
-
-  const modes: Record<string, number> = {};
-  for (const e of runs) {
-    const m = String(e.props.mode ?? 'unknown');
-    modes[m] = (modes[m] ?? 0) + 1;
-  }
-
-  return {
-    total: buffer.length,
-    d1Proxy: days.size >= 2 ? 1 : 0,
-    avgRunSec: secs.length ? Math.round(secs.reduce((a, b) => a + b, 0) / secs.length) : 0,
-    runsPerDay: days.size ? Math.round((runs.length / days.size) * 10) / 10 : 0,
-    deathCauses,
-    modes,
-  };
+  return Array.from(map.entries()).map(([name, v]) => ({ name, ...v }));
 }
 
-export function exportJson(): string {
-  return JSON.stringify({ at: Date.now(), events: buffer }, null, 2);
-}
-
-export function clear(): void {
-  buffer = [];
-  try {
-    ls()?.removeItem(KEY);
-  } catch {
-    /* канал недоступен */
-  }
+export function clearAnalytics(): void {
+  write([]);
 }
