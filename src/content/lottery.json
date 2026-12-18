@@ -10,5 +10,7 @@
   "splitThree": 0.05,
   "poolBits": 1000000,
   "drawWeekday": 0,
+  "drawHourUtc": 20,
+  "npcTickets": 200,
   "reserveShare": 0.8
 }
