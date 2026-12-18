@@ -4,14 +4,12 @@ import {
   SLOT_HINT, SLOT_LABEL, SLOT_ORDER, colorOf, equippedDef, labelOf,
   type CosmeticDef, type CosmeticSlot, type Equipped,
 } from '../sim/cosmetics';
-import { drawAura, drawPose, drawPet, drawTrail } from '../render/cosmetics';
 import { drawRig } from '../render/rig';
 import { getSprite } from '../render/sprites';
-import {
-  LIGHTING, drawStage, loadStageTransform, type StageTransform,
-} from '../render/stage';
-import { loadLayerOrder, type LayerOrder } from '../render/layers';
-import { loadLightFx, type LightFxParams } from '../render/lightFx';
+import { LIGHTING, loadStageTransform } from '../render/stage';
+import { loadLightFx } from '../render/lightFx';
+import { loadScene } from '../render/scene';
+import { drawProfileScene } from '../render/profileScene';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { getRepo } from '../store';
 import type { HeroDef, PaletteDef, StatusDef } from '../sim/types';
@@ -61,7 +59,7 @@ function injectStyle(): void {
   .profBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .profBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
   .profBtn[disabled]{opacity:.35}
-  .profStage{position:relative;height:240px;flex:0 0 auto;overflow:hidden;
+  .profStage{position:relative;height:250px;flex:0 0 auto;overflow:hidden;
     border-bottom:1px solid var(--line-soft);background:#070A10}
   .profStage canvas{width:100%;height:100%;display:block}
   .profMark{position:absolute;left:14px;top:10px;font-size:9px;letter-spacing:.18em;
@@ -149,45 +147,36 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     if (!g) return;
 
     const w = canvas.clientWidth || 320;
-    const h = canvas.clientHeight || 240;
-    g.clearRect(0, 0, w, h);
-
-    const L = LIGHTING.profile;
-    const tr: StageTransform = loadStageTransform();
-    const layers: LayerOrder = loadLayerOrder();
-    const fx: LightFxParams = loadLightFx();
+    const h = canvas.clientHeight || 250;
     const eq: Equipped = store.equipped();
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
 
-    const floorY = Math.round(h * L.floorY);
-    const figureH = h * L.figureH * tr.scale;
-
-    drawStage(g, {
+    drawProfileScene(g, {
       w,
       h,
-      light: L,
-      floorY,
-      figureH,
-      transform: tr,
-      layers,
-      lightFx: fx,
+      light: LIGHTING.profile,
+      lightFx: loadLightFx(),
+      scene: loadScene(),
+      stage: loadStageTransform(),
+      eq,
       nick: equippedDef(eq, 'nameplate') ? getRepo().state.player.nick : '',
-      drawBackFx: (ctx, cx, fy) => {
-        drawTrail(ctx, equippedDef(eq, 'trail'), cx, fy + 12, 0.8, 0.6, tMs, 1);
-        drawAura(ctx, equippedDef(eq, 'aura'), cx, fy - figureH * 0.55, tMs, 1);
-      },
-      drawFigure: (ctx, cx, fy, scale) => {
+      tMs,
+      showcase: store.showcase().map((s) => ({
+        kind: s.kind,
+        id: s.id,
+      })),
+      drawFigure: (ctx, scale) => {
         const img = hh ? spriteFor(hh.id) : null;
         if (img) {
           const size = 62 * scale;
-          ctx.drawImage(img, cx - size / 2, fy - size, size, size);
+          ctx.drawImage(img, -size / 2, -size, size, size);
           return;
         }
         if (hh) {
           drawRig(ctx, hh.rig, pal, {
-            x: cx,
-            y: fy,
+            x: 0,
+            y: 0,
             scale,
             tMs,
             moving: false,
@@ -196,50 +185,7 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
           });
         }
       },
-      drawFrontFx: (ctx, cx, fy) => {
-        drawPet(ctx, equippedDef(eq, 'pet'), cx, fy - figureH * 0.6, tMs, 1);
-        drawPose(ctx, equippedDef(eq, 'pose'), cx, fy - figureH * 0.35, tMs);
-      },
     });
-
-    const show = store.showcase();
-    const step = 38;
-    const startX = w / 2 - ((SHOWCASE_MAX - 1) * step) / 2;
-    const ey = h - 14;
-
-    for (let i = 0; i < SHOWCASE_MAX; i++) {
-      const s = show[i];
-      const x = startX + i * step;
-
-      g.globalAlpha = 0.28;
-      g.fillStyle = '#0C1119';
-      g.fillRect(x - 11, ey - 11, 22, 22);
-      g.globalAlpha = 0.35;
-      g.strokeStyle = '#1E2A3A';
-      g.lineWidth = 1.4;
-      g.strokeRect(x - 10.5, ey - 10.5, 21, 21);
-
-      if (s && s.id) {
-        let col = '#46F090';
-        let ch = '·';
-        if (s.kind === 'status') {
-          const def = STATUS_BY_ID.get(s.id);
-          col = def ? rankColor(def.rank) : '#8494A9';
-          ch = def ? def.name.charAt(0).toUpperCase() : '?';
-        } else {
-          const def = COSMETIC_BY_ID.get(s.id) ?? null;
-          col = colorOf(def);
-          ch = labelOf(def);
-        }
-        g.globalAlpha = 1;
-        g.fillStyle = col;
-        g.font = '700 11px ui-monospace, monospace';
-        g.textAlign = 'center';
-        g.fillText(ch, x, ey + 4);
-        g.textAlign = 'start';
-      }
-      g.globalAlpha = 1;
-    }
   }
 
   function paintAvatar(canvas: HTMLCanvasElement, hh: HeroDef | null, tMs: number): void {
@@ -273,8 +219,8 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     const me = repo.state.player;
     const hh = hero();
     const st = topStatus();
-    const show = store.showcase();
     const stats = repo.state.stats ?? {};
+    const show = store.showcase();
 
     const chips = show
       .filter((s) => s.id)
