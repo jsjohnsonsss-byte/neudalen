@@ -13,6 +13,7 @@ import {
   AMP_TPL, ampChain, ampMul, ampOf, chestLoot, loadAmpLevels,
   type AmpLevels,
 } from './amps';
+import { seasonConditions } from './seasonRuntime';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import { pushEvent, type CombatEvent } from './events';
@@ -73,7 +74,21 @@ export interface TimelinePoint {
   hp: number;
 }
 
+export interface DamageBreak {
+  direct: number;
+  chain: number;
+  burn: number;
+  fieldBurns: number;
+  crits: number;
+}
+
 export type RunStatus = 'running' | 'dead' | 'won';
+
+export interface SeasonMod {
+  durationMul: number;
+  spawnMul: number;
+  hpMul: number;
+}
 
 export interface RunState {
   seed: number;
@@ -94,6 +109,7 @@ export interface RunState {
     stats: Stats;
     atkCd: number;
   };
+  season: SeasonMod;
   weaponId: string;
   weapon2Id: string | null;
   weaponCd: number;
@@ -105,6 +121,7 @@ export interface RunState {
   ramp: number;
   syn: string[];
   synTimer: number;
+  dmg: DamageBreak;
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
@@ -151,6 +168,8 @@ const FIRE_RADIUS = 130;
 const SLOW_MS = 700;
 const ICE_TICK = 0.45;
 const VOID_CRIT_MUL = 1.25;
+const FIELD_BURN_VALUE = 0.18;
+const FIELD_BURN_MS = 2400;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -228,6 +247,10 @@ function synergyOps(syn: string[]): ModOp[] {
   return ops;
 }
 
+function emptyDmg(): DamageBreak {
+  return { direct: 0, chain: 0, burn: 0, fieldBurns: 0, crits: 0 };
+}
+
 export function recomputeSynergies(s: RunState): void {
   s.syn = activeSynergies(takenCards(s)).map((x) => x.id);
 }
@@ -296,6 +319,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
   const w = weaponForHero(hero);
   const fams = opts?.artifactFamilies ?? [];
   const res = resonance(w, fams);
+  const season = seasonConditions();
 
   return {
     seed,
@@ -316,6 +340,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
       stats,
       atkCd: 0,
     },
+    season,
     weaponId: w.id,
     weapon2Id: null,
     weaponCd: 0,
@@ -327,6 +352,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     ramp: 0,
     syn: [],
     synTimer: 0,
+    dmg: emptyDmg(),
     enemies: [],
     bullets: [],
     pickups: [],
@@ -523,7 +549,8 @@ function spawnEnemy(s: RunState): void {
   if (y < EDGE || y > ARENA_H - EDGE) y = s.player.y - Math.sin(angle) * dist;
 
   const pos = clampToArena(x, y);
-  const hpMul = (s.mutator?.hpMul ?? 1) * (1 + 0.12 * Math.floor(s.t / 30));
+  const hpMul =
+    (s.mutator?.hpMul ?? 1) * s.season.hpMul * (1 + 0.12 * Math.floor(s.t / 30));
   pushEnemy(s, def, pos.x, pos.y, Math.max(1, Math.round(def.hp * hpMul)), false);
 }
 
@@ -675,6 +702,8 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     );
 
     e.hp -= hit.amount;
+    s.dmg.direct += hit.amount;
+    if (hit.crit) s.dmg.crits += 1;
     hitPoints.push({ x: e.x, y: e.y, dmg: hit.amount });
 
     if (eff.kind === 'cleave') applyBurn(e, hit.amount * eff.value, 2400);
@@ -695,11 +724,15 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   if (eff.kind === 'ramp') s.ramp = Math.min(12, s.ramp + rampGain);
 
   if (hasFireField && hitPoints.length > 0) {
+    const seen = new Set<number>();
     for (const list of s.enemies) {
-      if (list.hp <= 0) continue;
+      if (list.hp <= 0 || seen.has(list.uid)) continue;
+      if (sorted.some((x) => x.e === list)) continue;
       const near = hitPoints.some((hp) => Math.hypot(hp.x - list.x, hp.y - list.y) <= FIRE_RADIUS);
       if (!near) continue;
-      applyBurn(list, s.player.stats.dmg * 0.18, 2400);
+      applyBurn(list, s.player.stats.dmg * FIELD_BURN_VALUE, FIELD_BURN_MS);
+      seen.add(list.uid);
+      s.dmg.fieldBurns += 1;
     }
   }
 
@@ -714,6 +747,7 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     for (const { e } of others) {
       const dmg = Math.max(1, Math.round(s.player.stats.dmg * w.dmgMul * baseMul * 0.4));
       e.hp -= dmg;
+      s.dmg.chain += dmg;
       pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: dmg, crit: false });
     }
   }
@@ -796,7 +830,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   iceTrail(s, dt);
 
-  s.spawnAcc += rateAt(mode.spawnCurve, s.t) * dt;
+  s.spawnAcc += rateAt(mode.spawnCurve, s.t) * dt * s.season.spawnMul;
   while (s.spawnAcc >= 1) {
     s.spawnAcc -= 1;
     if (s.enemies.length < mode.maxConcurrent) spawnEnemy(s);
@@ -827,7 +861,9 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
     if (e.status && e.status.burnMs > 0) {
       e.status.burnMs -= dtMs;
-      e.hp -= e.status.burnValue * dt;
+      const tick = e.status.burnValue * dt;
+      e.hp -= tick;
+      s.dmg.burn += tick;
       if (e.status.burnMs <= 0) e.status = null;
     }
 
@@ -958,7 +994,19 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     return;
   }
 
-  if (s.t >= mode.winSec) s.status = 'won';
+  if (s.t >= mode.winSec * s.season.durationMul) s.status = 'won';
+}
+
+export function runDuration(s: RunState): number {
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (!mode) return 180;
+  return mode.durationSec * s.season.durationMul;
+}
+
+export function runWinAt(s: RunState): number {
+  const mode = MODE_BY_ID.get(s.modeId);
+  if (!mode) return 150;
+  return mode.winSec * s.season.durationMul;
 }
 
 export interface RunResult {
@@ -975,6 +1023,7 @@ export interface RunResult {
   campaignNodeId: string | null;
   bossId: string | null;
   syn?: string[];
+  dmg?: DamageBreak;
 }
 
 export function runResult(s: RunState): RunResult {
@@ -993,6 +1042,7 @@ export function runResult(s: RunState): RunResult {
     campaignNodeId: s.campaignNodeId,
     bossId: s.bossId,
     syn: [...s.syn],
+    dmg: { ...s.dmg },
   };
 }
 
