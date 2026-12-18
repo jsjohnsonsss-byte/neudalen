@@ -1,5 +1,6 @@
 import { MODES } from '../sim/content';
 import { modeUnlocked } from '../sim/campaign';
+import { modeFlavor, modeSecondLine } from '../sim/texts';
 import { getRepo } from '../store';
 import type { ModeDef } from '../sim/types';
 
@@ -18,109 +19,109 @@ interface Info {
 const INFO: Record<string, Info> = {
   campaign: {
     title: 'Контур',
-    sense: 'сюжетный узел. один забег — один шаг истории.',
+    sense: 'сюжетный узел: один забег — один шаг истории',
     goal: 'пройти узел и вынести добычу',
     note: 'первый раз узлы открываются строго по порядку',
   },
   flow: {
     title: 'Поток',
-    sense: 'базовый срез. ровные волны, без сюрпризов.',
+    sense: 'базовый срез: ровные волны, без сюрпризов',
     goal: 'дожить до выхода и собрать биты',
     note: 'самый выгодный режим для первых заходов',
   },
   race: {
     title: 'Гонка',
-    sense: 'призрак соперника рядом. обгоняешь — получаешь больше.',
-    goal: 'обогнать призрака и набрать счёт',
-    note: 'победа по счёту, а не по времени',
+    sense: 'призрак соперника рядом, обгон важен',
+    goal: 'обогнать призрака по счёту',
+    note: 'победа по очкам, а не по времени',
   },
   pressure: {
     title: 'Давление',
-    sense: 'короткий срез на минуту. плотность врагов растёт быстро.',
+    sense: 'минута плотности, передышки нет',
     goal: 'продержаться до конца',
     note: 'множитель очков выше, чем в потоке',
   },
   dark: {
     title: 'Тьма',
-    sense: 'виден только радиус вокруг носителя, карты нет.',
-    goal: 'выжить не видя поля',
+    sense: 'поле видно только вокруг носителя',
+    goal: 'выжить не видя карты',
     note: 'даёт лучшие записи для описи',
   },
   node: {
     title: 'Узел',
-    sense: 'надо держать терминал: враги идут к нему, а не к тебе.',
-    goal: 'не пустить врагов к терминалу',
-    note: 'стоишь между волной и точкой',
+    sense: 'враги идут к терминалу, а не к тебе',
+    goal: 'не пустить волну к точке',
+    note: 'ты между волной и терминалом',
   },
   chase: {
     title: 'Погоня',
-    sense: 'за спиной неубиваемый охотник. убить нельзя, только бежать.',
+    sense: 'за спиной охотник, которого не убить',
     goal: 'продержаться до конца среза',
-    note: 'не трать приём на охотника — он не умирает',
+    note: 'приём на охотника не трать — он не умирает',
   },
   raid: {
     title: 'Рейд',
-    sense: 'плотные волны, много элит, длинный срез на пять минут.',
-    goal: 'вынести больше всех и не потерять',
-    note: 'для рейда нужен собранный билд',
+    sense: 'пять минут, плотные волны, много элит',
+    goal: 'вынести больше и не потерять',
+    note: 'нужен собранный билд',
   },
   mutation: {
     title: 'Сбой',
-    sense: 'правила забега искажены случайным мутатором.',
+    sense: 'правила забега искажены мутатором',
     goal: 'выжить при изменённых правилах',
     note: 'мутатор виден в начале среза',
   },
   duel: {
     title: 'Дуэль',
-    sense: 'против тебя записанный билд другого игрока.',
-    goal: 'набрать больше очков, чем соперник',
-    note: 'зеркальные условия: те же волны и предметы',
+    sense: 'против тебя записанный билд другого игрока',
+    goal: 'набрать больше очков',
+    note: 'зеркальные волны и предметы',
   },
   archive: {
     title: 'Архив',
-    sense: 'только редкие сущности. обычная мелочь не выпадает.',
+    sense: 'только редкие сущности, мелочи нет',
     goal: 'собрать записи и косметику',
     note: 'лучший режим для описи',
   },
   dailySeed: {
     title: 'Срез дня',
-    sense: 'один seed для всех игроков на сутки.',
+    sense: 'один seed на всех игроков на сутки',
     goal: 'попасть в суточную таблицу',
-    note: 'сбрасывается каждый день в 00:00 UTC',
+    note: 'сбрасывается в 00:00 UTC',
   },
   live_endurance: {
     title: 'Стойкость',
-    sense: 'общий seed с соперником: кто проживёт дольше.',
-    goal: 'обогнать соперника по времени и счёту',
+    sense: 'общий seed с соперником, кто дольше',
+    goal: 'обогнать по времени и счёту',
     note: 'нужен канал: комната с кодом',
   },
   live_mirror: {
     title: 'Зеркало',
-    sense: 'одинаковые волны и одинаковые сундуки.',
-    goal: 'победить чистым исполнением',
-    note: 'одинаковые условия, разница только в игре',
+    sense: 'одинаковые волны и одинаковые сундуки',
+    goal: 'победить исполнением',
+    note: 'условия равные, разница только в игре',
   },
   live_race: {
     title: 'Обгон',
-    sense: 'гонка по очкам. цель видна на полосе сверху.',
-    goal: 'прийти первым к целевой отметке',
+    sense: 'гонка по очкам с видимой полосой',
+    goal: 'прийти первым к цели',
     note: 'соперник идёт по той же кривой',
   },
   live_boss: {
     title: 'Общий надзиратель',
-    sense: 'один босс на всех участников комнаты.',
+    sense: 'один босс на всех участников комнаты',
     goal: 'внести больший вклад в урон',
     note: 'кооперативный срез, не дуэль',
   },
   live_draft: {
     title: 'Драфт',
-    sense: 'карты берутся из общего пула комнаты.',
+    sense: 'карты берутся из общего пула комнаты',
     goal: 'выиграть своим билдом',
-    note: 'один пул на всех — забирай лучшее первым',
+    note: 'забирай лучшее первым',
   },
   live_passing: {
     title: 'Передай телефон',
-    sense: 'два игрока по очереди на одном устройстве.',
+    sense: 'два игрока по очереди на одном устройстве',
     goal: 'сравнить результат после двух заходов',
     note: 'работает без сервера',
   },
@@ -134,8 +135,7 @@ function injectStyle(): void {
   .modRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
     font-family:var(--font-ui);display:flex;flex-direction:column}
   .modTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
-    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;
-    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent);flex:0 0 auto}
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
   .modTop .grow{flex:1;min-width:0}
   .modTop .ttl{font-size:16px;letter-spacing:.14em}
   .modTop .sub{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
@@ -150,7 +150,7 @@ function injectStyle(): void {
   .modCard{display:block;width:100%;text-align:left;padding:14px 16px 14px 18px;
     border-radius:16px;font-family:inherit;color:var(--txt);position:relative;
     background:linear-gradient(180deg,var(--bg-2),var(--bg-1));border:1px solid var(--line-soft);
-    white-space:normal;word-break:break-word;overflow:visible}
+    white-space:normal;word-break:break-word}
   .modCard:active{border-color:rgba(70,240,144,.45)}
   .modCard::before{content:"";position:absolute;left:6px;top:14px;bottom:14px;width:3px;
     border-radius:2px;background:var(--ok);opacity:.8}
@@ -202,27 +202,22 @@ export function mountModes(host: HTMLElement, deps: ModesDeps): { open(): void; 
         const cards = list
           .map((m) => {
             const ok = modeUnlocked(m, p);
-            const info = INFO[m.id] ?? {
-              title: m.name,
-              sense: 'режим',
-              goal: 'пройти срез',
-              note: '',
-            };
+            const base = INFO[m.id];
+            const title = base ? base.title : m.name;
+            const sense = base ? base.sense : modeFlavor(m);
+            const goal = base ? base.goal : modeSecondLine(m);
+            const extra = base ? base.note : modeSecondLine(m);
             const min = Math.round(m.durationSec / 60);
             const reward = m.rewards?.repeat
               ? `${m.rewards.repeat.bits ?? 0} бит · ${m.rewards.repeat.impulse ?? 0} импульсов`
               : 'награда не задана';
             const lock = `откроется в контуре ${m.unlock?.chapter ?? 1}`;
 
-            return `<button class="modCard ${ok ? '' : 'locked'}" data-mode="${m.id}" ${
-              ok ? '' : 'disabled'
-            }>
-              <div class="modHead"><div class="nm">${info.title}</div><div class="go">${
-              ok ? '›' : ''
-            }</div></div>
-              <div class="modSense">${info.sense}</div>
-              <div class="modGoal">цель: <b>${info.goal}</b></div>
-              ${info.note ? `<div class="modNote">${info.note}</div>` : ''}
+            return `<button class="modCard ${ok ? '' : 'locked'}" data-mode="${m.id}" ${ok ? '' : 'disabled'}>
+              <div class="modHead"><div class="nm">${title}</div><div class="go">${ok ? '›' : ''}</div></div>
+              <div class="modSense">${sense}</div>
+              <div class="modGoal">цель: <b>${goal}</b></div>
+              ${extra ? `<div class="modNote">${extra}</div>` : ''}
               <div class="modMeta">
                 <span class="modTag">${netLabel(m)}</span>
                 <span class="modTag">${min} мин</span>
@@ -246,7 +241,7 @@ export function mountModes(host: HTMLElement, deps: ModesDeps): { open(): void; 
           <button class="modBtn bad" id="modClose">Назад</button>
         </div>
         <div class="modScroll">
-          <div class="modHdr">срез — это забег на одну–пять минут. смерть забирает только то, что не вынесено. каждый режим меняет не правила боя, а условия: плотность, видимость, цель.</div>
+          <div class="modHdr">срез — забег на одну–пять минут. смерть забирает только невынесенное. режимы меняют условия, а не правила боя: плотность, видимость, цель.</div>
           ${sections}
         </div>
       </div>`;
