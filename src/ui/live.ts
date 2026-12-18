@@ -49,6 +49,14 @@ function injectStyle(): void {
     border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
   .livToast.ok{border-color:rgba(70,240,144,.55);color:var(--ok)}
   .livToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
+  .livModal{position:absolute;inset:0;z-index:24;background:rgba(6,8,13,.97);
+    overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
+  .livRow{display:flex;gap:10px;align-items:center;border:1px solid var(--line-soft);
+    border-radius:12px;padding:9px 11px;background:var(--bg-1);font-size:11px}
+  .livRow .grow{flex:1;min-width:0}
+  .livRow .k{color:var(--txt-mute);font-size:10px}
+  .livRow .v{color:var(--txt)}
+  .livMeta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-mute)}
   `;
   document.head.appendChild(st);
 }
@@ -57,11 +65,16 @@ function modeName(id: string): string {
   return MODE_BY_ID.get(id)?.name ?? id;
 }
 
+function durationOf(id: string): number {
+  return MODE_BY_ID.get(id)?.durationSec ?? 180;
+}
+
 export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; close(): void } {
   injectStyle();
   const store = new LiveStore();
   let pickMode = liveModeIds()[0]!;
   let codeInput = '';
+  let detailId: string | null = null;
   let toast: { text: string; ok: boolean } | null = null;
   let timer = 0;
 
@@ -80,11 +93,62 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
     return modeUnlocked(mode, getRepo().campaignGet());
   }
 
+  function detailHtml(room: LiveRoom): string {
+    const repo = getRepo();
+    const me = repo.state.player;
+    const side = mySide(room, me.id);
+    const bot = botFinal(room);
+    const win = winnerOf(room);
+    const verdict = win ? (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : 'без итога';
+    const started = new Date(room.createdAt).toISOString().replace('T', ' ').slice(0, 16);
+    const finished = room.doneAt
+      ? new Date(room.doneAt).toISOString().replace('T', ' ').slice(0, 16)
+      : '—';
+
+    const row = (k: string, v: string): string =>
+      `<div class="livRow"><span class="grow"><span class="k">${k}</span></span><span class="v">${v}</span></div>`;
+
+    return `<div class="livModal">
+      <div class="livTop" style="padding:0 0 8px;border:0">
+        <div class="grow">
+          <div class="ttl">Комната ${room.code}</div>
+          <div class="sub">${modeName(room.modeId)}</div>
+        </div>
+        <button class="livBtn bad" id="livBack">Закрыть</button>
+      </div>
+
+      <div class="livMeta">условия</div>
+      ${row('режим', modeName(room.modeId))}
+      ${row('seed', String(room.seed))}
+      ${row('длительность', `${Math.round(durationOf(room.modeId))} с`)}
+      ${row('создана', started)}
+      ${row('закрыта', finished)}
+      ${row('статус', room.status === 'waiting' ? 'ждёт второго' : room.status === 'running' ? 'идёт' : 'закрыта')}
+
+      <div class="livMeta">участники</div>
+      ${row('хозяин', `${room.hostName} · ${room.hostScore}`)}
+      ${row('гость', `${room.guestName ?? '—'} · ${room.guestScore}`)}
+      ${row('призрак', String(bot))}
+      ${row('ты', side ? (side === 'host' ? 'хозяин' : 'гость') : 'зритель')}
+      ${row('итог', verdict)}
+
+      <div class="livMeta">что даёт</div>
+      <div class="livNote">общий seed: одинаковые волны и предметы. победа не даёт Ядер и платной валюты — только биты, статусы и оформление.</div>
+
+      ${
+        side && room.status !== 'done'
+          ? `<button class="livBtn on" id="livRun">Пройти сейчас</button>`
+          : ''
+      }
+    </div>`;
+  }
+
   function render(): void {
     const repo = getRepo();
     const me = repo.state.player;
     const rooms = store.rooms();
     const hist = store.state.history.slice(-8).reverse();
+    const detail = detailId ? store.byId(detailId) : null;
 
     const modeChips = liveModeIds()
       .map((id) => {
@@ -109,7 +173,13 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
           r.guestScore
         } · призрак ${bot}</div>
           <div class="sc">${
-            r.status === 'done' ? (verdict ? 'закрыта · ' + verdict : 'закрыта') : r.status === 'waiting' ? 'ждёт второго' : 'идёт'
+            r.status === 'done'
+              ? verdict
+                ? 'закрыта · ' + verdict
+                : 'закрыта'
+              : r.status === 'waiting'
+                ? 'ждёт второго'
+                : 'идёт'
           }</div>
           <div class="rw">
             ${
@@ -119,6 +189,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
                     r.status === 'waiting' ? '' : 'disabled'
                   }>Войти</button>`
             }
+            <button class="livBtn" data-detail="${r.id}">Подробнее</button>
           </div>
         </div>`;
       })
@@ -162,7 +233,9 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
         </div>
 
         ${toast ? `<div class="livToast ${toast.ok ? 'ok' : 'bad'}">${toast.text}</div>` : ''}
-      </div>`;
+      </div>
+
+      ${detail ? detailHtml(detail) : ''}`;
 
     host.querySelector<HTMLButtonElement>('#livClose')?.addEventListener('click', () => deps.onClose());
 
@@ -215,6 +288,29 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
       });
     });
 
+    host.querySelectorAll<HTMLButtonElement>('[data-detail]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        detailId = btn.dataset.detail ?? null;
+        render();
+      });
+    });
+
+    host.querySelector<HTMLButtonElement>('#livBack')?.addEventListener('click', () => {
+      detailId = null;
+      render();
+    });
+
+    host.querySelector<HTMLButtonElement>('#livRun')?.addEventListener('click', () => {
+      if (!detailId) return;
+      const room = store.byId(detailId);
+      if (!room) return;
+      if (!isLiveMode(room.modeId)) {
+        flash('это не канальный режим', false);
+        return;
+      }
+      deps.onStart(room);
+    });
+
     host.querySelectorAll<HTMLButtonElement>('[data-run]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const room = store.byId(btn.dataset.run ?? '');
@@ -231,6 +327,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
   return {
     open(): void {
       host.hidden = false;
+      detailId = null;
       render();
     },
     close(): void {
