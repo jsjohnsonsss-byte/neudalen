@@ -46,7 +46,7 @@ export interface RunRecord {
   mutator: string | null;
   heroId: string;
   nodeId: string | null;
-  bossId: string | null;
+  syn?: string[];
   at: number;
 }
 
@@ -65,41 +65,6 @@ export interface CampaignState {
   endings: string[];
 }
 
-export interface WheelState {
-  date: string;
-  used: number;
-  pity: number;
-  adUsed: number;
-}
-
-export interface ShopState {
-  bought: Record<string, number>;
-  date: string;
-}
-
-export interface VipState {
-  until: number;
-  tierId: string | null;
-  adFree: boolean;
-}
-
-export interface LotteryTicketRecord {
-  id: string;
-  number: number;
-  drawId: number;
-  at: number;
-  verified: boolean;
-}
-
-export interface LotteryRecord {
-  tickets: LotteryTicketRecord[];
-  adsToday: number;
-  runsSinceTicket: number;
-  date: string;
-  week: number;
-  drawn: Record<number, boolean>;
-}
-
 export interface SaveState {
   v: number;
   player: Player;
@@ -110,13 +75,5 @@ export interface SaveState {
   prog: Progression;
   campaign: CampaignState;
   stats: Record<string, number>;
-  achieved: string[];
-  wheel: WheelState;
-  shop: ShopState;
-  vip: VipState;
-  lottery: LotteryRecord;
-  tickets: LotteryTicketRecord[];
-  bossKills: number;
-  bossDry: number;
   createdAt: number;
 }
