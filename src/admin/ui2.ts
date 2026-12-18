@@ -35,12 +35,13 @@ import { tabTheme } from './tabs/theme';
 import { tabBackup } from './tabs/backup';
 import { tabCalib } from './tabs/calib';
 import { tabSynergy } from './tabs/synergy';
+import { tabExtra } from './panelExtra';
 import type { LightParams, LightingSet } from '../sim/types';
 
 type Tab =
   | 'about' | 'players' | 'assets' | 'calib' | 'theme' | 'weapons' | 'amps'
   | 'tuning' | 'synergy' | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
-  | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'backup' | 'content';
+  | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'extra' | 'backup' | 'content';
 
 export function mountAdmin(
   host: HTMLElement,
@@ -144,6 +145,7 @@ export function mountAdmin(
       ['wheel', 'Колесо'],
       ['calendar', 'Календарь'],
       ['stats', 'Статистика'],
+      ['extra', 'События'],
       ['backup', 'Копия'],
       ['content', 'Контент'],
     ];
@@ -177,6 +179,7 @@ export function mountAdmin(
     else if (tab === 'wheel') body.appendChild(tabWheel());
     else if (tab === 'calendar') body.appendChild(tabCalendar());
     else if (tab === 'stats') body.appendChild(buildStatsPanel());
+    else if (tab === 'extra') body.appendChild(tabExtra({ rerender: render }));
     else if (tab === 'backup') body.appendChild(tabBackup({ rerender: render }));
     else body.appendChild(tabContent());
     host.appendChild(body);
@@ -189,7 +192,9 @@ export function mountAdmin(
     w.appendChild(note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
     for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
     w.appendChild(
-      note('игроки — выдача и компенсации. спрайты и калибровка — картинки. баланс и синергии — числа и связки. копия — сохранение и перенос.')
+      note(
+        'игроки — выдача и компенсации. спрайты и калибровка — картинки. баланс и синергии — числа и связки. статистика и события — что происходит у игрока. копия — сохранение и перенос.'
+      )
     );
     return w;
   }
@@ -854,4 +859,4 @@ function injectStyle(): void {
   .admBad{font-size:11px;color:var(--bad);line-height:1.5}
   `;
   document.head.appendChild(st);
-                  }
+                                                  }
