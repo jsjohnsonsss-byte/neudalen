@@ -150,6 +150,7 @@ const CHAIN_RADIUS = 210;
 const FIRE_RADIUS = 130;
 const SLOW_MS = 700;
 const ICE_TICK = 0.45;
+const VOID_CRIT_MUL = 1.25;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -649,6 +650,8 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   const first = sorted[0]!.e;
   const angle = Math.atan2(first.y - s.player.y, first.x - s.player.x);
   const baseMul = weaponMulFlat(s, w);
+  const critMul = CRIT_MUL * (hasVoidCrit ? VOID_CRIT_MUL : 1);
+  const critBonus = hasVoidCrit ? 0.05 : 0;
   let rampGain = 0;
   const hitPoints: { x: number; y: number; dmg: number }[] = [];
 
@@ -660,13 +663,11 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     if (eff.kind === 'ramp') mul *= rampMul(s.ramp, eff);
     if (e.markedMs > 0) mul *= 1 + MARK_BONUS;
 
-    const critBonus = (eff.kind === 'pierce' ? 0.2 : 0) + (hasVoidCrit ? 0.05 : 0);
-
     const hit = computeHit(
       {
         dmg: s.player.stats.dmg * w.dmgMul * mul,
-        critChance: Math.min(0.75, s.player.stats.crit + critBonus),
-        critMul: hasVoidCrit && hit_isCritPreview(s, critBonus) ? CRIT_MUL * 1.25 : CRIT_MUL,
+        critChance: Math.min(0.75, s.player.stats.crit + (eff.kind === 'pierce' ? 0.2 : 0) + critBonus),
+        critMul,
         armor: 0,
         elementMul: 1,
       },
@@ -696,9 +697,7 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   if (hasFireField && hitPoints.length > 0) {
     for (const list of s.enemies) {
       if (list.hp <= 0) continue;
-      const near = hitPoints.some(
-        (hp) => Math.hypot(hp.x - list.x, hp.y - list.y) <= FIRE_RADIUS
-      );
+      const near = hitPoints.some((hp) => Math.hypot(hp.x - list.x, hp.y - list.y) <= FIRE_RADIUS);
       if (!near) continue;
       applyBurn(list, s.player.stats.dmg * 0.18, 2400);
     }
@@ -741,10 +740,6 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
   }
 }
 
-function hit_isCritPreview(s: RunState, bonus: number): boolean {
-  return s.player.stats.crit + bonus >= 0.5;
-}
-
 function dropChest(s: RunState, fromBoss: boolean): void {
   const w = primaryWeapon(s);
   if (!w) return;
@@ -759,8 +754,7 @@ function iceTrail(s: RunState, dt: number): void {
   if (s.synTimer > 0) return;
   s.synTimer = ICE_TICK;
 
-  const moving =
-    Math.abs(s.player.x - s.player.lastX) + Math.abs(s.player.y - s.player.lastY) > 0.4;
+  const moving = Math.abs(s.player.x - s.player.lastX) + Math.abs(s.player.y - s.player.lastY) > 0.4;
   if (!moving) return;
 
   for (const e of s.enemies) {
@@ -980,7 +974,7 @@ export interface RunResult {
   heroId: string;
   campaignNodeId: string | null;
   bossId: string | null;
-  syn: string[];
+  syn?: string[];
 }
 
 export function runResult(s: RunState): RunResult {
