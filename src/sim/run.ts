@@ -5,10 +5,16 @@ import {
   ACTIVE_BY_ID, BOSS_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID,
   MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId,
 } from './content';
+import { weaponForHero, weaponForCard, resonance } from './weapons';
+import { ampChain, ampMul, ampOf, chestLoot, loadAmpLevels, type AmpLevels } from './amps';
+import { AMP_TPL } from './amps';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import { pushEvent, type CombatEvent } from './events';
-import type { ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, ModOp, MutatorDef } from './types';
+import type {
+  ActiveDef, CardDef, EnemyDef, HeroDef, HeroStats, LootDrop, ModOp,
+  MutatorDef, StrikeFx, WeaponDef,
+} from './types';
 
 export interface Enemy {
   uid: number;
@@ -80,6 +86,14 @@ export interface RunState {
     stats: Stats;
     atkCd: number;
   };
+  weaponId: string;
+  weapon2Id: string | null;
+  weaponCd: number;
+  weapon2Cd: number;
+  strikes: StrikeFx[];
+  amps: AmpLevels;
+  loot: LootDrop[];
+  resNote: string;
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
@@ -108,13 +122,13 @@ export interface RunState {
   activeLeft: number;
   treeOps: ModOp[];
   unlocked: string[];
+  artifactFamilies: string[];
   rng: Streams;
 }
 
 const ARENA_W = 1600;
 const ARENA_H = 2400;
 const EDGE = 60;
-
 const SPAWN_MIN = 460;
 const SPAWN_MAX = 700;
 
@@ -186,6 +200,7 @@ export interface CreateOpts {
   unlockedCards?: string[];
   bossId?: string;
   campaignNodeId?: string;
+  artifactFamilies?: string[];
 }
 
 export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunState {
@@ -206,6 +221,8 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
   const rerolls = 2 + (hero?.passive.rerolls ?? 0);
   const act = hero ? ACTIVE_BY_ID.get(hero.activeId) ?? null : null;
   const bossId = opts?.bossId && BOSS_BY_ID.has(opts.bossId) ? opts.bossId : null;
+  const w = weaponForHero(hero);
+  const fams = opts?.artifactFamilies ?? [];
 
   return {
     seed,
@@ -226,6 +243,14 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
       stats,
       atkCd: 0,
     },
+    weaponId: w.id,
+    weapon2Id: null,
+    weaponCd: 0,
+    weapon2Cd: 0,
+    strikes: [],
+    amps: loadAmpLevels(),
+    loot: [],
+    resNote: resonance(w, fams).note,
     enemies: [],
     bullets: [],
     pickups: [],
@@ -254,6 +279,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     activeLeft: 0,
     treeOps,
     unlocked: opts?.unlockedCards ? [...opts.unlockedCards] : [],
+    artifactFamilies: fams,
     rng,
   };
 }
@@ -270,6 +296,8 @@ export function pickCard(s: RunState, index: number): void {
       durationMs: card.statusOnHit.durationMs,
     };
   }
+  const w2 = weaponForCard(card);
+  if (w2 && !s.weapon2Id) s.weapon2Id = w2.id;
   refreshStats(s);
   s.offers = null;
   s.dryDrafts = 0;
@@ -325,14 +353,7 @@ function clampToArena(x: number, y: number): { x: number; y: number } {
   };
 }
 
-function pushEnemy(
-  s: RunState,
-  def: EnemyDef,
-  x: number,
-  y: number,
-  hp: number,
-  isBoss: boolean
-): number {
+function pushEnemy(s: RunState, def: EnemyDef, x: number, y: number, hp: number, isBoss: boolean): number {
   const uid = s.nextUid++;
   const pos = clampToArena(x, y);
   s.enemies.push({
@@ -367,9 +388,6 @@ function spawnBoss(s: RunState): void {
   const boss = BOSS_BY_ID.get(s.bossId);
   if (!boss) return;
 
-  const angle = -Math.PI / 2;
-  const dist = 320;
-
   const def: EnemyDef = {
     id: boss.id,
     name: boss.name,
@@ -387,20 +405,12 @@ function spawnBoss(s: RunState): void {
     behavior: 'patrol',
   };
 
-  s.bossUid = pushEnemy(
-    s,
-    def,
-    s.player.x + Math.cos(angle) * dist,
-    s.player.y + Math.sin(angle) * dist,
-    boss.hp,
-    true
-  );
+  s.bossUid = pushEnemy(s, def, s.player.x, s.player.y - 320, boss.hp, true);
 }
 
 function spawnEnemy(s: RunState): void {
   const mode = MODE_BY_ID.get(s.modeId);
   if (!mode) return;
-
   const id = s.rng.spawn.pick(mode.enemyPool);
   const def = ENEMY_BY_ID.get(id);
   if (!def) return;
@@ -410,7 +420,6 @@ function spawnEnemy(s: RunState): void {
 
   let x = s.player.x + Math.cos(angle) * dist;
   let y = s.player.y + Math.sin(angle) * dist;
-
   if (x < EDGE || x > ARENA_W - EDGE) x = s.player.x - Math.cos(angle) * dist;
   if (y < EDGE || y > ARENA_H - EDGE) y = s.player.y - Math.sin(angle) * dist;
 
@@ -498,6 +507,82 @@ function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
   }
 }
 
+function weaponMul(s: RunState, w: WeaponDef): number {
+  const a = ampOf(s.amps, w.id);
+  const res = resonance(w, s.artifactFamilies);
+  return ampMul(a.simple, a.special) * res.mul;
+}
+
+function weaponChain(s: RunState, w: WeaponDef): number {
+  const a = ampOf(s.amps, w.id);
+  const res = resonance(w, s.artifactFamilies);
+  return w.chain + ampChain(a.special) + res.chain;
+}
+
+function fireWeapon(s: RunState, w: WeaponDef): void {
+  const range = s.player.stats.range * w.rangeMul;
+  const res = resonance(w, s.artifactFamilies);
+  const chain = weaponChain(s, w);
+  const totalTargets = Math.min(6, w.targets + chain);
+
+  const sorted = s.enemies
+    .map((e) => ({ e, d: Math.hypot(e.x - s.player.x, e.y - s.player.y) }))
+    .filter((x) => x.d <= range)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, totalTargets);
+
+  if (sorted.length === 0) return;
+
+  const first = sorted[0]!.e;
+  const angle = Math.atan2(first.y - s.player.y, first.x - s.player.x);
+  const mul = weaponMul(s, w);
+
+  for (const { e } of sorted) {
+    const hit = computeHit(
+      {
+        dmg: s.player.stats.dmg * w.dmgMul * mul,
+        critChance: s.player.stats.crit,
+        critMul: CRIT_MUL,
+        armor: 0,
+        elementMul: 1,
+      },
+      s.rng.crit.f()
+    );
+    e.hp -= hit.amount;
+    if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
+      e.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
+    }
+    pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: hit.amount, crit: hit.crit });
+  }
+
+  s.strikes.push({
+    kind: w.anim.kind,
+    color: w.anim.color,
+    x: s.player.x,
+    y: s.player.y,
+    angle,
+    radius: w.anim.radius * (w.areaMul > 1 ? 1.15 : 1),
+    thickness: w.anim.thickness * (res.active ? 1.2 : 1),
+    durMs: w.anim.swingMs,
+    born: s.t * 1000,
+    targets: sorted.map((x) => ({ x: x.e.x, y: x.e.y })),
+  });
+
+  if (s.strikes.length > 40) s.strikes.splice(0, s.strikes.length - 40);
+}
+
+function dropChest(s: RunState, fromBoss: boolean): void {
+  const w = s.weaponId ? weaponForWeaponId(s) : null;
+  if (!w) return;
+  const loot = chestLoot(s.amps, w, () => s.rng.loot.f(), fromBoss);
+  s.loot.push(loot);
+}
+
+function weaponForWeaponId(s: RunState): WeaponDef | null {
+  const hero = heroOf(s.heroId);
+  return weaponForHero(hero);
+}
+
 export function stepRun(s: RunState, input: Input, dtMs: number): void {
   if (s.status !== 'running' || s.offers) return;
 
@@ -524,10 +609,8 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
   s.player.lastY = s.player.y;
 
   const sp = s.player.stats.speed;
-  const px = s.player.x + input.mx * sp * dt;
-  const py = s.player.y + input.my * sp * dt;
-  s.player.x = Math.min(ARENA_W - EDGE, Math.max(EDGE, px));
-  s.player.y = Math.min(ARENA_H - EDGE, Math.max(EDGE, py));
+  s.player.x = Math.min(ARENA_W - EDGE, Math.max(EDGE, s.player.x + input.mx * sp * dt));
+  s.player.y = Math.min(ARENA_H - EDGE, Math.max(EDGE, s.player.y + input.my * sp * dt));
 
   s.spawnAcc += rateAt(mode.spawnCurve, s.t) * dt;
   while (s.spawnAcc >= 1) {
@@ -535,35 +618,29 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     if (s.enemies.length < mode.maxConcurrent) spawnEnemy(s);
   }
 
-  s.player.atkCd -= dt;
-  if (s.player.atkCd <= 0) {
-    let best: Enemy | null = null;
-    let bestD = Infinity;
-    for (const e of s.enemies) {
-      const d = Math.hypot(e.x - s.player.x, e.y - s.player.y);
-      if (d < bestD) { bestD = d; best = e; }
-    }
-    if (best && bestD <= s.player.stats.range) {
-      const hit = computeHit(
-        {
-          dmg: s.player.stats.dmg,
-          critChance: s.player.stats.crit,
-          critMul: CRIT_MUL,
-          armor: 0,
-          elementMul: 1,
-        },
-        s.rng.crit.f()
-      );
-      best.hp -= hit.amount;
-      if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
-        best.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
-      }
-      pushEvent(s.events, { kind: 'hit', x: best.x, y: best.y, amount: hit.amount, crit: hit.crit });
-      s.player.atkCd = 1 / s.player.stats.rate;
-    } else {
-      s.player.atkCd = 0.15;
+  // оружие
+  const w1 = weaponForWeaponId(s);
+  if (w1) {
+    s.weaponCd -= dt;
+    if (s.weaponCd <= 0 && s.enemies.length > 0) {
+      fireWeapon(s, w1);
+      s.weaponCd = 1 / Math.max(0.2, s.player.stats.rate * w1.rateMul);
     }
   }
+
+  if (s.weapon2Id) {
+    const w2 = WEAPON2(s.weapon2Id);
+    if (w2) {
+      s.weapon2Cd -= dt;
+      if (s.weapon2Cd <= 0 && s.enemies.length > 0) {
+        fireWeapon(s, w2);
+        s.weapon2Cd = 1.4 / Math.max(0.2, s.player.stats.rate * w2.rateMul);
+      }
+    }
+  }
+
+  const strikeCut = s.t * 1000 - 1400;
+  if (s.strikes.length > 0) s.strikes = s.strikes.filter((st) => st.born >= strikeCut);
 
   for (const e of s.enemies) {
     if (e.status && e.status.burnMs > 0) {
@@ -640,6 +717,12 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       boss: e.isBoss,
     });
 
+    if (e.isBoss) {
+      dropChest(s, true);
+    } else if (e.def.tier === 'elite' && s.rng.loot.chance(AMP_TPL.chest.eliteChance)) {
+      dropChest(s, false);
+    }
+
     const spawn = e.behavior.spawnOnDeath;
     if (!e.isBoss && spawn && s.enemies.length < mode.maxConcurrent) {
       for (let k = 0; k < spawn.count; k++) {
@@ -687,9 +770,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
   if (s.bossId) {
     const bossAlive = s.enemies.some((e) => e.uid === s.bossUid);
-    if (!bossAlive && s.bossUid !== null) {
-      s.status = 'won';
-    }
+    if (!bossAlive && s.bossUid !== null) s.status = 'won';
     return;
   }
 
@@ -742,4 +823,10 @@ export function snapshotHash(s: RunState): string {
   for (const e of s.enemies) { push(e.x); push(e.y); push(e.hp); }
   for (const b of s.bullets) { push(b.x); push(b.y); }
   return (h >>> 0).toString(16);
+}
+
+import { WEAPON_BY_ID } from './weapons';
+
+function WEAPON2(id: string): WeaponDef | null {
+  return WEAPON_BY_ID.get(id) ?? null;
 }
