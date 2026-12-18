@@ -15,14 +15,15 @@ import { cardEffectLine, cardKind } from '../sim/cardText';
 import { equippedDef, type Equipped } from '../sim/cosmetics';
 import { WEAPON_BY_ID, weaponForHero, weaponGlyph } from '../sim/weapons';
 import { ampOf, AMP_TPL } from '../sim/amps';
+import { effectFor } from '../sim/weaponEffects';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
 } from '../sim/seasonRuntime';
-import { botScoreAt, botTarget, mySide, winnerOf, type LiveRoom } from '../sim/live';
+import { botScoreAt, botTarget, mySide, type LiveRoom } from '../sim/live';
 import { LiveStore } from '../store/liveStore';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
-  chapterOf, endingOf, highestCleared, isCampaignFinished, modeNetLabel,
+  chapterOf, endingOf, highestCleared, isCampaignFinished,
   modeUnlocked, nodeProgressLabel,
 } from '../sim/campaign';
 import { commitRun } from '../store/progress';
@@ -44,7 +45,7 @@ import { mountModes } from './modes';
 import { mountHeroes } from './heroes';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
-import type { CampaignNode, ModeDef } from '../sim/types';
+import type { CampaignNode } from '../sim/types';
 
 interface Joy {
   id: number;
@@ -86,8 +87,7 @@ function injectStyle(): void {
   .kfRow .fam{color:var(--txt-mute);font-size:9px}
   .kfRow.boss{border-color:rgba(255,198,92,.6);color:var(--warn)}
   .kfRow.out{opacity:0;transition:opacity .35s ease}
-  .round#mute{top:calc(10px + env(safe-area-inset-top));right:74px;width:44px;height:44px;
-    border-radius:22px;font-size:14px}
+
   .ghost{position:absolute;left:16px;right:16px;z-index:5;
     top:calc(104px + env(safe-area-inset-top));pointer-events:none}
   .ghostTrack{position:relative;height:6px;border-radius:4px;background:rgba(30,42,58,.9);
@@ -95,25 +95,27 @@ function injectStyle(): void {
   .ghostTrack i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#25B96E,#46F090)}
   .ghostTrack b{position:absolute;top:-2px;width:3px;height:10px;background:var(--warn);border-radius:2px}
   .ghostLbl{margin-top:4px;font-size:10px;color:var(--txt-mute)}
-  .xpWrap{height:4px;border-radius:3px;background:#101827;border:1px solid var(--line-soft);
-    overflow:hidden;margin-top:4px}
-  .xpWrap i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6C8CFF,#8FA6C4)}
-  .wStrip{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+
+  .wStrip{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:2px}
   .wSlot{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:3px 8px;
     border-radius:8px;background:rgba(12,17,25,.8);border:1px solid var(--line-soft);
     color:var(--txt-mute)}
   .wSlot b{color:var(--ok);font-weight:600}
+  .wSlot.eff{border-color:rgba(108,140,255,.4);color:var(--combo)}
   .wSlot .ic{font-size:12px;line-height:1}
+
   .loot{position:absolute;left:14px;right:14px;z-index:6;bottom:calc(96px + env(safe-area-inset-bottom));
     display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .lootRow{font-size:11px;padding:7px 12px;border-radius:12px;
     background:rgba(12,17,25,.92);border:1px solid rgba(70,240,144,.4);color:var(--ok)}
+
   .pcTop{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
   .pcTop .n{font-size:14px}
   .pcRar{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-mute)}
   .pcEff{font-size:11px;color:var(--ok);line-height:1.5;background:rgba(70,240,144,.07);
     border:1px solid rgba(70,240,144,.22);border-radius:10px;padding:7px 10px;margin-top:2px}
   .pcTag{font-size:9px;letter-spacing:.06em;color:var(--txt-mute);margin-top:2px}
+  .pcFlav{font-size:10px;color:var(--txt-dim);line-height:1.45;margin-top:4px;font-style:italic}
   `;
   document.head.appendChild(st);
 }
@@ -139,22 +141,23 @@ export function mountApp(root: HTMLElement): void {
       <div class="kf" id="kf"></div>
       <div class="stick" id="stick" style="display:none"><div class="knob" id="knob"></div></div>
       <button class="round" id="mute" aria-label="звук">♪</button>
-      <button class="round" id="pause">II</button>
+      <button class="round" id="pause" aria-label="пауза">II</button>
+      <button class="round" id="exit" style="display:none" aria-label="выйти">выход</button>
       <button class="round" id="skill" disabled>—</button>
       <div class="overlay" id="overlay"></div>
-      <div id="tree" style="position:absolute;inset:0;z-index:16;background:var(--bg-base);overflow:auto" hidden></div>
-      <div id="cam" style="position:absolute;inset:0;z-index:17;background:var(--bg-base)" hidden></div>
-      <div id="eco" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div id="ach" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div id="cdx" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div id="sea" style="position:absolute;inset:0;z-index:18;background:var(--bg-base)" hidden></div>
-      <div id="auc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="liveP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="modesP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="heroesP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
-      <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
+      <div id="tree" style="position:absolute;inset:0;z-index:16" hidden></div>
+      <div id="cam" style="position:absolute;inset:0;z-index:17" hidden></div>
+      <div id="eco" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div id="ach" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div id="cdx" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div id="sea" style="position:absolute;inset:0;z-index:18" hidden></div>
+      <div id="auc" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="liveP" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="soc" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="prof" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="modesP" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="heroesP" style="position:absolute;inset:0;z-index:19" hidden></div>
+      <div id="admin" style="position:absolute;inset:0;z-index:20;overflow-y:auto" hidden></div>
     </div>`;
 
   const q = <T extends HTMLElement>(id: string): T | null => root.querySelector<T>(`#${id}`);
@@ -167,6 +170,7 @@ export function mountApp(root: HTMLElement): void {
   const pauseBtn = q<HTMLButtonElement>('pause');
   const skillBtn = q<HTMLButtonElement>('skill');
   const muteBtn = q<HTMLButtonElement>('mute');
+  const exitBtn = q<HTMLButtonElement>('exit');
   const adminHost = q<HTMLElement>('admin');
   const treeHost = q<HTMLElement>('tree');
   const camHost = q<HTMLElement>('cam');
@@ -189,7 +193,7 @@ export function mountApp(root: HTMLElement): void {
 
   if (
     !canvas || !hud || !kfEl || !lootEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
-    !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
+    !exitBtn || !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
     !seaHost || !aucHost || !liveHost || !socHost || !profHost || !modesHost ||
     !heroesHost || !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
   ) return;
@@ -268,26 +272,23 @@ export function mountApp(root: HTMLElement): void {
   function artifactFamilies(): string[] {
     const me = repo.state.player.id;
     const out = new Set<string>();
-    for (const it of repo.state.items) {
-      if (it.ownerId !== me) continue;
-      const def = ARTIFACT_FAMILY(it.defId);
-      if (def) out.add(def);
-    }
-    return Array.from(out);
-  }
-
-  function ARTIFACT_FAMILY(defId: string): string | null {
-    const art = repo.state.items.find((i) => i.defId === defId);
-    void art;
     const map: Record<string, string> = {
       art_warden_veil: 'firewall',
       art_rust_water: 'garbage',
       art_first_word: 'cryptid',
     };
-    return map[defId] ?? null;
+    for (const it of repo.state.items) {
+      if (it.ownerId !== me) continue;
+      const fam = map[it.defId];
+      if (fam) out.add(fam);
+    }
+    return Array.from(out);
   }
 
-  function closePanel(which: 'tree' | 'cam' | 'eco' | 'ach' | 'cdx' | 'sea' | 'auc' | 'live' | 'soc' | 'prof' | 'modes' | 'heroes'): void {
+  function closePanel(
+    which: 'tree' | 'cam' | 'eco' | 'ach' | 'cdx' | 'sea' | 'auc' | 'live' |
+      'soc' | 'prof' | 'modes' | 'heroes'
+  ): void {
     if (which === 'tree') { treeOpen = false; treeMount = null; treeHost!.hidden = true; treeHost!.innerHTML = ''; }
     if (which === 'cam') { camOpen = false; camMount = null; camHost!.hidden = true; camHost!.innerHTML = ''; }
     if (which === 'eco') { ecoOpen = false; ecoHost!.hidden = true; ecoHost!.innerHTML = ''; }
@@ -305,11 +306,14 @@ export function mountApp(root: HTMLElement): void {
   function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
     overlayKind = kind;
     guardUntil = performance.now() + Math.max(0, guardMs);
+    const inRun = !!state && !anyPanel();
+    exitBtn!.style.display = inRun && kind !== 'none' ? 'none' : inRun ? 'grid' : 'none';
+
     if (kind === 'none') {
       overlay!.classList.add('hidden');
       overlay!.innerHTML = '';
       stickEl!.style.display = 'none';
-      kfEl!.style.display = 'none';
+      kfEl!.style.display = state ? 'flex' : 'none';
       return;
     }
     overlay!.classList.remove('hidden');
@@ -364,6 +368,7 @@ export function mountApp(root: HTMLElement): void {
       extra?.chapter !== undefined && extra?.node !== undefined
         ? { chapter: extra.chapter, node: extra.node }
         : null;
+
     state = createRun(extra?.seed ?? Math.floor(Math.random() * 1e9), modeId, {
       heroId,
       bonusOps,
@@ -372,11 +377,13 @@ export function mountApp(root: HTMLElement): void {
       campaignNodeId: extra?.nodeId,
       artifactFamilies: artifactFamilies(),
     });
+
     resetRunVisuals();
     lastCommitted = null;
     paused = false;
     setOverlay('none');
     kfEl!.style.display = 'flex';
+    exitBtn!.style.display = 'grid';
     if (liveRoom) ghostEl!.style.display = 'block';
   }
 
@@ -386,6 +393,7 @@ export function mountApp(root: HTMLElement): void {
     liveRoom = null;
     passPending = null;
     ghostEl!.style.display = 'none';
+    exitBtn!.style.display = 'none';
     setOverlay('none');
     showHub();
   }
@@ -393,6 +401,7 @@ export function mountApp(root: HTMLElement): void {
   function openTree(): void {
     treeOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     treeHost!.hidden = false;
     treeMount = mountTree(treeHost!, {
       tree: TREE as TreeData,
@@ -426,6 +435,7 @@ export function mountApp(root: HTMLElement): void {
   function openCampaign(): void {
     camOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     camHost!.hidden = false;
     camMount = mountCampaign(camHost!, {
       data: CAMPAIGN,
@@ -462,6 +472,7 @@ export function mountApp(root: HTMLElement): void {
   function openModes(): void {
     modesOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     modesHost!.hidden = false;
     modesPanel = mountModes(modesHost!, {
       onStart: (modeId) => { closePanel('modes'); liveRoom = null; startRun(modeId); },
@@ -473,6 +484,7 @@ export function mountApp(root: HTMLElement): void {
   function openHeroes(): void {
     heroesOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     heroesHost!.hidden = false;
     heroesPanel = mountHeroes(heroesHost!, {
       current: heroId,
@@ -482,16 +494,17 @@ export function mountApp(root: HTMLElement): void {
     heroesPanel.open();
   }
 
-  function openEconomy(): void { ecoOpen = true; setOverlay('none'); ecoHost!.hidden = false; eco.open(); }
-  function openAchievements(): void { achOpen = true; setOverlay('none'); achHost!.hidden = false; ach.open(); }
-  function openCodex(): void { cdxOpen = true; setOverlay('none'); cdxHost!.hidden = false; cdx.open(); }
-  function openSeason(): void { seaOpen = true; setOverlay('none'); seaHost!.hidden = false; sea.open(); }
-  function openAuction(): void { aucOpen = true; setOverlay('none'); aucHost!.hidden = false; auc.open(); }
-  function openSocial(): void { socOpen = true; setOverlay('none'); socHost!.hidden = false; soc.open(); }
+  function openEconomy(): void { ecoOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; ecoHost!.hidden = false; eco.open(); }
+  function openAchievements(): void { achOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; achHost!.hidden = false; ach.open(); }
+  function openCodex(): void { cdxOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; cdxHost!.hidden = false; cdx.open(); }
+  function openSeason(): void { seaOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; seaHost!.hidden = false; sea.open(); }
+  function openAuction(): void { aucOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; aucHost!.hidden = false; auc.open(); }
+  function openSocial(): void { socOpen = true; setOverlay('none'); exitBtn!.style.display = 'none'; socHost!.hidden = false; soc.open(); }
 
   function openLive(): void {
     liveOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     liveHost!.hidden = false;
     live = mountLive(liveHost!, {
       onStart: (room) => {
@@ -509,6 +522,7 @@ export function mountApp(root: HTMLElement): void {
   function openProfile(): void {
     profOpen = true;
     setOverlay('none');
+    exitBtn!.style.display = 'none';
     profHost!.hidden = false;
     prof = mountProfile(profHost!, { heroId, onClose: () => { closePanel('prof'); showHub(); } });
     prof.open();
@@ -517,6 +531,7 @@ export function mountApp(root: HTMLElement): void {
   function openAdmin(): void {
     adminOpen = true;
     paused = true;
+    exitBtn!.style.display = 'none';
     adminHost!.hidden = false;
     setOverlay('none');
     admin.open();
@@ -524,6 +539,7 @@ export function mountApp(root: HTMLElement): void {
 
   function showHub(): void {
     if (anyPanel()) return;
+    exitBtn!.style.display = 'none';
     const p = progress();
     const top = highestCleared(CAMPAIGN, p);
     const finished = isCampaignFinished(CAMPAIGN, p);
@@ -539,6 +555,7 @@ export function mountApp(root: HTMLElement): void {
     const me = repo.state.player;
     const hero = heroById(heroId);
     const wp = weaponForHero(hero);
+    const eff = effectFor(wp);
 
     setOverlay(
       'hub',
@@ -577,7 +594,7 @@ export function mountApp(root: HTMLElement): void {
         <button class="modeCard" data-act="heroes">
           <div class="g">
             <div class="n">${hero ? hero.name : 'не выбран'} · ${weaponGlyph(wp)} ${wp.name}</div>
-            <div class="d">${wp.lore[0]}</div>
+            <div class="d">${eff.label}: ${eff.note}</div>
           </div>
           <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
         </button>
@@ -614,9 +631,9 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">слой ${state.level} · биты ${state.bits} · до выхода ${left} с</div>
         <div class="divider"></div>
         <button class="btn primary" data-act="resume">продолжить</button>
-        <button class="btn ghost" data-act="mute">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
+        <button class="btn ghost" data-act="mute-row">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
         <button class="btn bad" data-act="leave">выйти в хаб</button>
-        <div class="sheetSub">выход обрывает срез, вынесенное раньше остаётся в описи</div>
+        <div class="sheetSub">выход обрывает срез. вынесенное в опись остаётся.</div>
       </div></div>`,
       0
     );
@@ -727,8 +744,11 @@ export function mountApp(root: HTMLElement): void {
         r.mutator ? ' · мутатор ' + r.mutator : ''
       }</div>
         <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов · сезон ${seaCur}</div>
+        ${liveRoom ? `<div class="sheetSub">канал: твой счёт ${r.score} · призрак ${botTarget(liveRoom)}</div>` : ''}
         <button class="btn primary" data-act="again">ещё срез</button>
         <button class="btn ghost" data-act="leave">в хаб</button>
+        <div class="divider"></div>
+        <div class="sheetSub">если кнопка не сработала — крестик «выход» в левом нижнем углу работает всегда</div>
       </div></div>`,
       0
     );
@@ -739,16 +759,17 @@ export function mountApp(root: HTMLElement): void {
     const btn = t ? t.closest<HTMLElement>('[data-act]') : null;
     if (!btn) return;
     const act = btn.getAttribute('data-act') ?? '';
-    if (act === 'admin-gate') return;
-    if (act === 'admin-hold') return;
-    if (!guardOk() && overlayKind === 'hub') return;
+    if (act === 'admin-gate' || act === 'admin-hold') return;
+    if (overlayKind === 'hub' && !guardOk()) return;
+
+    ev.stopPropagation();
 
     switch (act) {
       case 'resume':
         paused = false;
         setOverlay('none');
         break;
-      case 'mute':
+      case 'mute-row':
         toggleMuted();
         updateMuteLabel();
         showPause();
@@ -771,6 +792,7 @@ export function mountApp(root: HTMLElement): void {
         lastCommitted = null;
         setOverlay('none');
         kfEl!.style.display = 'flex';
+        exitBtn!.style.display = 'grid';
         if (liveRoom) ghostEl!.style.display = 'block';
         break;
       }
@@ -779,16 +801,23 @@ export function mountApp(root: HTMLElement): void {
         if (!state || !first) return;
         passPending = null;
         state = createRun(first.seed, state.modeId, { heroId: first.heroId });
-        resetVisualsOnly();
+        visual.reset();
+        fx.clear();
+        resetAudio();
+        kfEl!.innerHTML = '';
+        lootEl!.innerHTML = '';
+        lastLootSeen = 0;
         lastCommitted = null;
         setOverlay('none');
         kfEl!.style.display = 'flex';
+        exitBtn!.style.display = 'grid';
         break;
       }
       case 'pick': {
         if (!state) return;
         pickCard(state, Number(btn.getAttribute('data-i') ?? '0'));
-        setOverlay('none');
+        if (!state.offers || state.offers.length === 0) setOverlay('none');
+        else showDraft(state);
         break;
       }
       case 'reroll': {
@@ -814,15 +843,6 @@ export function mountApp(root: HTMLElement): void {
         break;
     }
   });
-
-  function resetVisualsOnly(): void {
-    visual.reset();
-    fx.clear();
-    resetAudio();
-    kfEl!.innerHTML = '';
-    lootEl!.innerHTML = '';
-    lastLootSeen = 0;
-  }
 
   let gateTaps = 0;
   let gateLast = 0;
@@ -851,6 +871,10 @@ export function mountApp(root: HTMLElement): void {
   overlay!.addEventListener('pointerup', () => window.clearTimeout(holdTimer));
   overlay!.addEventListener('pointercancel', () => window.clearTimeout(holdTimer));
   overlay!.addEventListener('pointerleave', () => window.clearTimeout(holdTimer));
+
+  exitBtn.addEventListener('click', () => {
+    leaveToHub();
+  });
 
   pauseBtn.addEventListener('click', () => {
     if (anyPanel()) return;
@@ -946,6 +970,7 @@ export function mountApp(root: HTMLElement): void {
       else if (ev.kind === 'damaged') play('damaged');
       else if (ev.kind === 'skill') play('ult');
     }
+
     visual.applyEvents(s.events);
     s.events.length = 0;
 
@@ -1023,6 +1048,9 @@ export function mountApp(root: HTMLElement): void {
     const w1 = weaponForHero(hero);
     const w2 = s.weapon2Id ? WEAPON_BY_ID.get(s.weapon2Id) : null;
     const a1 = ampOf(s.amps, w1.id);
+    const eff = effectFor(w1);
+    const rampTag =
+      s.ramp > 0.5 ? `<span class="wSlot eff">разгон ×${(1 + Math.min(1.2, s.ramp * eff.value)).toFixed(2)}</span>` : '';
 
     hud!.innerHTML = `
       <div class="hudRow">
@@ -1034,11 +1062,13 @@ export function mountApp(root: HTMLElement): void {
         ${comboTag}
       </div>
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>
-      <div class="xpWrap"><i style="width:${xpPct}%"></i></div>
+      <div class="xp"><i style="width:${xpPct}%"></i></div>
       <div class="wStrip">
         <span class="wSlot"><span class="ic">${weaponGlyph(w1)}</span>${w1.name} <b>${a1.simple}</b></span>
+        <span class="wSlot eff">${eff.label}</span>
         ${w2 ? `<span class="wSlot"><span class="ic">${weaponGlyph(w2)}</span>${w2.name}</span>` : ''}
         ${s.resNote ? `<span class="wSlot">${s.resNote}</span>` : ''}
+        ${rampTag}
       </div>`;
 
     const act = ACTIVE_BY_ID.get(s.activeId);
