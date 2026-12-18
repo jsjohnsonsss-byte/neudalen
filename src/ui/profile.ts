@@ -1,4 +1,4 @@
-import { HEROES, PALETTES, STATUS_BY_ID, PACK } from '../sim/content';
+import { HEROES, PALETTES, PACK, STATUS_BY_ID } from '../sim/content';
 import {
   COSMETICS, COSMETIC_BY_ID, RARITY_COLOR, RARITY_LABEL, SHOWCASE_MAX,
   SLOT_HINT, SLOT_LABEL, SLOT_ORDER, colorOf, equippedDef, labelOf,
@@ -7,7 +7,7 @@ import {
 import { drawAura, drawPose, drawPet, drawTrail } from '../render/cosmetics';
 import { drawRig } from '../render/rig';
 import { getSprite } from '../render/sprites';
-import { LIGHTING, drawStage } from '../render/stage';
+import { LIGHTING, STAGE, drawStage, loadStageTransform } from '../render/stage';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { getRepo } from '../store';
 import type { HeroDef, PaletteDef, StatusDef } from '../sim/types';
@@ -57,7 +57,7 @@ function injectStyle(): void {
   .profBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .profBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
   .profBtn[disabled]{opacity:.35}
-  .profStage{position:relative;height:236px;flex:0 0 auto;overflow:hidden;
+  .profStage{position:relative;height:240px;flex:0 0 auto;overflow:hidden;
     border-bottom:1px solid var(--line-soft);background:#070A10}
   .profStage canvas{width:100%;height:100%;display:block}
   .profMark{position:absolute;left:14px;top:10px;font-size:9px;letter-spacing:.18em;
@@ -82,6 +82,17 @@ function injectStyle(): void {
   .profRow .ds{font-size:10px;color:var(--txt-mute);line-height:1.4}
   .profRow .rar{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-mute)}
   .profRow .sw{width:10px;height:10px;border-radius:5px;flex:0 0 auto}
+  .profCard{border:1px solid var(--line);border-radius:18px;padding:12px;
+    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));display:grid;gap:10px}
+  .profCardHead{display:flex;gap:10px;align-items:center}
+  .profAvatar{width:56px;height:56px;border-radius:16px;overflow:hidden;flex:0 0 auto;
+    background:#0A1018;border:1px solid var(--line-soft)}
+  .profAvatar canvas{width:56px;height:56px;display:block}
+  .profCardHead .grow{flex:1;min-width:0}
+  .profCardHead .nm{font-size:15px}
+  .profCardHead .cd{font-size:10px;color:var(--txt-mute)}
+  .profModal{position:absolute;inset:0;z-index:24;background:rgba(6,8,13,.97);
+    overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
   .profToast{position:fixed;left:14px;right:14px;bottom:16px;z-index:26;padding:10px 12px;
     border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
   .profToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
@@ -95,6 +106,8 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
   const store = new CosmeticStore();
   let slot: CosmeticSlot = 'aura';
   let pickIndex: number | null = null;
+  let view: 'edit' | 'card' = 'edit';
+  let modalOpen = false;
   let toast: string | null = null;
   let timer = 0;
   let raf = 0;
@@ -122,26 +135,9 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     return out.sort((a, b) => a.rank - b.rank || a.index - b.index);
   }
 
-  function letter(name: string): string {
-    const t = name.trim();
-    return t.length > 0 ? t.charAt(0).toUpperCase() : '·';
-  }
-
-  function emblem(g: CanvasRenderingContext2D, x: number, y: number, size: number, ch: string, color: string, on: boolean): void {
-    g.globalAlpha = on ? 0.95 : 0.26;
-    g.fillStyle = 'rgba(12,17,25,.92)';
-    g.fillRect(x - size / 2, y - size / 2, size, size);
-    g.globalAlpha = on ? 0.9 : 0.24;
-    g.strokeStyle = color;
-    g.lineWidth = 1.4;
-    g.strokeRect(x - size / 2 + 0.5, y - size / 2 + 0.5, size - 1, size - 1);
-    g.globalAlpha = on ? 1 : 0.32;
-    g.fillStyle = color;
-    g.font = `700 ${Math.round(size * 0.46)}px ui-monospace, monospace`;
-    g.textAlign = 'center';
-    g.fillText(ch, x, y + size * 0.17);
-    g.textAlign = 'start';
-    g.globalAlpha = 1;
+  function topStatus(): StatusDef | null {
+    const list = claimedStatuses();
+    return list.length > 0 ? list[list.length - 1]! : null;
   }
 
   function paintStage(canvas: HTMLCanvasElement, tMs: number): void {
@@ -149,16 +145,17 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     if (!g) return;
 
     const w = canvas.clientWidth || 320;
-    const h = canvas.clientHeight || 236;
+    const h = canvas.clientHeight || 240;
     g.clearRect(0, 0, w, h);
 
     const L = LIGHTING.profile;
+    const tr = loadStageTransform();
     const eq: Equipped = store.equipped();
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
 
     const floorY = Math.round(h * L.floorY);
-    const figureH = h * L.figureH;
+    const figureH = h * L.figureH * tr.scale;
 
     drawStage(g, {
       w,
@@ -166,7 +163,8 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       light: L,
       floorY,
       figureH,
-      nick: eq.nameplate ? getRepo().state.player.nick : '',
+      transform: tr,
+      nick: equippedDef(eq, 'nameplate') ? getRepo().state.player.nick : '',
       drawBackFx: (ctx, cx, fy) => {
         drawTrail(ctx, equippedDef(eq, 'trail'), cx, fy + 12, 0.8, 0.6, tMs, 1);
         drawAura(ctx, equippedDef(eq, 'aura'), cx, fy - figureH * 0.55, tMs, 1);
@@ -203,18 +201,169 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     for (let i = 0; i < SHOWCASE_MAX; i++) {
       const s = show[i];
       const x = startX + i * step;
-      if (!s || !s.id) {
-        emblem(g, x, ey, 22, '·', '#1E2A3A', false);
-        continue;
+      g.globalAlpha = 0.28;
+      g.fillStyle = '#0C1119';
+      g.fillRect(x - 11, ey - 11, 22, 22);
+      g.globalAlpha = 0.35;
+      g.strokeStyle = '#1E2A3A';
+      g.lineWidth = 1.4;
+      g.strokeRect(x - 10.5, ey - 10.5, 21, 21);
+      if (s && s.id) {
+        let col = '#46F090';
+        let ch = '·';
+        if (s.kind === 'status') {
+          const def = STATUS_BY_ID.get(s.id);
+          col = def ? rankColor(def.rank) : '#8494A9';
+          ch = def ? def.name.charAt(0).toUpperCase() : '?';
+        } else {
+          const def = COSMETIC_BY_ID.get(s.id) ?? null;
+          col = colorOf(def);
+          ch = labelOf(def);
+        }
+        g.globalAlpha = 1;
+        g.fillStyle = col;
+        g.font = '700 11px ui-monospace, monospace';
+        g.textAlign = 'center';
+        g.fillText(ch, x, ey + 4);
+        g.textAlign = 'start';
       }
-      if (s.kind === 'status') {
-        const def = STATUS_BY_ID.get(s.id);
-        emblem(g, x, ey, 22, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
-      } else {
-        const def = COSMETIC_BY_ID.get(s.id) ?? null;
-        emblem(g, x, ey, 22, labelOf(def), colorOf(def), true);
-      }
+      g.globalAlpha = 1;
     }
+  }
+
+  function avatarHtml(hh: HeroDef | null): string {
+    return `<div class="profAvatar"><canvas data-av="${hh ? hh.id : ''}"></canvas></div>`;
+  }
+
+  function paintAvatar(canvas: HTMLCanvasElement, hh: HeroDef | null, tMs: number): void {
+    const g = canvas.getContext('2d');
+    if (!g) return;
+    const w = 56;
+    const h = 56;
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#0A1018';
+    g.fillRect(0, 0, w, h);
+    if (!hh) return;
+
+    const img = spriteFor(hh.id);
+    if (img) {
+      g.drawImage(img, 2, 2, w - 4, h - 4);
+      return;
+    }
+    drawRig(g, hh.rig, paletteOf(hh.rig.palette), {
+      x: w / 2,
+      y: h * 0.82,
+      scale: 0.72,
+      tMs,
+      moving: false,
+      alpha: 1,
+      flash: 0,
+    });
+  }
+
+  function cardHtml(): string {
+    const repo = getRepo();
+    const me = repo.state.player;
+    const hh = hero();
+    const st = topStatus();
+    const show = store.showcase();
+    const stats = repo.state.stats ?? {};
+
+    const chips = show
+      .filter((s) => s.id)
+      .map((s) => {
+        if (s.kind === 'status') {
+          const def = STATUS_BY_ID.get(s.id);
+          return `<span class="profChip act">${def ? def.name : '?'}</span>`;
+        }
+        const def = COSMETIC_BY_ID.get(s.id);
+        return `<span class="profChip act">${def ? def.name : '?'}</span>`;
+      })
+      .join('');
+
+    return `<div class="profCard">
+      <div class="profCardHead">
+        ${avatarHtml(hh)}
+        <div class="grow">
+          <div class="nm">${me.nick}</div>
+          <div class="cd">${me.code} · ${hh ? hh.name : 'носитель'}</div>
+          <div class="cd">${st ? 'статус: ' + st.name : 'статус не выбран'}</div>
+        </div>
+      </div>
+      <div class="profChips">${chips || '<span class="profChip">витрина пуста</span>'}</div>
+      <div class="profChips">
+        <span class="profChip">срезов <b>${Math.round(stats['runs.total'] ?? 0)}</b></span>
+        <span class="profChip">лучший <b>${Math.round(stats['score.best'] ?? 0)}</b></span>
+      </div>
+      <div class="profChips">
+        <button class="profBtn on" id="profFull">Показать полностью</button>
+        <button class="profBtn" id="profEdit">Оформление</button>
+      </div>
+    </div>`;
+  }
+
+  function fullModalHtml(): string {
+    const repo = getRepo();
+    const me = repo.state.player;
+    const hh = hero();
+    const eq = store.equipped();
+    const show = store.showcase();
+    const stats = repo.state.stats ?? {};
+    const wallet = repo.wallet();
+
+    const eqRows = SLOT_ORDER.map((s) => {
+      const def = equippedDef(eq, s);
+      return `<div class="profRow">
+        <span class="sw" style="background:${def ? colorOf(def) : '#1E2A3A'}"></span>
+        <span class="grow"><span class="nm">${SLOT_LABEL[s]}</span>
+        <span class="ds">${def ? def.name : 'не надето'}</span></span>
+      </div>`;
+    }).join('');
+
+    const showRows = show
+      .map((s, i) => {
+        if (!s.id) {
+          return `<div class="profRow"><span class="grow"><span class="nm">${i + 1}. пусто</span>
+            <span class="ds">слот витрины</span></span></div>`;
+        }
+        if (s.kind === 'status') {
+          const def = STATUS_BY_ID.get(s.id);
+          return `<div class="profRow"><span class="sw" style="background:${
+            def ? rankColor(def.rank) : '#1E2A3A'
+          }"></span><span class="grow"><span class="nm">${i + 1}. ${def ? def.name : '?'}</span>
+            <span class="ds">статус · ранг ${def ? def.rank : '—'}</span></span></div>`;
+        }
+        const def = COSMETIC_BY_ID.get(s.id);
+        return `<div class="profRow"><span class="sw" style="background:${colorOf(def ?? null)}"></span>
+          <span class="grow"><span class="nm">${i + 1}. ${def ? def.name : '?'}</span>
+          <span class="ds">${def ? SLOT_LABEL[def.slot] : 'предмет'}</span></span></div>`;
+      })
+      .join('');
+
+    return `<div class="profSec">профиль игрока</div>
+      <div class="profNote">${me.nick} · ${me.code} · создан ${new Date(me.createdAt)
+        .toISOString()
+        .slice(0, 10)}</div>
+      <div class="profSec">носитель</div>
+      <div class="profRow"><span class="sw" style="background:${
+        hh ? paletteOf(hh.rig.palette).main : '#1E2A3A'
+      }"></span><span class="grow"><span class="nm">${hh ? hh.name : '—'}</span>
+      <span class="ds">${hh ? hh.archetype + ' · ' + hh.rarity : 'не выбран'}</span></span></div>
+      ${hh ? `<div class="profNote">${hh.lore[0]}<br>${hh.lore[1]}</div>` : ''}
+      <div class="profSec">опись</div>
+      <div class="profChips">
+        <span class="profChip">биты ${wallet.bits}</span>
+        <span class="profChip">ключи ${wallet.keys}</span>
+        <span class="profChip">импульсы ${wallet.impulse}</span>
+        <span class="profChip">срезов ${Math.round(stats['runs.total'] ?? 0)}</span>
+        <span class="profChip">убито ${Math.round(stats['kills.total'] ?? 0)}</span>
+        <span class="profChip">лучший ${Math.round(stats['score.best'] ?? 0)}</span>
+      </div>
+      <div class="profSec">надето</div>
+      ${eqRows}
+      <div class="profSec">витрина</div>
+      ${showRows}
+      <button class="profBtn bad" id="profBack">Закрыть</button>`;
   }
 
   function showcaseHtml(): string {
@@ -244,12 +393,9 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
         )
         .join('');
 
-      return `
-        <div class="profSec">экспонат в слот ${pickIndex + 1}</div>
+      return `<div class="profSec">экспонат в слот ${pickIndex + 1}</div>
         <button class="profBtn bad" id="pickCancel">Отмена</button>
-        ${statuses.length ? '<div class="profNote">статусы из заслуг</div>' : ''}
         ${statusList}
-        ${owned.length ? '<div class="profNote">косметика из описи</div>' : ''}
         ${cosList}
         ${statuses.length === 0 && owned.length === 0 ? '<div class="profNote">пока нечего показывать</div>' : ''}`;
     }
@@ -285,7 +431,7 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       .join('');
 
     return `<div class="profSec">витрина · ${store.showcaseCount()} из ${SHOWCASE_MAX}</div>
-      <div class="profNote">три слота видят другие.</div>${rows}`;
+      <div class="profNote">три слота видят другие. больше — уже свалка.</div>${rows}`;
   }
 
   function render(): void {
@@ -338,6 +484,24 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       })
       .join('');
 
+    const body =
+      view === 'card'
+        ? cardHtml()
+        : `<div class="profChips">${showChips}</div>
+           ${pickIndex === null ? `<div class="profSlots">${slotBtns}</div>` : ''}
+           <div class="profScroll">
+             ${
+               pickIndex === null
+                 ? `<div class="profSec">слот «${SLOT_LABEL[slot]}»</div>
+                    <div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
+                     hh ? hh.name : 'носитель'
+                   }</div>`
+                 : ''
+             }
+             ${showcaseHtml()}
+             ${rows}
+           </div>`;
+
     host.innerHTML = `
       <div class="profRoot">
         <div class="profTop">
@@ -345,6 +509,7 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
             <div class="ttl">Профиль</div>
             <div class="sub">${me.nick} · ${me.code} · надето ${store.count()}/${SLOT_ORDER.length}</div>
           </div>
+          <button class="profBtn ${view === 'card' ? 'on' : ''}" id="profCardView">Карточка</button>
           <button class="profBtn bad" id="profClose">Назад</button>
         </div>
 
@@ -353,24 +518,12 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
           <canvas id="stage"></canvas>
         </div>
 
-        <div class="profChips">${showChips}</div>
-        ${pickIndex === null ? `<div class="profSlots">${slotBtns}</div>` : ''}
-
-        <div class="profScroll">
-          ${
-            pickIndex === null
-              ? `<div class="profSec">слот «${SLOT_LABEL[slot]}»</div>
-                 <div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
-                  hh ? hh.name : 'носитель'
-                }</div>`
-              : ''
-          }
-          ${showcaseHtml()}
-          ${rows}
-        </div>
+        ${body}
 
         ${toast ? `<div class="profToast bad">${toast}</div>` : ''}
-      </div>`;
+      </div>
+
+      ${modalOpen ? `<div class="profModal" id="profModal">${fullModalHtml()}</div>` : ''}`;
 
     const canvas = host.querySelector<HTMLCanvasElement>('#stage');
     if (canvas) {
@@ -381,7 +534,47 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       if (g) g.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
+    const avCanvas = host.querySelector<HTMLCanvasElement>('[data-av]');
+    if (avCanvas) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      avCanvas.width = 56 * dpr;
+      avCanvas.height = 56 * dpr;
+      avCanvas.style.width = '56px';
+      avCanvas.style.height = '56px';
+      const g = avCanvas.getContext('2d');
+      if (g) g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
     host.querySelector<HTMLButtonElement>('#profClose')?.addEventListener('click', () => deps.onClose());
+
+    host.querySelector<HTMLButtonElement>('#profCardView')?.addEventListener('click', () => {
+      view = view === 'card' ? 'edit' : 'card';
+      pickIndex = null;
+      render();
+    });
+
+    host.querySelector<HTMLButtonElement>('#profFull')?.addEventListener('click', () => {
+      modalOpen = true;
+      render();
+    });
+
+    host.querySelector<HTMLButtonElement>('#profEdit')?.addEventListener('click', () => {
+      view = 'edit';
+      modalOpen = false;
+      render();
+    });
+
+    host.querySelector<HTMLButtonElement>('#profBack')?.addEventListener('click', () => {
+      modalOpen = false;
+      render();
+    });
+
+    host.querySelector<HTMLButtonElement>('#profModal')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) {
+        modalOpen = false;
+        render();
+      }
+    });
 
     host.querySelectorAll<HTMLButtonElement>('[data-slot]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -446,17 +639,22 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     });
 
     void RARITY_COLOR;
+    void STAGE;
   }
 
   function loop(now: number): void {
     const canvas = host.querySelector<HTMLCanvasElement>('#stage');
     if (canvas) paintStage(canvas, now);
+    const av = host.querySelector<HTMLCanvasElement>('[data-av]');
+    if (av) paintAvatar(av, hero(), now);
     raf = requestAnimationFrame(loop);
   }
 
   return {
     open(): void {
       host.hidden = false;
+      view = 'edit';
+      modalOpen = false;
       render();
       window.cancelAnimationFrame(raf);
       raf = requestAnimationFrame(loop);
