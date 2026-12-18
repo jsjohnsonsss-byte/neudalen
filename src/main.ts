@@ -1,6 +1,7 @@
 import { mountApp } from './ui/app';
 import { applyTheme, loadTheme } from './sim/theme';
 import { initAnalytics, track } from './sim/analytics';
+import { goFullscreen } from './platform/fullscreen';
 
 const root = document.getElementById('app');
 
@@ -17,6 +18,8 @@ if (root) {
   } catch {
     /* аналитика не должна ломать запуск */
   }
+
+  void goFullscreen();
 
   mountApp(root);
 }
