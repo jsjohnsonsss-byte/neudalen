@@ -3,236 +3,188 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0E14" />
-    <meta name="description" content="Система стёрла всех. Тебя забыла." />
+    <meta name="theme-color" content="#06080D" />
+    <meta name="description" content="everyone was erased. you were left." />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>НЕ УДАЛЁН</title>
+    <title>UNERASED</title>
     <style>
-      :root {
-        --bg-base: #0B0E14;
-        --bg-panel: #121826;
-        --bg-field: #0F1420;
-        --text-primary: #E6EDF3;
-        --text-dim: #8C97A8;
-        --accent-ok: #39FF88;
-        --accent-bad: #FF2E88;
-        --accent-warn: #E8C46A;
-        --stroke-base: #2A3446;
-        --stroke-soft: #1B2233;
-        --radius: 8px;
-        --font-ui: ui-monospace, "JetBrains Mono", "SF Mono", Consolas, monospace;
-        --space-unit: 4px;
-      }
+      :root{
+        --bg-0:#06080D; --bg-1:#0C1119; --bg-2:#121A26; --bg-3:#18222F;
+        --line:#1E2A3A; --line-soft:#141D2A;
+        --txt:#E8EEF6; --txt-dim:#8494A9; --txt-mute:#5D6C80;
+        --ok:#46F090; --warn:#FFC65C; --bad:#FF4D7E; --acc:#6C8CFF;
 
-      * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        --bg-base:var(--bg-0); --bg-panel:var(--bg-1); --bg-field:var(--bg-2);
+        --text-primary:var(--txt); --text-dim:var(--txt-dim);
+        --accent-ok:var(--ok); --accent-bad:var(--bad); --accent-warn:var(--warn);
+        --stroke-base:var(--line); --stroke-soft:var(--line-soft);
+        --radius:16px; --font-ui: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+        --space-unit:4px;
+      }
+      *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+      html,body{margin:0;padding:0;height:100%;width:100%;background:var(--bg-0);color:var(--txt);
+        font-family:var(--font-ui);font-size:14px;line-height:1.45;overscroll-behavior:none;
+        -webkit-font-smoothing:antialiased}
+      #app,.wrap{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+      canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block;background:var(--bg-0)}
 
-      html, body {
-        margin: 0; padding: 0; height: 100%; width: 100%;
-        background: var(--bg-base); color: var(--text-primary);
-        font-family: var(--font-ui);
-        font-size: 14px; line-height: 1.45;
-        overscroll-behavior: none;
-        -webkit-font-smoothing: antialiased;
-      }
+      /* ── HUD ─────────────────────────────────────── */
+      .hud{position:absolute;top:0;left:0;right:0;z-index:4;
+        padding:calc(10px + env(safe-area-inset-top)) 12px 0;
+        display:flex;flex-direction:column;gap:6px;pointer-events:none}
+      .hudRow{display:flex;gap:6px;flex-wrap:wrap}
+      .chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.05em;
+        padding:5px 10px;border-radius:10px;background:rgba(12,17,25,.78);
+        border:1px solid var(--line-soft);color:var(--txt);backdrop-filter:blur(8px)}
+      .chip b{font-weight:700;color:var(--ok)}
+      .chip.warn{border-color:rgba(255,198,92,.45);color:var(--warn)}
+      .chip.combo{color:var(--ok);border-color:rgba(70,240,144,.45)}
+      .chip.season{color:var(--warn);border-color:rgba(255,198,92,.4)}
+      .hp{height:7px;border-radius:5px;overflow:hidden;background:#101827;
+        border:1px solid var(--line-soft);box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+      .hp i{display:block;height:100%;width:100%;
+        background:linear-gradient(90deg,#25B96E,#46F090);transition:width .12s linear}
+      .hp.low i{background:linear-gradient(90deg,#C21E54,#FF4D7E)}
 
-      #app, .wrap {
-        position: fixed; inset: 0;
-        touch-action: none;
-        user-select: none;
-        -webkit-user-select: none;
-      }
+      /* ── круглые кнопки ──────────────────────────── */
+      .round{position:absolute;z-index:5;width:52px;height:52px;border-radius:26px;
+        display:flex;align-items:center;justify-content:center;
+        background:rgba(12,17,25,.88);border:1px solid var(--line);
+        color:var(--txt);font-family:inherit;font-size:13px;
+        box-shadow:0 10px 24px -16px #000}
+      .round:active{background:rgba(70,240,144,.14);border-color:rgba(70,240,144,.5)}
+      .round#pause{top:calc(10px + env(safe-area-inset-top));right:12px}
+      .round#skill{right:16px;bottom:calc(24px + env(safe-area-inset-bottom));
+        width:78px;height:78px;border-radius:39px;font-size:11px;letter-spacing:.06em;
+        border-color:rgba(70,240,144,.4);background:rgba(70,240,144,.1);color:var(--ok)}
+      .round#skill[disabled]{opacity:.32}
 
-      canvas {
-        position: absolute; inset: 0; width: 100%; height: 100%;
-        display: block; background: var(--bg-base);
-      }
+      /* ── джойстик ────────────────────────────────── */
+      .stick{position:absolute;z-index:3;width:136px;height:136px;margin:-68px 0 0 -68px;
+        border-radius:50%;border:1px solid rgba(70,240,144,.2);
+        background:radial-gradient(circle,rgba(70,240,144,.07),rgba(12,17,25,.3));
+        pointer-events:none}
+      .stick .knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;
+        border-radius:50%;background:rgba(70,240,144,.18);border:1px solid rgba(70,240,144,.6);
+        box-shadow:0 0 22px rgba(70,240,144,.3);will-change:transform}
 
-      /* ── HUD ─────────────────────────────────────────── */
-      .hud {
-        position: absolute; top: 0; left: 0; right: 0; z-index: 4;
-        padding: calc(10px + env(safe-area-inset-top)) 12px 0;
-        display: flex; flex-direction: column; gap: 6px;
-        pointer-events: none;
-      }
-      .hudRow { display: flex; gap: 6px; flex-wrap: wrap; }
-      .chip {
-        display: inline-flex; align-items: center; gap: 6px;
-        font-size: 12px; letter-spacing: .04em;
-        padding: 5px 9px; border-radius: 6px;
-        background: rgba(18, 24, 38, .82);
-        border: 1px solid var(--stroke-soft);
-        color: var(--text-primary);
-        backdrop-filter: blur(4px);
-      }
-      .chip b { font-weight: 600; color: var(--accent-ok); }
-      .chip.warn { border-color: rgba(232, 196, 106, .5); color: var(--accent-warn); }
-      .hp {
-        height: 6px; border-radius: 3px; overflow: hidden;
-        background: #171E2C; border: 1px solid var(--stroke-soft);
-      }
-      .hp i {
-        display: block; height: 100%; width: 100%;
-        background: linear-gradient(90deg, #1FBF66, #39FF88);
-        transition: width .12s linear;
-      }
-      .hp.low i { background: linear-gradient(90deg, #C01B58, #FF2E88); }
-
-      /* ── круглые кнопки в игре ───────────────────────── */
-      .round {
-        position: absolute; z-index: 5;
-        width: 56px; height: 56px; border-radius: 28px;
-        display: flex; align-items: center; justify-content: center;
-        background: rgba(18, 24, 38, .9);
-        border: 1px solid var(--stroke-base);
-        color: var(--text-primary);
-        font-family: inherit; font-size: 12px; letter-spacing: .06em;
-      }
-      .round:active { background: rgba(57, 255, 136, .14); border-color: rgba(57, 255, 136, .5); }
-      .round#pause {
-        top: calc(10px + env(safe-area-inset-top)); right: 12px;
-      }
-      .round#skill {
-        right: 16px; bottom: calc(24px + env(safe-area-inset-bottom));
-        width: 76px; height: 76px; border-radius: 38px; font-size: 11px;
-        border-color: rgba(57, 255, 136, .45);
-        background: rgba(57, 255, 136, .10);
-      }
-      .round#skill[disabled] { opacity: .35; }
-
-      /* ── джойстик ────────────────────────────────────── */
-      .stick {
-        position: absolute; z-index: 3;
-        width: 132px; height: 132px; margin: -66px 0 0 -66px;
-        border-radius: 50%;
-        border: 1px solid rgba(57, 255, 136, .22);
-        background: radial-gradient(circle, rgba(57,255,136,.06), rgba(18,24,38,.30));
-        pointer-events: none;
-        transition: opacity .12s linear;
-      }
-      .stick .knob {
-        position: absolute; left: 50%; top: 50%;
-        width: 56px; height: 56px; margin: -28px 0 0 -28px;
-        border-radius: 50%;
-        background: rgba(57, 255, 136, .16);
-        border: 1px solid rgba(57, 255, 136, .55);
-        box-shadow: 0 0 18px rgba(57, 255, 136, .25);
-        will-change: transform;
-      }
-
-      /* ── оверлеи ─────────────────────────────────────── */
-      .overlay {
-        position: absolute; inset: 0; z-index: 10;
-        display: flex; flex-direction: column; align-items: center;
-        gap: 12px;
-        padding: calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+      /* ── оверлей ─────────────────────────────────── */
+      .overlay{position:absolute;inset:0;z-index:10;
+        padding:calc(18px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
         background:
-          radial-gradient(120% 70% at 50% -10%, #131C2B 0%, rgba(11,14,20,0) 62%),
-          linear-gradient(180deg, rgba(11,14,20,.96), rgba(11,14,20,.99));
-        overflow-y: auto;
-        overflow-x: hidden;
-        -webkit-overflow-scrolling: touch;
-        touch-action: pan-y;
-        overscroll-behavior: contain;
-      }
-      .overlay.hidden { display: none; }
-      .overlay::-webkit-scrollbar { width: 0; height: 0; }
+          radial-gradient(120% 60% at 50% -10%, #101A2B 0%, rgba(6,8,13,0) 60%),
+          radial-gradient(90% 50% at 100% 100%, rgba(108,140,255,.06) 0%, rgba(6,8,13,0) 60%),
+          linear-gradient(180deg, rgba(6,8,13,.97), rgba(6,8,13,.99));
+        overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+        touch-action:pan-y;overscroll-behavior:contain}
+      .overlay.hidden{display:none}
+      .overlay::-webkit-scrollbar{width:0;height:0}
+      .overlay::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+        background:repeating-linear-gradient(180deg,rgba(255,255,255,.02) 0 1px,transparent 1px 3px)}
+      .ovWrap{position:relative;z-index:1;max-width:560px;margin:0 auto;
+        display:flex;flex-direction:column;gap:12px}
 
-      /* сканлайны поверх оверлея, но не мешают нажатиям */
-      .overlay::before {
-        content: ""; position: fixed; inset: 0;
-        pointer-events: none; z-index: 0;
-        background: repeating-linear-gradient(
-          180deg,
-          rgba(255,255,255,.028) 0px,
-          rgba(255,255,255,.028) 1px,
-          transparent 1px,
-          transparent 3px
-        );
-      }
-      .overlay > * { position: relative; z-index: 1; }
+      /* ── бренд ───────────────────────────────────── */
+      .brand{font-size:34px;letter-spacing:.28em;text-align:center;line-height:1;
+        background:linear-gradient(180deg,#F2F7FF,#8FA6C4);
+        -webkit-background-clip:text;background-clip:text;color:transparent;
+        filter:drop-shadow(0 6px 22px rgba(108,140,255,.22));padding-left:.28em}
+      .brandSub{font-size:11px;letter-spacing:.16em;text-transform:uppercase;
+        text-align:center;color:var(--txt-mute)}
+      .head{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+        display:flex;align-items:center;gap:10px;margin:6px 0 2px}
+      .head::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+      .head::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--ok)}
 
-      .stamp {
-        font-size: 10px; letter-spacing: .34em; text-transform: uppercase;
-        color: var(--text-dim);
-      }
-      .title {
-        font-size: 26px; letter-spacing: .16em; text-align: center;
-        text-shadow: 0 0 22px rgba(57, 255, 136, .22);
-        color: var(--text-primary);
-      }
-      .sub {
-        font-size: 12px; color: var(--text-dim); text-align: center;
-        max-width: 420px; line-height: 1.55;
-      }
-      .sub b { color: var(--text-primary); font-weight: 600; }
-      .stat { font-size: 34px; letter-spacing: .06em; color: var(--accent-ok); }
-      .divider {
-        width: 100%; max-width: 520px; height: 1px;
-        background: linear-gradient(90deg, transparent, var(--stroke-base), transparent);
-        margin: 4px 0;
-      }
+      /* ── кнопки ──────────────────────────────────── */
+      .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;
+        min-height:56px;padding:14px 16px;border-radius:16px;
+        font-family:inherit;font-size:15px;letter-spacing:.02em;color:var(--txt);text-align:center;
+        background:linear-gradient(180deg,var(--bg-3),var(--bg-2));
+        border:1px solid var(--line);
+        transition:transform .09s ease,background .14s ease,border-color .14s ease}
+      .btn:active{transform:scale(.985);background:var(--bg-3)}
+      .btn.primary{border-color:rgba(70,240,144,.5);color:#EAFBF1;
+        background:linear-gradient(180deg,rgba(70,240,144,.22),rgba(70,240,144,.07));
+        box-shadow:0 14px 30px -20px rgba(70,240,144,.8)}
+      .btn.primary:active{background:rgba(70,240,144,.26)}
+      .btn.ghost{background:var(--bg-1)}
+      .btn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3;
+        background:linear-gradient(180deg,rgba(255,77,126,.16),rgba(255,77,126,.05))}
+      .btn[disabled]{opacity:.36}
+      .btn .sub{font-size:10px;color:var(--txt-mute);letter-spacing:.08em}
 
-      /* ── кнопки ──────────────────────────────────────── */
-      .btn {
-        display: flex; align-items: center; justify-content: center;
-        width: 100%; max-width: 520px; min-height: 52px;
-        padding: 12px 16px; border-radius: 10px;
-        font-family: inherit; font-size: 15px; letter-spacing: .04em;
-        color: var(--text-primary);
-        background: linear-gradient(180deg, rgba(57,255,136,.10), rgba(57,255,136,.04));
-        border: 1px solid rgba(57, 255, 136, .42);
-        text-align: center;
-        transition: transform .08s ease, background .12s ease;
-      }
-      .btn:active { transform: scale(.985); background: rgba(57, 255, 136, .2); }
-      .btn.ghost {
-        background: var(--bg-panel);
-        border-color: var(--stroke-base);
-      }
-      .btn.ghost:active { background: #1A2334; }
-      .btn.danger { border-color: rgba(255, 46, 136, .45); background: rgba(255, 46, 136, .08); }
-      .btn[disabled] { opacity: .38; }
+      /* ── плитка навигации ────────────────────────── */
+      .nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+      .tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+        min-height:76px;padding:10px 6px;border-radius:16px;font-family:inherit;
+        background:linear-gradient(180deg,var(--bg-2),var(--bg-1));
+        border:1px solid var(--line-soft);color:var(--txt);
+        transition:transform .09s ease,border-color .14s ease}
+      .tile:active{transform:scale(.97);border-color:rgba(70,240,144,.4)}
+      .tile b{font-size:17px;line-height:1;color:var(--ok);font-weight:500}
+      .tile span{font-size:10px;letter-spacing:.06em;color:var(--txt-dim);text-align:center}
+      .tile em{font-size:9px;color:var(--txt-mute);font-style:normal}
 
-      /* ── сетки карточек ──────────────────────────────── */
-      .row {
-        display: grid; width: 100%; max-width: 520px;
-        grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
-        gap: 8px;
-      }
-      .cards {
-        display: grid; width: 100%; max-width: 520px;
-        grid-template-columns: 1fr; gap: 8px;
-      }
+      /* ── срезы ───────────────────────────────────── */
+      .modeCard{display:flex;gap:10px;align-items:center;width:100%;text-align:left;
+        padding:12px 14px;border-radius:16px;font-family:inherit;
+        background:linear-gradient(180deg,var(--bg-2),var(--bg-1));
+        border:1px solid var(--line-soft);color:var(--txt);position:relative;overflow:hidden}
+      .modeCard:active{border-color:rgba(70,240,144,.4)}
+      .modeCard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+        background:var(--ok);opacity:.7}
+      .modeCard.locked::before{background:var(--line)}
+      .modeCard .g{flex:1;min-width:0}
+      .modeCard .n{font-size:14px}
+      .modeCard .d{font-size:10px;color:var(--txt-mute);letter-spacing:.04em}
+      .modeCard.locked{opacity:.45}
 
-      .card {
-        display: grid; gap: 4px; text-align: left;
-        width: 100%; min-height: 60px;
-        padding: 12px 14px; border-radius: 10px;
-        font-family: inherit; color: var(--text-primary);
-        background: linear-gradient(180deg, #151C2B, #0F1420);
-        border: 1px solid var(--stroke-base);
-        transition: border-color .12s ease, transform .08s ease;
-      }
-      .card:active { transform: scale(.99); }
-      .card .n { font-size: 14px; }
-      .card .d { font-size: 11px; color: var(--text-dim); }
-      .card.common { border-color: #374256; }
-      .card.uncommon { border-color: rgba(57, 255, 136, .40); }
-      .card.rare { border-color: rgba(138, 123, 255, .55); }
-      .card.epic { border-color: rgba(255, 46, 136, .55); }
-      .card.mythic {
-        border-color: rgba(232, 196, 106, .65);
-        box-shadow: 0 0 18px rgba(232, 196, 106, .12) inset;
-      }
-      .card.picked { border-color: var(--accent-ok); background: rgba(57,255,136,.08); }
+      /* ── носители ────────────────────────────────── */
+      .hscroll{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
+      .hscroll::-webkit-scrollbar{height:0}
+      .hCard{flex:0 0 auto;width:104px;scroll-snap-align:start;
+        display:flex;flex-direction:column;align-items:center;gap:6px;
+        padding:10px 8px;border-radius:16px;font-family:inherit;
+        background:var(--bg-1);border:1px solid var(--line-soft);color:var(--txt)}
+      .hCard.on{border-color:rgba(70,240,144,.55);background:rgba(70,240,144,.08)}
+      .hCard .av{width:34px;height:34px;border-radius:17px;display:flex;align-items:center;
+        justify-content:center;font-size:14px;background:var(--bg-3);border:1px solid var(--line)}
+      .hCard .nm{font-size:11px;text-align:center;line-height:1.2}
+      .hCard .ar{font-size:9px;color:var(--txt-mute)}
 
-      /* ── ошибки ──────────────────────────────────────── */
-      .notice {
-        font-size: 11px; color: var(--accent-warn);
-        border: 1px dashed rgba(232, 196, 106, .4);
-        border-radius: 8px; padding: 8px 10px;
-        max-width: 520px; width: 100%; text-align: left;
-      }
+      /* ── шторки (пауза, итоги, драфт) ─────────────── */
+      .sheetWrap{position:absolute;inset:0;z-index:10;display:flex;align-items:center;
+        justify-content:center;padding:16px;
+        background:radial-gradient(120% 80% at 50% 0%, #0E1728 0%, rgba(6,8,13,.96) 60%);
+        overflow-y:auto}
+      .sheet{width:100%;max-width:440px;display:flex;flex-direction:column;gap:10px;
+        padding:18px;border-radius:22px;
+        background:linear-gradient(180deg,rgba(24,34,47,.96),rgba(12,17,25,.98));
+        border:1px solid var(--line);box-shadow:0 30px 60px -40px #000,inset 0 1px 0 rgba(255,255,255,.04)}
+      .sheetT{font-size:20px;letter-spacing:.1em;text-align:center}
+      .sheetSub{font-size:11px;color:var(--txt-dim);text-align:center;line-height:1.5}
+      .scoreBig{font-size:44px;letter-spacing:.06em;text-align:center;color:var(--ok);
+        text-shadow:0 0 32px rgba(70,240,144,.3);line-height:1}
+      .pillRow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+
+      /* ── карточки выбора ─────────────────────────── */
+      .pickCard{display:grid;gap:4px;width:100%;text-align:left;padding:14px 16px;
+        border-radius:16px;font-family:inherit;color:var(--txt);
+        background:linear-gradient(180deg,var(--bg-2),var(--bg-1));
+        border:1px solid var(--line-soft);min-height:70px}
+      .pickCard:active{transform:scale(.99)}
+      .pickCard .n{font-size:14px}
+      .pickCard .d{font-size:11px;color:var(--txt-dim)}
+      .pickCard.common{border-color:#2C3A4E}
+      .pickCard.uncommon{border-color:rgba(70,240,144,.4)}
+      .pickCard.rare{border-color:rgba(108,140,255,.55)}
+      .pickCard.epic{border-color:rgba(255,77,126,.55)}
+      .pickCard.mythic{border-color:rgba(255,198,92,.65);box-shadow:0 0 24px -10px rgba(255,198,92,.5)}
+
+      .notice{font-size:11px;color:var(--warn);border:1px dashed rgba(255,198,92,.4);
+        border-radius:14px;padding:10px 12px;line-height:1.5;background:rgba(255,198,92,.05)}
+      .divider{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
     </style>
   </head>
   <body>
