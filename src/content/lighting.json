@@ -1,0 +1,36 @@
+{
+  "profile": {
+    "topWidth": 0.72,
+    "bottomWidth": 1.55,
+    "topAlpha": 0.2,
+    "midAlpha": 0.1,
+    "bottomAlpha": 0.02,
+    "washAlpha": 0.18,
+    "washSize": 0.92,
+    "poolAlpha": 0.12,
+    "poolSize": 0.86,
+    "floorY": 0.84,
+    "figureH": 0.56,
+    "figureMax": 2.1,
+    "figureMin": 1.15,
+    "lampGlow": 0.22,
+    "vignette": 0.28
+  },
+  "battle": {
+    "topWidth": 0.6,
+    "bottomWidth": 1.2,
+    "topAlpha": 0.06,
+    "midAlpha": 0.03,
+    "bottomAlpha": 0.0,
+    "washAlpha": 0.0,
+    "washSize": 0.8,
+    "poolAlpha": 0.0,
+    "poolSize": 0.8,
+    "floorY": 0.8,
+    "figureH": 0.5,
+    "figureMax": 1.6,
+    "figureMin": 1.0,
+    "lampGlow": 0.0,
+    "vignette": 0.12
+  }
+}
