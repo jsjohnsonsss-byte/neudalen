@@ -83,3 +83,23 @@ export function saveLayerOrder(order: LayerOrder): void {
 export function sortedLayers(order: LayerOrder): LayerId[] {
   return LAYER_IDS.slice().sort((a, b) => (order[a] ?? 0) - (order[b] ?? 0));
 }
+
+
+export function validateLayers(order?: LayerOrder): string[] {
+  const errs: string[] = [];
+  const o = order ?? loadLayerOrder();
+  for (const id of LAYER_IDS) {
+    const v = o[id];
+    if (typeof v !== 'number' || !Number.isFinite(v)) errs.push(`слой ${id} без номера`);
+    if (v < 0 || v > 999) errs.push(`слой ${id} вне 0…999`);
+  }
+  const fig = o.figure;
+  const shadow = o.shadow;
+  const wash = o.wash;
+  if (fig <= shadow) errs.push('фигура рисуется раньше тени — тень перекроет героя');
+  if (wash <= fig) errs.push('засветка ниже фигуры — свет не попадёт на героя');
+  return errs;
+}
+
+
+
