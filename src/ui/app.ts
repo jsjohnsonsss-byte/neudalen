@@ -1,6 +1,6 @@
 import {
-  createRun, stepRun, pickCard, rerollOffers, runResult, tryActive,
-  type Input, type RunState,
+  createRun, stepRun, pickCard, rerollOffers, runResult, runDuration, runWinAt,
+  tryActive, type Input, type RunState, type DamageBreak,
 } from '../sim/run';
 import { draw, drawChrome, cameraFor, NO_SHAKE, type Shake } from '../render/render';
 import { VisualState } from '../render/visual';
@@ -16,6 +16,7 @@ import { equippedDef, type Equipped } from '../sim/cosmetics';
 import { WEAPON_BY_ID, weaponForHero, weaponGlyph } from '../sim/weapons';
 import { ampOf } from '../sim/amps';
 import { effectFor } from '../sim/weaponEffects';
+import { allSynergies } from '../sim/synergy';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
 } from '../sim/seasonRuntime';
@@ -44,6 +45,7 @@ import { mountLive } from './live';
 import { mountModes } from './modes';
 import { mountHeroes } from './heroes';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
+import { track } from '../sim/analytics';
 import type { CombatEvent } from '../sim/events';
 import type { CampaignNode } from '../sim/types';
 
@@ -58,6 +60,12 @@ const FAMILY_LABEL: Record<string, string> = {
   malware: 'вирус', garbage: 'мусор', daemons: 'демон', threads: 'поток',
   bots: 'бот', firewall: 'фаервол', glitch: 'глюк', cryptid: 'архив', admin: 'админ',
 };
+
+const SYN_NAME: Record<string, string> = (() => {
+  const out: Record<string, string> = {};
+  for (const s of allSynergies()) out[s.id] = s.name;
+  return out;
+})();
 
 function injectStyle(): void {
   if (document.getElementById('appExt')) return;
@@ -84,6 +92,7 @@ function injectStyle(): void {
     border-radius:8px;background:rgba(12,17,25,.8);border:1px solid var(--line-soft);color:var(--txt-mute)}
   .wSlot b{color:var(--ok);font-weight:600}
   .wSlot.eff{border-color:rgba(108,140,255,.4);color:var(--combo)}
+  .wSlot.syn{border-color:rgba(70,240,144,.45);color:#CFFFE0}
   .wSlot .ic{font-size:12px;line-height:1}
   .loot{position:absolute;left:14px;right:14px;z-index:5;bottom:calc(104px + env(safe-area-inset-bottom));
     display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
@@ -94,7 +103,16 @@ function injectStyle(): void {
   .pcRar{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-mute)}
   .pcEff{font-size:11px;color:var(--ok);line-height:1.5;background:rgba(70,240,144,.07);
     border:1px solid rgba(70,240,144,.22);border-radius:10px;padding:7px 10px;margin-top:2px}
+  .pcSyn{font-size:10px;color:var(--combo);line-height:1.4;margin-top:3px}
   .pcTag{font-size:9px;letter-spacing:.06em;color:var(--txt-mute);margin-top:2px}
+  .brk{display:grid;gap:4px;margin-top:2px}
+  .brkRow{display:flex;align-items:baseline;gap:8px;font-size:11px;
+    padding:6px 10px;border-radius:10px;background:rgba(12,17,25,.6);
+    border:1px solid var(--line-soft)}
+  .brkRow .k{flex:1;color:var(--txt-mute)}
+  .brkRow .v{color:var(--txt)}
+  .brkRow.top{border-color:rgba(70,240,144,.4)}
+  .brkRow.top .v{color:var(--ok)}
   `;
   document.head.appendChild(st);
 }
@@ -216,7 +234,6 @@ export function mountApp(root: HTMLElement): void {
     );
   }
 
-  /* единственное место, где решается видимость плавающих кнопок */
   function syncControls(): void {
     const playing = !!state && !anyPanel() && overlayKind === 'none' && !paused;
     pauseBtn!.style.display = playing ? 'grid' : 'none';
@@ -373,6 +390,7 @@ export function mountApp(root: HTMLElement): void {
     setOverlay('none');
     kfEl!.style.display = 'flex';
     if (liveRoom) ghostEl!.style.display = 'block';
+    track('run_start', 0, modeId);
     syncControls();
   }
 
@@ -420,6 +438,7 @@ export function mountApp(root: HTMLElement): void {
         }
         if (node.cardId) repo.unlockCard(node.cardId);
         if (node.heroId) repo.unlockHero(node.heroId);
+        track('tree_buy', node.cost, node.id);
         return { ok: true };
       },
       onRespec: (node, refund) => {
@@ -507,6 +526,7 @@ export function mountApp(root: HTMLElement): void {
         liveRoom = room;
         const me = repo.state.player;
         if (mySide(room, me.id) === 'guest') liveStore.join(room.id, me.id, me.nick);
+        track('live_start', 0, room.modeId);
         startRun(room.modeId, { seed: room.seed });
       },
       onClose: () => { closePanel('live'); showHub(); },
@@ -527,6 +547,7 @@ export function mountApp(root: HTMLElement): void {
     adminHost!.hidden = false;
     setOverlay('none');
     admin.open();
+    track('admin_open');
     syncControls();
   }
 
@@ -614,8 +635,7 @@ export function mountApp(root: HTMLElement): void {
 
   function showPause(): void {
     if (!state) return;
-    const mode = MODE_BY_ID.get(state.modeId);
-    const left = Math.max(0, Math.round((mode?.durationSec ?? 180) - state.t));
+    const left = Math.max(0, Math.round(runDuration(state) - state.t));
     paused = true;
     setOverlay(
       'pause',
@@ -641,10 +661,18 @@ export function mountApp(root: HTMLElement): void {
     const cards = s.offers
       .map((c, i) => {
         const wcard = c.weaponId ? WEAPON_BY_ID.get(c.weaponId) : null;
+        const syn = c.tags.includes('element.fire')
+          ? 'с огнём и площадью поджигает соседей'
+          : c.tags.includes('element.ice')
+            ? 'с подвижностью оставляет холодный след'
+            : c.tags.includes('element.volt')
+              ? 'с частотой перескакивает по целям'
+              : '';
         return `<button class="pickCard ${c.rarity}" data-act="pick" data-i="${i}">
           <div class="pcTop"><div class="n">${c.name}</div><div class="pcRar">${c.rarity}</div></div>
           <div class="d">${c.desc}</div>
           <div class="pcEff">${cardEffectLine(c)}</div>
+          ${syn ? `<div class="pcSyn">связка: ${syn}</div>` : ''}
           ${wcard ? `<div class="pcTag">второе оружие: ${wcard.name}</div>` : ''}
           <div class="pcTag">${cardKind(c)} · ${c.tags.slice(0, 3).join(' · ') || 'без тегов'}</div>
         </button>`;
@@ -665,6 +693,25 @@ export function mountApp(root: HTMLElement): void {
       </div></div>`,
       0
     );
+  }
+
+  function dmgRows(d: DamageBreak | undefined): string {
+    if (!d) return '';
+    const rows: [string, number][] = [
+      ['прямой урон', Math.round(d.direct)],
+      ['огонь и поджоги', Math.round(d.burn)],
+      ['цепь', Math.round(d.chain)],
+    ];
+    const top = Math.max(...rows.map((r) => r[1]), 1);
+    return `<div class="brk">${rows
+      .map(
+        ([k, v]) =>
+          `<div class="brkRow ${v >= top && v > 0 ? 'top' : ''}"><span class="k">${k}</span><span class="v">${v}</span></div>`
+      )
+      .join('')}
+      <div class="brkRow"><span class="k">разрывов</span><span class="v">${d.crits}</span></div>
+      <div class="brkRow"><span class="k">подожжено полем</span><span class="v">${d.fieldBurns}</span></div>
+    </div>`;
   }
 
   function showResult(s: RunState): void {
@@ -723,6 +770,7 @@ export function mountApp(root: HTMLElement): void {
 
     const w = repo.wallet();
     const seaCur = seasonCurrency();
+    const synNames = (r.syn ?? []).map((id) => SYN_NAME[id] ?? id);
 
     setOverlay(
       'result',
@@ -737,6 +785,10 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">${win ? 'вынесенное сохранилось' : 'невынесенное утрачено'}${
         r.mutator ? ' · мутатор ' + r.mutator : ''
       }</div>
+        ${synNames.length ? `<div class="pillRow">${synNames
+              .map((n) => `<span class="chip ok">${n}</span>`)
+              .join('')}</div>` : ''}
+        ${dmgRows(r.dmg)}
         <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов · сезон ${seaCur}</div>
         ${liveRoom ? `<div class="sheetSub">канал: твой счёт ${r.score} · призрак ${botTarget(liveRoom)}</div>` : ''}
         <button class="btn primary" data-act="again">ещё срез</button>
@@ -790,7 +842,10 @@ export function mountApp(root: HTMLElement): void {
       }
       case 'pick': {
         if (!state) return;
-        pickCard(state, Number(btn.getAttribute('data-i') ?? '0'));
+        const idx = Number(btn.getAttribute('data-i') ?? '0');
+        const card = state.offers?.[idx];
+        pickCard(state, idx);
+        if (card) track('draft_pick', 0, card.id);
         if (!state.offers || state.offers.length === 0) setOverlay('none');
         else showDraft(state);
         break;
@@ -950,8 +1005,7 @@ export function mountApp(root: HTMLElement): void {
 
   function updateGhost(s: RunState): void {
     if (!liveRoom) { ghostEl!.style.display = 'none'; return; }
-    const mode = MODE_BY_ID.get(s.modeId);
-    const dur = mode?.durationSec ?? 180;
+    const dur = runDuration(s);
     const bot = botScoreAt(liveRoom, s.t, dur);
     const target = Math.max(botTarget(liveRoom), 1);
     ghostEl!.style.display = 'block';
@@ -995,8 +1049,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function updateHud(s: RunState): void {
-    const mode = MODE_BY_ID.get(s.modeId);
-    const total = mode?.durationSec ?? 180;
+    const total = runDuration(s);
     const left = Math.max(0, Math.round(total - s.t));
     const hpPct = Math.max(0, Math.min(100, Math.round((s.player.hp / s.player.stats.hp) * 100)));
     const xpPct = Math.max(0, Math.min(100, Math.round((s.xp / Math.max(1, s.xpNeed)) * 100)));
@@ -1004,6 +1057,10 @@ export function mountApp(root: HTMLElement): void {
     const liveTag = liveRoom ? '<span class="chip season">канал</span>' : '';
     const combo = visual.combo;
     const comboTag = combo >= 5 ? `<span class="chip combo">×${combo}</span>` : '';
+    const seasonTag =
+      s.season.spawnMul !== 1 || s.season.hpMul !== 1
+        ? `<span class="chip season">сезон</span>`
+        : '';
 
     const hero = heroById(s.heroId);
     const w1 = weaponForHero(hero);
@@ -1014,13 +1071,16 @@ export function mountApp(root: HTMLElement): void {
       s.ramp > 0.5
         ? `<span class="wSlot eff">разгон ×${(1 + Math.min(1.2, s.ramp * eff.value)).toFixed(2)}</span>`
         : '';
+    const synTags = s.syn
+      .map((id) => `<span class="wSlot syn">${SYN_NAME[id] ?? id}</span>`)
+      .join('');
 
     hud!.innerHTML = `
       <div class="hudRow">
         <span class="chip">слой <b>${s.level}</b></span>
         <span class="chip">биты <b>${s.bits}</b></span>
         <span class="chip">${left} с</span>
-        ${bossTag}${liveTag}${comboTag}
+        ${bossTag}${liveTag}${comboTag}${seasonTag}
       </div>
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>
       <div class="xp"><i style="width:${xpPct}%"></i></div>
@@ -1030,6 +1090,7 @@ export function mountApp(root: HTMLElement): void {
         ${w2 ? `<span class="wSlot"><span class="ic">${weaponGlyph(w2)}</span>${w2.name}</span>` : ''}
         ${s.resNote ? `<span class="wSlot">${s.resNote}</span>` : ''}
         ${rampTag}
+        ${synTags}
       </div>`;
 
     const act = ACTIVE_BY_ID.get(s.activeId);
