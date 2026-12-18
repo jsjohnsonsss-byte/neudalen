@@ -1,8 +1,9 @@
-import { HEROES, PALETTES, WHEEL, validateContent } from '../sim/content';
+import { HEROES, MODES, PALETTES, WHEEL, validateContent } from '../sim/content';
 import { WEAPONS, loadWeaponOverrides, saveWeaponOverrides, type WeaponOverride } from '../sim/weapons';
 import { AMP_TPL, loadAmpLevels, saveAmpLevels } from '../sim/amps';
 import { loadWheelSkin, saveWheelSkin, slotColor, slotLabel, type WheelSkin } from '../sim/wheelSkin';
 import { LORE_BASE, loadLoreOverrides, saveLoreOverrides, loreFor, type LorePair } from '../sim/lore';
+import { loadTexts, saveTexts, clearText, type TextOverrides } from '../sim/texts';
 import {
   SEASON_LIST, loadSeasonState, saveSeasonState, seasonCurrency, seasonDaysLeft, seasonName,
 } from '../sim/seasonRuntime';
@@ -24,6 +25,7 @@ import {
 } from '../render/scene';
 import { drawProfileScene } from '../render/profileScene';
 import { drawRig } from '../render/rig';
+import { buildStatsPanel } from '../ui/stats';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { el, note, numInput, rangeInput, row, txtInput } from './fields';
 import { tabAssets } from './tabs/assets';
@@ -34,7 +36,7 @@ import type { LightParams, LightingSet } from '../sim/types';
 type Tab =
   | 'about' | 'players' | 'assets' | 'weapons' | 'amps' | 'tuning'
   | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
-  | 'lore' | 'wheel' | 'calendar' | 'content';
+  | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'content';
 
 export function mountAdmin(
   host: HTMLElement,
@@ -54,6 +56,9 @@ export function mountAdmin(
   let groupEdit = false;
   let loreId = '';
   let loreBuf: LorePair = ['', ''];
+  let textId = '';
+  let textFirst = '';
+  let textSecond = '';
 
   function previewHero(): { rig: (typeof HEROES)[number]['rig']; pal: (typeof PALETTES)[number] } {
     const hh = HEROES.find((h) => h.unlock.type === 'default') ?? HEROES[0]!;
@@ -94,6 +99,16 @@ export function mountAdmin(
     });
   }
 
+  function previewCanvas(width = 260, height = 300): HTMLCanvasElement {
+    const canvas = el('canvas', 'admPreview');
+    canvas.width = width;
+    canvas.height = height;
+    canvas.style.width = '100%';
+    canvas.style.maxWidth = `${width}px`;
+    canvas.style.height = 'auto';
+    return canvas;
+  }
+
   function render(): void {
     host.innerHTML = '';
 
@@ -118,8 +133,10 @@ export function mountAdmin(
       ['layers', 'Слои'],
       ['scene', 'Сцена'],
       ['lore', 'Лор'],
+      ['texts', 'Тексты'],
       ['wheel', 'Колесо'],
       ['calendar', 'Календарь'],
+      ['stats', 'Статистика'],
       ['content', 'Контент'],
     ];
     for (const [id, name] of defs) {
@@ -145,8 +162,10 @@ export function mountAdmin(
     else if (tab === 'layers') body.appendChild(tabLayers());
     else if (tab === 'scene') body.appendChild(tabSceneEditor());
     else if (tab === 'lore') body.appendChild(tabLore());
+    else if (tab === 'texts') body.appendChild(tabTexts());
     else if (tab === 'wheel') body.appendChild(tabWheel());
     else if (tab === 'calendar') body.appendChild(tabCalendar());
+    else if (tab === 'stats') body.appendChild(buildStatsPanel());
     else body.appendChild(tabContent());
     host.appendChild(body);
   }
@@ -154,10 +173,10 @@ export function mountAdmin(
   function tabAbout(): HTMLElement {
     const w = el('div');
     const errs = validateContent();
-    w.appendChild(el('div', 'admNote', 'правки сохраняются сразу. каждая вкладка меняет свой кусок сцены или описи.'));
-    w.appendChild(el('div', 'admNote', errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
-    for (const e of errs.slice(0, 10)) w.appendChild(el('div', 'admNote', `· ${e}`));
-    w.appendChild(el('div', 'admNote', 'игроки — выдача и компенсации. спрайты — загрузка картинок. баланс — цены, веса и дроп.'));
+    w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены, описи или текстов.'));
+    w.appendChild(note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
+    for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
+    w.appendChild(note('игроки — выдача и компенсации. спрайты — загрузка. баланс — цены, веса, дроп. тексты — строки карт и режимов.'));
     return w;
   }
 
@@ -234,16 +253,6 @@ export function mountAdmin(
     });
     w.appendChild(reset);
     return w;
-  }
-
-  function previewCanvas(width = 260, height = 300): HTMLCanvasElement {
-    const canvas = el('canvas', 'admPreview');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.style.width = '100%';
-    canvas.style.maxWidth = `${width}px`;
-    canvas.style.height = 'auto';
-    return canvas;
   }
 
   function tabLight(): HTMLElement {
@@ -386,7 +395,7 @@ export function mountAdmin(
 
   function tabSceneEditor(): HTMLElement {
     const w = el('div');
-    w.appendChild(note('каждый элемент двигается сам. правка видна сразу. слой решает, кто выше, ▲ и ▼ меняют порядок.'));
+    w.appendChild(note('каждый элемент двигается сам. правка видна сразу. слой решает, кто выше; ▲ и ▼ меняют порядок.'));
 
     const canvas = previewCanvas(240, 320);
     w.appendChild(canvas);
@@ -545,6 +554,67 @@ export function mountAdmin(
     return w;
   }
 
+  function tabTexts(): HTMLElement {
+    const w = el('div');
+    let map: TextOverrides = loadTexts();
+
+    w.appendChild(note('строки карт, режимов, артефактов и колеса. правка подменяет сгенерированный текст сразу во всей игре.'));
+
+    const pick = el('div', 'admBar');
+    pick.style.position = 'static';
+    const sel = el('select', 'admInput');
+    const ids = Array.from(
+      new Set([...MODES.map((m) => m.id), ...WHEEL.slots.map((s) => s.id), ...Object.keys(map)])
+    ).sort();
+    for (const v of ids.slice(0, 500)) {
+      const opt = el('option', '', v);
+      opt.value = v;
+      if (v === textId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', () => {
+      textId = sel.value;
+      map = loadTexts();
+      const cur = map[textId];
+      textFirst = cur ? cur.line1 : '';
+      textSecond = cur ? cur.line2 : '';
+      render();
+    });
+    pick.appendChild(sel);
+    w.appendChild(pick);
+
+    if (!textId) {
+      w.appendChild(note('выбери запись. если ручного текста нет, игра показывает сгенерированный.'));
+      w.appendChild(note(`ручных текстов сейчас: ${Object.keys(map).length}`));
+      return w;
+    }
+
+    w.appendChild(row('Строка 1', txtInput(textFirst, (v) => { textFirst = v; })));
+    w.appendChild(row('Строка 2', txtInput(textSecond, (v) => { textSecond = v; })));
+
+    const save = el('button', 'admBtn primary', 'Сохранить текст');
+    save.addEventListener('click', () => {
+      saveTexts({ ...loadTexts(), [textId]: { line1: textFirst, line2: textSecond } });
+      render();
+    });
+    w.appendChild(save);
+
+    const reset = el('button', 'admBtn bad', 'Убрать ручной текст');
+    reset.addEventListener('click', () => {
+      clearText(textId);
+      textFirst = '';
+      textSecond = '';
+      render();
+    });
+    w.appendChild(reset);
+
+    const cur = loadTexts()[textId];
+    w.appendChild(note(cur ? `сейчас: ${cur.line1} · ${cur.line2}` : 'ручного текста нет, работает сгенерированный'));
+
+    w.appendChild(note('подсказка длин: строка 1 до 60 знаков, строка 2 до 90.'));
+    return w;
+  }
+
   function tabWheel(): HTMLElement {
     const w = el('div');
     w.appendChild(note('подписи и цвета секторов. веса и EV правятся во вкладке «Баланс».'));
@@ -686,7 +756,7 @@ export function mountAdmin(
     const errs = validateContent();
     w.appendChild(note(`проверка описи: ${errs.length === 0 ? 'без замечаний' : errs.length + ' замечаний'}`));
     for (const e of errs.slice(0, 20)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note(`носителей: ${HEROES.length} · секторов колеса: ${WHEEL.slots.length} · оружий: ${WEAPONS.length}`));
+    w.appendChild(note(`носителей: ${HEROES.length} · режимов: ${MODES.length} · оружий: ${WEAPONS.length} · секторов колеса: ${WHEEL.slots.length}`));
     return w;
   }
 
@@ -700,6 +770,9 @@ export function mountAdmin(
       scene = loadScene();
       sceneSelected = 'figure';
       groupEdit = false;
+      textId = '';
+      textFirst = '';
+      textSecond = '';
       tab = 'about';
       render();
     },
