@@ -74,14 +74,13 @@ export function lightLabel(key: keyof LightParams): string {
   return map[key] ?? key;
 }
 
+
 export function lightRange(key: keyof LightParams): [number, number] {
-  if (key === 'swingSafe') return [0, 1];
   if (key === 'floorY' || key === 'figureH' || key === 'washSize' || key === 'poolSize') return [0.3, 0.98];
   if (key === 'figureMax' || key === 'figureMin') return [0.8, 3];
   if (key === 'topWidth' || key === 'bottomWidth') return [0.2, 2.4];
   return [0, 0.5];
 }
-
 export interface StageOpts {
   w: number;
   h: number;
