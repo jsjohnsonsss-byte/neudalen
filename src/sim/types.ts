@@ -70,6 +70,7 @@ export interface CardDef {
   statusOnHit?: StatusOnHit;
   ult?: boolean;
   default?: boolean;
+  weaponId?: string;
 }
 
 export interface MutatorDef {
@@ -82,7 +83,6 @@ export interface MutatorDef {
 }
 
 export type ModeNet = 'none' | 'seed' | 'pass';
-
 export type WinType = 'extract' | 'survive' | 'score' | 'boss' | 'records';
 
 export interface ModeReward {
@@ -253,6 +253,7 @@ export interface HeroDef {
   passive: PassiveDef;
   activeId: string;
   startItem: string;
+  weaponId?: string;
   rig: RigParams;
   lore: [string, string];
 }
@@ -277,7 +278,6 @@ export interface FxSet {
 }
 
 export type TreeLane = 'A' | 'B' | 'C' | 'X';
-
 export type TreeNodeType = 'leaf' | 'mod' | 'card' | 'hero' | 'cross' | 'capstone';
 
 export interface TreeNode {
@@ -323,7 +323,6 @@ export interface TreeTemplate {
 }
 
 export type SilentKind = 'record' | 'choose' | 'rest';
-
 export type CampaignNodeKind = 'battle' | 'elite' | 'boss' | 'silent';
 
 export interface CampaignNode {
@@ -360,168 +359,83 @@ export interface CampaignData {
   endings: EndingDef[];
 }
 
-export type RewardType =
-  | 'bits' | 'keys' | 'impulse' | 'status'
-  | 'card' | 'hero' | 'artTier' | 'spin';
+export type WeaponKind = 'arc' | 'thrust' | 'beam' | 'orbit' | 'chain' | 'burst';
 
-export interface Reward {
-  type: RewardType;
-  amount?: number;
-  id?: string;
-  tier?: Rarity;
+export interface WeaponAnim {
+  kind: WeaponKind;
+  color: string;
+  swingMs: number;
+  radius: number;
+  thickness: number;
+  trail: boolean;
 }
 
-export interface AchievementDef {
-  id: string;
-  category: string;
-  chain: string;
-  index: number;
-  name: string;
-  hidden: boolean;
-  hint?: string;
-  stat: string;
-  gte: number;
-  rewards: Reward[];
-}
-
-export interface StatusDef {
-  id: string;
-  rank: number;
-  cluster: string;
-  index: number;
-  name: string;
-  frame: string;
-  visibleIn: string[];
-  stat: string;
-  gte: number;
-  rewardBits: number;
-}
-
-export type WheelSlotType = 'bits' | 'keys' | 'impulse' | 'item' | 'vip' | 'spin';
-
-export interface WheelSlot {
-  id: string;
-  weight: number;
-  type: WheelSlotType;
-  amount: number;
-  itemId?: string;
-  hours: number;
-  evBits: number;
-}
-
-export interface WheelDef {
-  dailyCap: number;
-  freeSpins: number;
-  adSpins: number;
-  cooldownMin: number;
-  pitySlot: string;
-  pityAfter: number;
-  slots: WheelSlot[];
-}
-
-export interface VipTier {
-  id: string;
-  hours: number;
-  priceKeys: number;
-  perks: string[];
-}
-
-export interface VipDef {
-  tiers: VipTier[];
-  power: boolean;
-  forbidden: string[];
-}
-
-export type ShopSection = 'склад' | 'магазин' | 'день' | 'витрина';
-
-export interface ShopEntry {
-  id: string;
-  section: ShopSection;
-  itemId: string;
-  priceBits: number;
-  priceKeys: number;
-  limitPerDay: number;
-  rotateEveryDays: number;
-}
-
-export interface ShopDef {
-  entries: ShopEntry[];
-  pricesByTier: Record<string, number>;
-  dailyDiscount: number;
-}
-
-export interface ArtifactDef {
+export interface WeaponDef {
   id: string;
   name: string;
-  family: string;
-  tier: Rarity;
-  slot: string;
-  renderer: string;
-  maxSupply: number | null;
-  tradable: boolean;
-  provenance: boolean;
-  dropWeight: number;
-  rolls: number;
-  rollPool: Record<string, (number | string)[]>;
+  archetype: string;
+  rarity: Rarity;
+  kind: WeaponKind;
+  dmgMul: number;
+  rateMul: number;
+  rangeMul: number;
+  areaMul: number;
+  targets: number;
+  chain: number;
+  resonanceTags: string[];
+  anim: WeaponAnim;
+  icon: string;
   lore: [string, string];
 }
 
-export interface ArtifactTierRow {
-  tier: Rarity;
-  weight: number;
-  itemId: string;
+export interface AmpTemplate {
+  simple: { id: string; name: string; levels: number; dmgStep: number; fallbackBits: number };
+  special: { id: string; name: string; levels: number; dmgStep: number; chainStep: number; fallbackBits: number };
+  chest: { eliteChance: number; bossChance: number; doubleChance: number };
 }
 
-export interface ArtifactDrop {
-  bossId: string;
-  firstKill: Rarity | null;
-  pityAfter: number;
-  table: ArtifactTierRow[];
+export interface LightParams {
+  topWidth: number;
+  bottomWidth: number;
+  topAlpha: number;
+  midAlpha: number;
+  bottomAlpha: number;
+  washAlpha: number;
+  washSize: number;
+  poolAlpha: number;
+  poolSize: number;
+  floorY: number;
+  figureH: number;
+  figureMax: number;
+  figureMin: number;
+  lampGlow: number;
+  vignette: number;
 }
 
-export interface LotteryDef {
-  minNumber: number;
-  maxNumber: number;
-  adsPerTicket: number;
-  runsPerTicket: number;
-  dailyCap: number;
-  weeklyCap: number;
-  poolBits: number;
-  splitFive: number;
-  splitFour: number;
-  splitThree: number;
-  drawWeekday: number;
-  drawHourUtc: number;
-  npcTickets: number;
+export interface LightingSet {
+  profile: LightParams;
+  battle: LightParams;
 }
 
-export interface AchievementTemplate {
-  categories: {
-    id: string;
-    name: string;
-    stat: string;
-    base: number;
-    growth: number;
-    step: number;
-    rewardBits: number;
-    statusEvery: number;
-    words: string[];
-  }[];
-  hidden: { id: string; name: string; hint: string; stat: string; gte: number; rewardBits: number }[];
-  milestones: { chapter: number; name: string; rewardBits: number }[];
+export interface StrikeFx {
+  kind: WeaponKind;
+  color: string;
+  x: number;
+  y: number;
+  angle: number;
+  radius: number;
+  thickness: number;
+  durMs: number;
+  born: number;
+  targets: { x: number; y: number }[];
 }
 
-export interface StatusTemplate {
-  ranks: { rank: number; title: string; frame: string; visibleIn: string[] }[];
-  clusters: { id: string; name: string; stat: string; base: number; growth: number; words: string[] }[];
-}
+export type LootKind = 'amp' | 'special' | 'bits' | 'impulse';
 
-export interface ArtifactTemplate {
-  tiers: { tier: Rarity; count: number; maxSupply: number | null; rolls: number; dropWeight: number }[];
-  families: { id: string; name: string; slot: string; renderer: string }[];
-  pre: string[];
-  post: string[];
-  rollPool: Record<string, (number | string)[]>;
-  loreOne: string[];
-  loreTwo: string[];
+export interface LootDrop {
+  kind: LootKind;
+  weaponId: string;
+  level: number;
+  amount: number;
+  text: string;
 }
