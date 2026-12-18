@@ -1,7 +1,17 @@
 import lightJson from '../content/lighting.json';
 import type { LightParams, LightingSet } from '../sim/types';
 
-const KEY = 'neudalen.lighting.v1';
+const LKEY = 'neudalen.lighting.v1';
+const SKEY = 'neudalen.stage.v1';
+
+export interface StageTransform {
+  x: number;
+  y: number;
+  scale: number;
+  tilt: number;
+}
+
+export const STAGE_DEFAULT: StageTransform = { x: 0, y: 0, scale: 1, tilt: 0 };
 
 interface LS {
   getItem(k: string): string | null;
@@ -31,7 +41,7 @@ export function loadLighting(): LightingSet {
   const store = ls();
   if (!store) return { profile: { ...BASE_LIGHT.profile }, battle: { ...BASE_LIGHT.battle } };
   try {
-    const s = store.getItem(KEY);
+    const s = store.getItem(LKEY);
     if (!s) return { profile: { ...BASE_LIGHT.profile }, battle: { ...BASE_LIGHT.battle } };
     const p = JSON.parse(s) as { profile?: unknown; battle?: unknown };
     return {
@@ -45,13 +55,40 @@ export function loadLighting(): LightingSet {
 
 export function saveLighting(set: LightingSet): void {
   try {
-    ls()?.setItem(KEY, JSON.stringify(set));
+    ls()?.setItem(LKEY, JSON.stringify(set));
+  } catch {
+    /* канал недоступен */
+  }
+}
+
+export function loadStageTransform(): StageTransform {
+  const store = ls();
+  if (!store) return { ...STAGE_DEFAULT };
+  try {
+    const raw = store.getItem(SKEY);
+    if (!raw) return { ...STAGE_DEFAULT };
+    const p = JSON.parse(raw) as Partial<StageTransform>;
+    return {
+      x: typeof p.x === 'number' && Number.isFinite(p.x) ? Math.max(-0.4, Math.min(0.4, p.x)) : 0,
+      y: typeof p.y === 'number' && Number.isFinite(p.y) ? Math.max(-0.3, Math.min(0.3, p.y)) : 0,
+      scale: typeof p.scale === 'number' && Number.isFinite(p.scale) ? Math.max(0.5, Math.min(2.5, p.scale)) : 1,
+      tilt: typeof p.tilt === 'number' && Number.isFinite(p.tilt) ? Math.max(-45, Math.min(45, p.tilt)) : 0,
+    };
+  } catch {
+    return { ...STAGE_DEFAULT };
+  }
+}
+
+export function saveStageTransform(t: StageTransform): void {
+  try {
+    ls()?.setItem(SKEY, JSON.stringify(t));
   } catch {
     /* канал недоступен */
   }
 }
 
 export const LIGHTING = loadLighting();
+export const STAGE = loadStageTransform();
 
 export function lightLabel(key: keyof LightParams): string {
   const map: Record<keyof LightParams, string> = {
@@ -74,19 +111,20 @@ export function lightLabel(key: keyof LightParams): string {
   return map[key] ?? key;
 }
 
-
 export function lightRange(key: keyof LightParams): [number, number] {
   if (key === 'floorY' || key === 'figureH' || key === 'washSize' || key === 'poolSize') return [0.3, 0.98];
   if (key === 'figureMax' || key === 'figureMin') return [0.8, 3];
   if (key === 'topWidth' || key === 'bottomWidth') return [0.2, 2.4];
   return [0, 0.5];
 }
+
 export interface StageOpts {
   w: number;
   h: number;
   light: LightParams;
   floorY: number;
   figureH: number;
+  transform?: StageTransform;
   drawFigure: (ctx: CanvasRenderingContext2D, cx: number, floorY: number, scale: number) => void;
   drawBackFx?: (ctx: CanvasRenderingContext2D, cx: number, y: number) => void;
   drawFrontFx?: (ctx: CanvasRenderingContext2D, cx: number, y: number) => void;
@@ -95,7 +133,11 @@ export interface StageOpts {
 
 export function drawStage(g: CanvasRenderingContext2D, o: StageOpts): void {
   const { w, h, light } = o;
-  const cx = w / 2;
+  const tr = o.transform ?? STAGE_DEFAULT;
+
+  const cx = w / 2 + tr.x * w;
+  const floorY = o.floorY + tr.y * h;
+  const figureH = o.figureH * tr.scale;
 
   const base = g.createLinearGradient(0, 0, 0, h);
   base.addColorStop(0, 'rgba(70,240,144,.05)');
@@ -103,11 +145,10 @@ export function drawStage(g: CanvasRenderingContext2D, o: StageOpts): void {
   g.fillStyle = base;
   g.fillRect(0, 0, w, h);
 
-  const figureH = o.figureH;
   const topW = figureH * light.topWidth;
   const bottomW = figureH * light.bottomWidth;
 
-  const beam = g.createLinearGradient(0, 0, 0, o.floorY);
+  const beam = g.createLinearGradient(0, 0, 0, floorY);
   beam.addColorStop(0, `rgba(232,238,246,${light.topAlpha})`);
   beam.addColorStop(0.55, `rgba(232,238,246,${light.midAlpha})`);
   beam.addColorStop(1, `rgba(232,238,246,${light.bottomAlpha})`);
@@ -115,8 +156,8 @@ export function drawStage(g: CanvasRenderingContext2D, o: StageOpts): void {
   g.beginPath();
   g.moveTo(cx - topW / 2, 0);
   g.lineTo(cx + topW / 2, 0);
-  g.lineTo(cx + bottomW / 2, o.floorY);
-  g.lineTo(cx - bottomW / 2, o.floorY);
+  g.lineTo(cx + bottomW / 2, floorY);
+  g.lineTo(cx - bottomW / 2, floorY);
   g.closePath();
   g.fill();
 
@@ -131,55 +172,64 @@ export function drawStage(g: CanvasRenderingContext2D, o: StageOpts): void {
   }
 
   if (light.poolAlpha > 0) {
-    const pool = g.createRadialGradient(cx, o.floorY, 4, cx, o.floorY, bottomW * light.poolSize);
+    const pool = g.createRadialGradient(cx, floorY, 4, cx, floorY, bottomW * light.poolSize);
     pool.addColorStop(0, `rgba(232,238,246,${light.poolAlpha})`);
     pool.addColorStop(0.6, 'rgba(70,240,144,.05)');
     pool.addColorStop(1, 'rgba(6,8,13,0)');
     g.fillStyle = pool;
     g.beginPath();
-    g.ellipse(cx, o.floorY, bottomW * light.poolSize, 14, 0, 0, Math.PI * 2);
+    g.ellipse(cx, floorY, bottomW * light.poolSize, 14, 0, 0, Math.PI * 2);
     g.fill();
   }
 
   g.strokeStyle = 'rgba(30,42,58,.95)';
   g.lineWidth = 1;
   g.beginPath();
-  g.ellipse(cx, o.floorY, Math.min(w * 0.3, 96), 14, 0, 0, Math.PI * 2);
+  g.ellipse(cx, floorY, Math.min(w * 0.3, 96) * tr.scale, 14, 0, 0, Math.PI * 2);
   g.stroke();
 
-  if (o.drawBackFx) o.drawBackFx(g, cx, o.floorY);
+  if (o.drawBackFx) o.drawBackFx(g, cx, floorY);
 
-  const scale = Math.max(light.figureMin, Math.min(light.figureMax, figureH / 62));
-  o.drawFigure(g, cx, o.floorY - 2, scale);
+  const scale = Math.max(light.figureMin, Math.min(light.figureMax, figureH / 62)) ;
 
-  // засветка поверх фигуры — свет проходит по телу
+  if (Math.abs(tr.tilt) > 0.01) {
+    g.save();
+    g.translate(cx, floorY);
+    g.rotate((tr.tilt * Math.PI) / 180);
+    g.translate(-cx, -floorY);
+    o.drawFigure(g, cx, floorY - 2, scale);
+    g.restore();
+  } else {
+    o.drawFigure(g, cx, floorY - 2, scale);
+  }
+
   if (light.washAlpha > 0) {
     g.save();
     g.globalCompositeOperation = 'lighter';
     const wash = g.createRadialGradient(
       cx,
-      o.floorY - figureH * 0.78,
+      floorY - figureH * 0.78,
       3,
       cx,
-      o.floorY - figureH * 0.5,
+      floorY - figureH * 0.5,
       figureH * light.washSize
     );
     wash.addColorStop(0, `rgba(232,238,246,${light.washAlpha})`);
     wash.addColorStop(0.45, `rgba(232,238,246,${(light.washAlpha * 0.3).toFixed(3)})`);
     wash.addColorStop(1, 'rgba(232,238,246,0)');
     g.fillStyle = wash;
-    g.fillRect(cx - bottomW, o.floorY - figureH * 1.2, bottomW * 2, figureH * 1.5);
+    g.fillRect(cx - bottomW, floorY - figureH * 1.2, bottomW * 2, figureH * 1.5);
     g.restore();
   }
 
-  if (o.drawFrontFx) o.drawFrontFx(g, cx, o.floorY);
+  if (o.drawFrontFx) o.drawFrontFx(g, cx, floorY);
 
   if (o.nick) {
     g.globalAlpha = 0.9;
     g.fillStyle = '#8494A9';
     g.font = '600 10px ui-monospace, monospace';
     g.textAlign = 'center';
-    g.fillText(o.nick, cx, o.floorY + 28);
+    g.fillText(o.nick, cx, floorY + 28);
     g.textAlign = 'start';
     g.globalAlpha = 1;
   }
