@@ -19,8 +19,7 @@ import { botScoreAt, botTarget, mySide, winnerOf, type LiveRoom } from '../sim/l
 import { LiveStore } from '../store/liveStore';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
-  chapterOf, endingOf, highestCleared, isCampaignFinished,
-  modeNetLabel, modeUnlocked, nodeProgressLabel,
+  chapterOf, endingOf, highestCleared, isCampaignFinished, nodeProgressLabel,
 } from '../sim/campaign';
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
@@ -38,9 +37,11 @@ import { mountProfile } from './profile';
 import { mountSeasonPanel } from './seasonPanel';
 import { mountAuction } from './auction';
 import { mountLive } from './live';
+import { mountModes } from './modes';
+import { mountHeroes } from './heroes';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
-import type { CampaignNode, ModeDef } from '../sim/types';
+import type { CampaignNode } from '../sim/types';
 
 interface Joy {
   id: number;
@@ -131,6 +132,8 @@ export function mountApp(root: HTMLElement): void {
       <div id="liveP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="soc" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="prof" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div id="modesP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
+      <div id="heroesP" style="position:absolute;inset:0;z-index:19;background:var(--bg-base)" hidden></div>
       <div id="admin" style="position:absolute;inset:0;z-index:20;background:var(--bg-base);overflow:auto" hidden></div>
     </div>`;
 
@@ -152,6 +155,8 @@ export function mountApp(root: HTMLElement): void {
   const liveHost = root.querySelector<HTMLElement>('#liveP');
   const socHost = root.querySelector<HTMLElement>('#soc');
   const profHost = root.querySelector<HTMLElement>('#prof');
+  const modesHost = root.querySelector<HTMLElement>('#modesP');
+  const heroesHost = root.querySelector<HTMLElement>('#heroesP');
   const stickEl = root.querySelector<HTMLElement>('#stick');
   const knobEl = root.querySelector<HTMLElement>('#knob');
   const ghostEl = root.querySelector<HTMLElement>('#ghost');
@@ -162,8 +167,8 @@ export function mountApp(root: HTMLElement): void {
   if (
     !canvas || !hud || !kfEl || !overlay || !pauseBtn || !skillBtn || !muteBtn ||
     !adminHost || !treeHost || !camHost || !ecoHost || !achHost || !cdxHost ||
-    !seaHost || !aucHost || !liveHost || !socHost || !profHost ||
-    !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
+    !seaHost || !aucHost || !liveHost || !socHost || !profHost || !modesHost ||
+    !heroesHost || !stickEl || !knobEl || !ghostEl || !ghostMe || !ghostBot || !ghostLbl
   ) return;
 
   const ctx = canvas.getContext('2d');
@@ -187,8 +192,10 @@ export function mountApp(root: HTMLElement): void {
   let liveOpen = false;
   let socOpen = false;
   let profOpen = false;
+  let modesOpen = false;
+  let heroesOpen = false;
   let overlayKind: OverlayKind = 'none';
-  let screenEnteredAt = performance.now();
+  let guardUntil = 0;
   let lastCommitted: RunState | null = null;
   let joy: Joy = { id: -1, ox: 0, oy: 0, x: 0, y: 0, active: false };
   let passPending: { score: number; heroId: string; seed: number } | null = null;
@@ -197,8 +204,8 @@ export function mountApp(root: HTMLElement): void {
 
   function anyPanel(): boolean {
     return (
-      adminOpen || treeOpen || camOpen || ecoOpen || achOpen ||
-      cdxOpen || seaOpen || aucOpen || liveOpen || socOpen || profOpen
+      adminOpen || treeOpen || camOpen || ecoOpen || achOpen || cdxOpen ||
+      seaOpen || aucOpen || liveOpen || socOpen || profOpen || modesOpen || heroesOpen
     );
   }
 
@@ -258,6 +265,9 @@ export function mountApp(root: HTMLElement): void {
   });
 
   let live: ReturnType<typeof mountLive> | null = null;
+  let modesPanel: ReturnType<typeof mountModes> | null = null;
+  let heroesPanel: ReturnType<typeof mountHeroes> | null = null;
+  let prof: ReturnType<typeof mountProfile> | null = null;
 
   const soc = mountSocial(socHost, {
     onClose: () => {
@@ -268,8 +278,6 @@ export function mountApp(root: HTMLElement): void {
     },
   });
 
-  let prof: ReturnType<typeof mountProfile> | null = null;
-
   function heroById(id: string) {
     return HEROES.find((hh) => hh.id === id) ?? null;
   }
@@ -278,9 +286,14 @@ export function mountApp(root: HTMLElement): void {
     return repo.campaignGet();
   }
 
+  /**
+   * guardUntil — момент, ДО которого нажатия игнорируются.
+   * guardMs=0 → кнопки живые сразу (пауза, итоги, драфт).
+   * guardMs>0 → защита от «пролетающего» тапа при смене экрана (хаб).
+   */
   function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
     overlayKind = kind;
-    screenEnteredAt = performance.now() - Math.max(0, 0) + (guardMs > 0 ? 0 : 1000);
+    guardUntil = performance.now() + Math.max(0, guardMs);
     if (kind === 'none') {
       overlay!.classList.add('hidden');
       overlay!.innerHTML = '';
@@ -296,7 +309,7 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function guardOk(): boolean {
-    return performance.now() - screenEnteredAt >= 140;
+    return performance.now() >= guardUntil;
   }
 
   function resize(): void {
@@ -358,6 +371,21 @@ export function mountApp(root: HTMLElement): void {
   let treeMount: ReturnType<typeof mountTree> | null = null;
   let camMount: ReturnType<typeof mountCampaign> | null = null;
 
+  function closePanel(which: 'tree' | 'cam' | 'eco' | 'ach' | 'cdx' | 'sea' | 'auc' | 'live' | 'soc' | 'prof' | 'modes' | 'heroes'): void {
+    if (which === 'tree') { treeOpen = false; treeMount = null; treeHost!.hidden = true; treeHost!.innerHTML = ''; }
+    if (which === 'cam') { camOpen = false; camMount = null; camHost!.hidden = true; camHost!.innerHTML = ''; }
+    if (which === 'eco') { ecoOpen = false; ecoHost!.hidden = true; ecoHost!.innerHTML = ''; }
+    if (which === 'ach') { achOpen = false; achHost!.hidden = true; achHost!.innerHTML = ''; }
+    if (which === 'cdx') { cdxOpen = false; cdxHost!.hidden = true; cdxHost!.innerHTML = ''; }
+    if (which === 'sea') { seaOpen = false; seaHost!.hidden = true; seaHost!.innerHTML = ''; }
+    if (which === 'auc') { aucOpen = false; aucHost!.hidden = true; aucHost!.innerHTML = ''; }
+    if (which === 'live') { liveOpen = false; live = null; liveHost!.hidden = true; liveHost!.innerHTML = ''; }
+    if (which === 'soc') { socOpen = false; socHost!.hidden = true; socHost!.innerHTML = ''; }
+    if (which === 'prof') { profOpen = false; prof = null; profHost!.hidden = true; profHost!.innerHTML = ''; }
+    if (which === 'modes') { modesOpen = false; modesPanel = null; modesHost!.hidden = true; modesHost!.innerHTML = ''; }
+    if (which === 'heroes') { heroesOpen = false; heroesPanel = null; heroesHost!.hidden = true; heroesHost!.innerHTML = ''; }
+  }
+
   function openTree(): void {
     treeOpen = true;
     setOverlay('none');
@@ -386,13 +414,7 @@ export function mountApp(root: HTMLElement): void {
         }
         return { ok: true };
       },
-      onClose: () => {
-        treeOpen = false;
-        treeMount = null;
-        treeHost!.hidden = true;
-        treeHost!.innerHTML = '';
-        showHub();
-      },
+      onClose: () => { closePanel('tree'); showHub(); },
     });
     treeMount.open();
   }
@@ -406,10 +428,7 @@ export function mountApp(root: HTMLElement): void {
       modes: MODES,
       progress: progress(),
       onEnter: (node: CampaignNode, chapter: number, index: number) => {
-        camOpen = false;
-        camHost!.hidden = true;
-        camHost!.innerHTML = '';
-        camMount = null;
+        closePanel('cam');
         startRun(node.mode ?? 'campaign', {
           bossId: node.boss,
           nodeId: node.id,
@@ -441,15 +460,40 @@ export function mountApp(root: HTMLElement): void {
         repo.campaignReset();
         camMount?.open();
       },
-      onClose: () => {
-        camOpen = false;
-        camMount = null;
-        camHost!.hidden = true;
-        camHost!.innerHTML = '';
-        showHub();
-      },
+      onClose: () => { closePanel('cam'); showHub(); },
     });
     camMount.open();
+  }
+
+  function openModes(): void {
+    modesOpen = true;
+    setOverlay('none');
+    modesHost!.hidden = false;
+    modesPanel = mountModes(modesHost!, {
+      onStart: (modeId) => {
+        closePanel('modes');
+        liveRoom = null;
+        startRun(modeId);
+      },
+      onClose: () => { closePanel('modes'); showHub(); },
+    });
+    modesPanel.open();
+  }
+
+  function openHeroes(): void {
+    heroesOpen = true;
+    setOverlay('none');
+    heroesHost!.hidden = false;
+    heroesPanel = mountHeroes(heroesHost!, {
+      current: heroId,
+      onPick: (id) => {
+        heroId = id;
+        closePanel('heroes');
+        showHub();
+      },
+      onClose: () => { closePanel('heroes'); showHub(); },
+    });
+    heroesPanel.open();
   }
 
   function openEconomy(): void {
@@ -493,23 +537,14 @@ export function mountApp(root: HTMLElement): void {
     liveHost!.hidden = false;
     live = mountLive(liveHost!, {
       onStart: (room) => {
-        liveOpen = false;
-        live = null;
-        liveHost!.hidden = true;
-        liveHost!.innerHTML = '';
+        closePanel('live');
         liveRoom = room;
         const me = repo.state.player;
         const side = mySide(room, me.id);
         if (side === 'guest') liveStore.join(room.id, me.id, me.nick);
         startRun(room.modeId, { seed: room.seed });
       },
-      onClose: () => {
-        liveOpen = false;
-        live = null;
-        liveHost!.hidden = true;
-        liveHost!.innerHTML = '';
-        showHub();
-      },
+      onClose: () => { closePanel('live'); showHub(); },
     });
     live.open();
   }
@@ -527,13 +562,7 @@ export function mountApp(root: HTMLElement): void {
     profHost!.hidden = false;
     prof = mountProfile(profHost!, {
       heroId,
-      onClose: () => {
-        profOpen = false;
-        prof = null;
-        profHost!.hidden = true;
-        profHost!.innerHTML = '';
-        showHub();
-      },
+      onClose: () => { closePanel('prof'); showHub(); },
     });
     prof.open();
   }
@@ -544,11 +573,6 @@ export function mountApp(root: HTMLElement): void {
     adminHost!.hidden = false;
     setOverlay('none');
     admin.open();
-  }
-
-  function unlockedHeroes() {
-    const own = repo.state.prog.heroes ?? [];
-    return HEROES.filter((hh) => hh.unlock.type === 'default' || own.includes(hh.id));
   }
 
   function bindAdminGate(): void {
@@ -568,75 +592,6 @@ export function mountApp(root: HTMLElement): void {
     });
   }
 
-  function bindHub(): void {
-    const on = (sel: string, fn: () => void): void => {
-      overlay!.querySelector<HTMLButtonElement>(sel)?.addEventListener('click', () => {
-        if (!guardOk()) return;
-        fn();
-      });
-    };
-
-    on('#openCampaign', openCampaign);
-    on('#openTree', openTree);
-    on('#openEco', openEconomy);
-    on('#openAch', openAchievements);
-    on('#openCdx', openCodex);
-    on('#openProf', openProfile);
-    on('#openAuc', openAuction);
-    on('#openLive', openLive);
-    on('#openSea', openSeason);
-    on('#openSoc', openSocial);
-
-    overlay!.querySelectorAll<HTMLButtonElement>('[data-hero]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!guardOk()) return;
-        heroId = btn.dataset.hero ?? heroId;
-        showHub();
-      });
-    });
-
-    overlay!.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        if (!guardOk()) return;
-        const id = btn.dataset.mode ?? 'flow';
-        const mode = MODES.find((m) => m.id === id);
-        if (!mode || !modeUnlocked(mode, progress())) return;
-        passPending = null;
-        liveRoom = null;
-        startRun(id);
-      });
-    });
-  }
-
-  function modeCards(): string {
-    const p = progress();
-    return MODES.map((m: ModeDef) => {
-      const ok = modeUnlocked(m, p);
-      const lock = ok ? '' : ` · нужен контур ${m.unlock?.chapter ?? 1}`;
-      return `<button class="modeCard ${ok ? '' : 'locked'}" data-mode="${m.id}" ${ok ? '' : 'disabled'}>
-        <div class="g">
-          <div class="n">${m.name}</div>
-          <div class="d">${modeNetLabel(m)} · ${Math.round(m.durationSec / 60)} мин${lock}</div>
-        </div>
-        <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
-      </button>`;
-    }).join('');
-  }
-
-  function heroCards(): string {
-    return unlockedHeroes()
-      .map((hh) => {
-        const on = heroId === hh.id ? 'on' : '';
-        const letter = hh.name.trim().charAt(0).toUpperCase() || '·';
-        return `<button class="hCard ${on}" data-hero="${hh.id}">
-          <div class="av">${letter}</div>
-          <div class="nm">${hh.name}</div>
-          <div class="ar">${hh.archetype}</div>
-        </button>`;
-      })
-      .join('');
-  }
-
   function showHub(): void {
     if (anyPanel()) return;
     const p = progress();
@@ -647,11 +602,14 @@ export function mountApp(root: HTMLElement): void {
     const st = repo.state.stats ?? {};
     const achieved = repo.state.achieved ?? [];
     const nodes = repo.state.prog.nodes ?? [];
+    const statuses = repo.state.prog.statuses ?? [];
     const codexOpen = (st['kills.total'] ?? 0) > 0 || (st['campaign.chapter'] ?? 1) > 1;
 
     const seaCur = seasonCurrency();
     const seaLeft = seasonDaysLeft(loadSeasonState());
     const me = repo.state.player;
+    const hero = heroById(heroId);
+    const heroName = hero ? hero.name : 'носитель';
 
     setOverlay(
       'hub',
@@ -667,42 +625,72 @@ export function mountApp(root: HTMLElement): void {
         </div>
 
         <button class="btn primary" id="openCampaign">
-          войти в узел<span class="sub">${finished ? 'контур пройден' : 'история · глава ' + p.chapter}</span>
+          войти в узел
+          <span class="sub">${finished ? 'контур пройден' : 'глава ' + p.chapter + ' · узел ' + (p.node + 1)}</span>
         </button>
 
+        <div class="head">разделы</div>
         <div class="nav">
-          <button class="tile" id="openTree"><b>◈</b><span>тракт</span><em>${nodes.length}</em></button>
-          <button class="tile" id="openEco"><b>⌬</b><span>оборот</span><em>${w.bits}</em></button>
-          <button class="tile" id="openAch"><b>✦</b><span>заслуги</span><em>${achieved.length}</em></button>
-          <button class="tile" id="openCdx"><b>▦</b><span>опись</span><em>${codexOpen ? 'есть' : '—'}</em></button>
-          <button class="tile" id="openProf"><b>☗</b><span>профиль</span><em>${cosCount}</em></button>
+          <button class="tile" id="openModes"><b>▷</b><span>срезы</span><em>${MODES.length} режимов</em></button>
+          <button class="tile" id="openHeroes"><b>☗</b><span>носитель</span><em>${heroName}</em></button>
+          <button class="tile" id="openTree"><b>◈</b><span>тракт</span><em>${nodes.length} узлов</em></button>
+          <button class="tile" id="openEco"><b>⌬</b><span>оборот</span><em>${w.bits} бит</em></button>
+          <button class="tile" id="openAch"><b>✦</b><span>заслуги</span><em>${achieved.length} взято</em></button>
+          <button class="tile" id="openCdx"><b>▦</b><span>опись</span><em>${codexOpen ? 'открыта' : 'пусто'}</em></button>
+          <button class="tile" id="openProf"><b>◐</b><span>профиль</span><em>${cosCount} оформл.</em></button>
           <button class="tile" id="openAuc"><b>⇄</b><span>аукцион</span><em>лоты</em></button>
           <button class="tile" id="openLive"><b>⌁</b><span>канал</span><em>общий seed</em></button>
-          <button class="tile" id="openSea"><b>◷</b><span>сезон</span><em>${seaCur}</em></button>
-          <button class="tile" id="openSoc"><b>✉</b><span>связи</span><em>обмен</em></button>
+          <button class="tile" id="openSea"><b>◷</b><span>сезон</span><em>${seaCur} ${seasonCurrencyName()}</em></button>
+          <button class="tile" id="openSoc"><b>✉</b><span>связи</span><em>почта · клан</em></button>
         </div>
 
-        <div class="chip season" style="align-self:center">${seasonName()} · ${seasonCurrencyName()} ${seaCur} · ${seaLeft} дн.</div>
+        <div class="head">сезон</div>
+        <button class="modeCard" id="openSeasonCard">
+          <div class="g">
+            <div class="n">${seasonName()}</div>
+            <div class="d">${seasonCurrencyName()} ${seaCur} · осталось ${seaLeft} дней</div>
+          </div>
+          <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
+        </button>
 
-        <div class="head">срезы</div>
-        ${modeCards()}
-
-        <div class="head">носитель</div>
-        <div class="hscroll">${heroCards()}</div>
-
-        <div class="head">опись игрока</div>
-        <div class="chip" style="align-self:flex-start">${me.nick} · ${me.code}</div>
+        <div class="head">итоги</div>
+        <div class="pillRow">
+          <span class="chip">статусов <b>${statuses.length}</b></span>
+          <span class="chip">${me.nick}</span>
+          <span class="chip">${me.code}</span>
+        </div>
 
         ${
           errors.length
             ? `<div class="notice">контент: ${errors.length} замечаний — 5 тапов по названию, затем «Проверить».</div>`
             : ''
         }
-      </div>`
+      </div>`,
+      160
     );
 
     bindAdminGate();
-    bindHub();
+
+    const on = (sel: string, fn: () => void): void => {
+      overlay!.querySelector<HTMLButtonElement>(sel)?.addEventListener('click', () => {
+        if (!guardOk()) return;
+        fn();
+      });
+    };
+
+    on('#openCampaign', openCampaign);
+    on('#openModes', openModes);
+    on('#openHeroes', openHeroes);
+    on('#openTree', openTree);
+    on('#openEco', openEconomy);
+    on('#openAch', openAchievements);
+    on('#openCdx', openCodex);
+    on('#openProf', openProfile);
+    on('#openAuc', openAuction);
+    on('#openLive', openLive);
+    on('#openSea', openSeason);
+    on('#openSeasonCard', openSeason);
+    on('#openSoc', openSocial);
   }
 
   function showPause(): void {
@@ -717,9 +705,10 @@ export function mountApp(root: HTMLElement): void {
         <div class="divider"></div>
         <button class="btn primary" id="resume">продолжить</button>
         <button class="btn ghost" id="muteRow">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
-        <button class="btn ghost" id="leave">покинуть срез</button>
-        <button class="btn ghost" id="hubNow">в хаб</button>
-      </div></div>`
+        <button class="btn bad" id="leave">выйти в хаб</button>
+        <div class="sheetSub">выход прерывает срез. вынесенное раньше остаётся в описи.</div>
+      </div></div>`,
+      0
     );
 
     overlay!.querySelector<HTMLButtonElement>('#resume')?.addEventListener('click', () => {
@@ -735,12 +724,7 @@ export function mountApp(root: HTMLElement): void {
       state = null;
       paused = false;
       liveRoom = null;
-      showHub();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-      state = null;
-      paused = false;
-      liveRoom = null;
+      ghostEl!.style.display = 'none';
       showHub();
     });
   }
@@ -761,7 +745,8 @@ export function mountApp(root: HTMLElement): void {
         <div class="divider"></div>
         ${cards}
         <button class="btn ghost" id="reroll">сменить предложение</button>
-      </div></div>`
+      </div></div>`,
+      0
     );
     overlay!.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -821,7 +806,8 @@ export function mountApp(root: HTMLElement): void {
             <div class="sheetSub">передай телефон второму</div>
             <button class="btn primary" id="passNext">второй заход</button>
             <button class="btn ghost" id="hubNow">в хаб</button>
-          </div></div>`
+          </div></div>`,
+          0
         );
         overlay!.querySelector<HTMLButtonElement>('#passNext')?.addEventListener('click', () => {
           const first = passPending;
@@ -851,7 +837,8 @@ export function mountApp(root: HTMLElement): void {
           <div class="sheetSub">первый ${firstScore} · второй ${r.score}</div>
           <button class="btn primary" id="again">ещё срез</button>
           <button class="btn ghost" id="hubNow">в хаб</button>
-        </div></div>`
+        </div></div>`,
+        0
       );
       overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
         state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
@@ -885,7 +872,8 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов</div>
         <button class="btn primary" id="again">ещё срез</button>
         <button class="btn ghost" id="hubNow">в хаб</button>
-      </div></div>`
+      </div></div>`,
+      0
     );
     overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
       const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
@@ -904,6 +892,7 @@ export function mountApp(root: HTMLElement): void {
     overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
       state = null;
       liveRoom = null;
+      ghostEl!.style.display = 'none';
       showHub();
     });
   }
@@ -911,11 +900,6 @@ export function mountApp(root: HTMLElement): void {
   pauseBtn.addEventListener('click', () => {
     if (anyPanel()) return;
     if (!state) return;
-    if (state.status === 'running' && !state.offers) {
-      paused = true;
-      showPause();
-      return;
-    }
     paused = true;
     showPause();
   });
@@ -1130,4 +1114,4 @@ export function mountApp(root: HTMLElement): void {
 
   showHub();
   requestAnimationFrame(frame);
-}
+        }
