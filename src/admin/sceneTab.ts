@@ -189,10 +189,6 @@ export function tabScene(deps: SceneTabDeps): HTMLElement {
   });
   w.appendChild(all);
 
-  void SCENE_DEFAULT;
-  void STATUS_BY_ID;
-  void COSMETIC_BY_ID;
-  void equippedDef;
 
   return w;
 }
