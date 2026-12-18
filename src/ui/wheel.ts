@@ -1,5 +1,5 @@
 import { WHEEL } from '../sim/content';
-import { loadWheelSkin, slotColor, slotLabel } from '../sim/wheelSkin';
+import { loadWheelSkin, slotColor, slotLabel, type WheelSkin } from '../sim/wheelSkin';
 import { getRepo } from '../store';
 import type { WheelSlot } from '../sim/types';
 
@@ -16,6 +16,7 @@ interface SpinState {
   durMs: number;
   landed: string | null;
   landedLabel: string | null;
+  prizeText: string;
 }
 
 const TAU = Math.PI * 2;
@@ -42,7 +43,7 @@ function injectStyle(): void {
     border:1px solid var(--line);background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt)}
   .whlBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .whlBtn[disabled]{opacity:.35}
-  .whlRes{min-height:22px;text-align:center;font-size:14px;color:var(--ok)}
+  .whlRes{min-height:22px;text-align:center;font-size:14px;color:var(--ok);line-height:1.4}
   .whlRes.cold{color:var(--txt-mute);font-size:12px}
   .whlNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
   .whlToast{padding:10px 12px;border-radius:12px;font-size:12px;background:var(--bg-1);
@@ -52,25 +53,22 @@ function injectStyle(): void {
   document.head.appendChild(st);
 }
 
-function spinsLeft(repo: ReturnType<typeof getRepo>): {
-  free: number;
-  ad: number;
-  daily: number;
-} {
+function spinsLeft(repo: ReturnType<typeof getRepo>): { free: number; ad: number; daily: number } {
   const w = repo.state.wheel;
   const used = Number.isFinite(w.used) ? w.used : 0;
   const adUsed = Number.isFinite(w.adUsed) ? w.adUsed : 0;
-  const free = Math.max(0, WHEEL.freeSpins - used);
-  const ad = Math.max(0, WHEEL.adSpins - adUsed);
-  const daily = Math.max(0, WHEEL.dailyCap - used);
-  return { free, ad, daily };
+  return {
+    free: Math.max(0, WHEEL.freeSpins - used),
+    ad: Math.max(0, WHEEL.adSpins - adUsed),
+    daily: Math.max(0, WHEEL.dailyCap - used),
+  };
 }
 
 export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; close(): void } {
   injectStyle();
 
   const repo = getRepo();
-  const skin = loadWheelSkin();
+  const skin: WheelSkin = loadWheelSkin();
   const slots: WheelSlot[] = WHEEL.slots;
 
   const spin: SpinState = {
@@ -82,6 +80,7 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
     durMs: 2600,
     landed: null,
     landedLabel: null,
+    prizeText: '',
   };
 
   let raf = 0;
@@ -111,6 +110,8 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
     const cx = w / 2;
     const cy = h / 2;
     const r = Math.min(w, h) * 0.46;
+    const count = Math.max(2, slots.length);
+    const step = TAU / count;
 
     g.clearRect(0, 0, w, h);
 
@@ -128,13 +129,9 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
       }
     }
 
-    const count = Math.max(2, slots.length);
-    const step = TAU / count;
-
     g.save();
     g.translate(cx, cy);
 
-    // внешнее кольцо
     g.beginPath();
     g.arc(0, 0, r + 6, 0, TAU);
     g.strokeStyle = 'rgba(30,42,58,.95)';
@@ -154,8 +151,8 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
       g.moveTo(0, 0);
       g.arc(0, 0, r, a0, a1);
       g.closePath();
-      g.fillStyle = color;
       g.globalAlpha = 0.82;
+      g.fillStyle = color;
       g.fill();
       g.globalAlpha = 1;
 
@@ -167,16 +164,14 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
       g.rotate(a0 + step / 2);
       g.textAlign = 'right';
       g.textBaseline = 'middle';
-      const label = slotLabel(skin, slot.id, slot.label || slot.id);
       g.fillStyle = 'rgba(6,8,13,.92)';
       g.font = '600 10px ui-monospace, monospace';
-      g.fillText(label.slice(0, 12), r - 12, 0);
+      g.fillText(slotLabel(skin, slot.id, slot.label || slot.id).slice(0, 12), r - 12, 0);
       g.restore();
     }
 
     g.restore();
 
-    // ступица
     g.beginPath();
     g.arc(0, 0, r * 0.2, 0, TAU);
     g.fillStyle = '#0C1119';
@@ -191,7 +186,6 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
     g.textBaseline = 'middle';
     g.fillText('◈', 0, 1);
 
-    // указатель
     g.beginPath();
     g.moveTo(0, -r - 2);
     g.lineTo(-7, -r - 14);
@@ -224,11 +218,12 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
 
     let slotId = '';
     let prizeText = '';
+
     try {
       const res = repo.wheelSpin(kind);
       const rec = res.result as unknown as Record<string, unknown>;
-      const idRaw = rec['slotId'];
-      slotId = typeof idRaw === 'string' ? idRaw : '';
+      const rawId = rec['slotId'];
+      slotId = typeof rawId === 'string' ? rawId : '';
 
       const rewardBits = res.rewards
         .filter((r) => r.type === 'bits')
@@ -237,7 +232,7 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
         .filter((r) => r.type === 'keys')
         .reduce((s, r) => s + (r.amount ?? 0), 0);
       const items = res.rewards.filter((r) => r.type === 'item' || r.type === 'cosmetic').length;
-      const vip = res.rewards.find((r) => r.type === 'vip');
+      const vip = res.rewards.some((r) => r.type === 'vip');
 
       prizeText = [
         rewardBits > 0 ? `+${rewardBits} бит` : '',
@@ -254,26 +249,21 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
 
     const idx = Math.max(0, slots.findIndex((s) => s.id === slotId));
     const desired = angleForIndex(idx, slots.length);
-
     const currentNorm = ((spin.rot % TAU) + TAU) % TAU;
     const desiredNorm = ((desired % TAU) + TAU) % TAU;
-    const delta = ((desiredNorm - currentNorm) % TAU + TAU) % TAU;
+    const delta = (((desiredNorm - currentNorm) % TAU) + TAU) % TAU;
 
     spin.from = spin.rot;
     spin.to = spin.rot + TAU * 5 + delta;
     spin.startedAt = performance.now();
-    spin.spinning = true;
     spin.durMs = 2600;
+    spin.spinning = true;
     spin.landed = slotId;
 
     const slot = slots.find((s) => s.id === slotId);
     spin.landedLabel = slot ? slotLabel(skin, slot.id, slot.label || slot.id) : slotId;
     spin.prizeText = prizeText;
     render();
-  }
-
-  interface SpinExt extends SpinState {
-    prizeText?: string;
   }
 
   function render(): void {
@@ -286,7 +276,7 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
       ? 'вращается…'
       : spin.landed === null
         ? 'нажми, чтобы вращать'
-        : `${spin.landedLabel ?? ''}${(spin as SpinExt).prizeText ? ' · ' + (spin as SpinExt).prizeText : ''}`;
+        : `${spin.landedLabel ?? ''}${spin.prizeText ? ' · ' + spin.prizeText : ''}`;
 
     host.innerHTML = `
       <div class="whlRoot">
@@ -309,10 +299,10 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
           }>Крутить · реклама</button>
         </div>
 
-        <div class="whlNote">шансы открыты: каждый приз крутится по весу, джекпот гарантирован на ${WHEEL.pityAfter}-м вращении. реклама даёт спины, но не силу.</div>
+        <div class="whlNote">шансы открыты: приз выбирается по весу, джекпот гарантирован на ${WHEEL.pityAfter}-м вращении. реклама даёт спины, но не силу.</div>
         <div class="whlNote">${slots
-          .map((s, i) => `${slotLabel(skin, s.id, s.label || s.id)} · ${slotColor(skin, s.id, i)}`)
-          .slice(0, 4)
+          .map((s, i) => slotLabel(skin, s.id, s.label || s.id))
+          .slice(0, 5)
           .join(' · ')}</div>
 
         ${toast ? `<div class="whlToast bad">${toast}</div>` : ''}
@@ -337,6 +327,7 @@ export function mountWheel(host: HTMLElement, deps: WheelDeps): { open(): void; 
       host.hidden = false;
       spin.landed = null;
       spin.landedLabel = null;
+      spin.prizeText = '';
       spin.spinning = false;
       spin.rot = 0;
       render();
