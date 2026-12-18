@@ -1,10 +1,10 @@
-import { COSMETIC_BY_ID, STATUS_BY_ID } from '../sim/content';
-import { equippedDef, colorOf, labelOf, type Equipped } from '../sim/cosmetics';
+import { STATUS_BY_ID } from '../sim/content';
+import { COSMETIC_BY_ID, equippedDef, colorOf, labelOf, type Equipped } from '../sim/cosmetics';
 import { drawAura, drawPet, drawPose, drawTrail } from './cosmetics';
 import { STAGE_DEFAULT, type StageTransform } from './stage';
 import type { LightFxParams } from './lightFx';
 import {
-  SCENE_DEFAULT, sortedElementIds, type SceneElement, type SceneElementId, type SceneMap,
+  SCENE_DEFAULT, sortedElementIds, type SceneElementId, type SceneMap,
 } from './scene';
 import type { LightParams } from '../sim/types';
 
@@ -94,7 +94,6 @@ export function drawProfileScene(g: CanvasRenderingContext2D, o: SceneDrawOpts):
 
   g.clearRect(0, 0, w, h);
 
-  // фон и виньетка рисуются во весь холст и не масштабируются
   const fullCanvas = (id: SceneElementId): boolean => {
     if (id === 'backdrop') {
       const base = g.createLinearGradient(0, 0, 0, h);
@@ -123,9 +122,7 @@ export function drawProfileScene(g: CanvasRenderingContext2D, o: SceneDrawOpts):
     return false;
   };
 
-  const drawLocal = (id: SceneElementId): void => {
-    const el = o.scene[id] ?? SCENE_DEFAULT[id];
-
+  const drawLocal = (id: SceneElementId, scale: number): void => {
     if (id === 'beam') {
       const beam = g.createLinearGradient(0, -floorY, 0, 0);
       beam.addColorStop(0, `rgba(232,238,246,${light.topAlpha})`);
@@ -203,7 +200,7 @@ export function drawProfileScene(g: CanvasRenderingContext2D, o: SceneDrawOpts):
     }
 
     if (id === 'figure') {
-      o.drawFigure(g, el.scale);
+      o.drawFigure(g, scale);
       return;
     }
 
@@ -255,6 +252,7 @@ export function drawProfileScene(g: CanvasRenderingContext2D, o: SceneDrawOpts):
       for (let i = 0; i < 3; i++) {
         const s = o.showcase[i];
         const x = start + i * step;
+
         g.globalAlpha = 0.28;
         g.fillStyle = '#0C1119';
         g.fillRect(x - 11, -11, 22, 22);
@@ -288,20 +286,20 @@ export function drawProfileScene(g: CanvasRenderingContext2D, o: SceneDrawOpts):
   };
 
   for (const id of sortedElementIds(o.scene)) {
-    const el = o.scene[id] ?? SCENE_DEFAULT[id];
-    if (!el.visible) continue;
+    const elm = o.scene[id] ?? SCENE_DEFAULT[id];
+    if (!elm.visible) continue;
     if (fullCanvas(id)) continue;
 
     const [bx, by] = anchorOf(id, w, h, floorY, figureH);
-    const zk = 1 + el.z * 0.3;
-    const ax = bx + gx + el.x * w;
-    const ay = by + gy + el.y * h + el.z * h * 0.06;
+    const zk = 1 + elm.z * 0.3;
+    const ax = bx + gx + elm.x * w;
+    const ay = by + gy + elm.y * h + elm.z * h * 0.06;
 
     g.save();
     g.translate(ax, ay);
-    if (Math.abs(el.rot) > 0.01) g.rotate((el.rot * Math.PI) / 180);
-    g.scale(gs * zk, gs * zk);
-    drawLocal(id);
+    if (Math.abs(elm.rot) > 0.01) g.rotate((elm.rot * Math.PI) / 180);
+    g.scale(gs * zk * elm.scale, gs * zk * elm.scale);
+    drawLocal(id, elm.scale);
     g.restore();
   }
 }
