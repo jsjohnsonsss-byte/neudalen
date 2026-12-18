@@ -1,64 +1,78 @@
-import type { spin } from '../sim/wheel';
 import type {
-  CampaignState, Currency, ItemInstance, RunRecord, SaveState, VipState, Wallet,
+  CampaignState, Currency, ItemInstance, LotteryDraw, LotteryState, LotteryTicket,
+  RunRecord, SaveState, VipState, Wallet, WheelState,
 } from './types';
 
-export type WheelSpinResult = ReturnType<typeof spin>['result'];
+export interface WheelSpinResult {
+  slotId: string;
+  type: string;
+  amount: number;
+  itemId: string | null;
+  pityHit: boolean;
+}
 
-export interface SpinReward {
+export interface WheelSpin {
+  result: WheelSpinResult;
+  state: WheelState;
+}
+
+export interface LotteryResult {
+  number: number;
+  matched: number;
+  payouts: { ticket: number; tier: number; bits: number }[];
+  state: LotteryState;
+}
+
+export interface AchievementReward {
   type: string;
   amount?: number;
   id?: string;
-  hours?: number;
-  itemId?: string;
-}
-
-export interface SpinOutcome {
-  result: WheelSpinResult;
-  rewards: SpinReward[];
-  wallet: Wallet;
 }
 
 export interface Repo {
   readonly state: SaveState;
+
   persist(): void;
+
   wallet(): Wallet;
   credit(cur: Currency, amount: number, reason: string): Wallet;
   spend(cur: Currency, amount: number, reason: string): Wallet;
-  grantItem(defId: string, reason: string, rolls?: Record<string, number | string>): ItemInstance;
+
+  grantItem(defId: string, reason: string): ItemInstance;
   transfer(itemId: string, toOwner: string): ItemInstance;
+
   addRun(r: RunRecord): void;
-  creditFamilyKills(familyKills: Record<string, number> | undefined): void;
+
   unlockCard(id: string): boolean;
   unlockHero(id: string): boolean;
+  claimStatus(id: string): boolean;
+
   buyNode(id: string, cost: number): boolean;
   refundNode(id: string, amount: number): boolean;
-  claimStatus(id: string): boolean;
-  claimAchievement(id: string): { type: string; amount?: number; id?: string }[];
-  wheelReset(): void;
-  wheelSpin(kind: 'free' | 'ad'): SpinOutcome;
-  shopBuy(entryId: string): ItemInstance;
+
+  claimAchievement(id: string): AchievementReward[];
+
+  wheelSpin(kind: 'free' | 'ad'): WheelSpin;
+  wheelReset(): WheelState;
+
+  ticketAdUsed(): number;
+  ticketAdd(): LotteryTicket;
+  lotteryDraw(now?: number): LotteryResult;
+
   vipBuy(tierId: string): VipState;
-  vipActive(): boolean;
-  adFree(): boolean;
-  ticketAdUsed(): void;
-  ticketAdd(): { id: string; number: number; drawId: number; at: number; verified: boolean };
-  runTicketTick(): boolean;
-  ticketPayout(ticketId: string, amount: number): Wallet;
-  lotteryDraw(): {
-    number: number;
-    five: number;
-    four: number;
-    three: number;
-    payouts: { ticketId: string; tier: number; amount: number }[];
-  };
+  vipActive(now?: number): boolean;
+
   bossKillDone(bossId: string): ItemInstance | null;
+
   campaignGet(): CampaignState;
   campaignAdvance(chapter: number, node: number, nodeId: string): CampaignState;
   campaignSetEnding(key: string): boolean;
   campaignReset(): void;
+
   exportFile(): string;
   importFile(text: string): void;
   reset(): void;
-  rollArtifactParams(defId: string): Record<string, number | string>;
+
+  /** служебное: полная замена состояния из копии */
+  replaceState(next: SaveState): void;
 }
