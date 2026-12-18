@@ -8,6 +8,7 @@ import {
 import {
   WEAPON_BY_ID, weaponForHero, weaponForCard, resonance, weaponRange,
 } from './weapons';
+import { MARK_BONUS, effectFor, jumpMul, rampMul, type WeaponEffect } from './weaponEffects';
 import {
   AMP_TPL, ampChain, ampMul, ampOf, chestLoot, loadAmpLevels,
   type AmpLevels,
@@ -37,6 +38,7 @@ export interface Enemy {
   hopT: number;
   shotCd: number;
   isBoss: boolean;
+  markedMs: number;
 }
 
 export interface Bullet {
@@ -98,6 +100,7 @@ export interface RunState {
   amps: AmpLevels;
   loot: LootDrop[];
   resNote: string;
+  ramp: number;
   enemies: Enemy[];
   bullets: Bullet[];
   pickups: Pickup[];
@@ -137,6 +140,8 @@ const SPAWN_MIN = 460;
 const SPAWN_MAX = 700;
 const STRIKE_LIFE_MS = 1400;
 const MAX_STRIKES = 40;
+const RAMP_DECAY = 2.5;
+const MARK_MS = 2600;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -271,6 +276,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     amps: loadAmpLevels(),
     loot: [],
     resNote: res.note,
+    ramp: 0,
     enemies: [],
     bullets: [],
     pickups: [],
@@ -412,6 +418,7 @@ function pushEnemy(
     hopT: 0,
     shotCd: 600,
     isBoss,
+    markedMs: 0,
   });
   return uid;
 }
@@ -561,28 +568,40 @@ function weaponChainFlat(s: RunState, w: WeaponDef): number {
 }
 
 function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): void {
+  const eff: WeaponEffect = effectFor(w);
   const range = weaponRange(s.player.stats.range, w);
   const res = resonance(w, s.artifactFamilies);
   const chain = weaponChainFlat(s, w);
-  const totalTargets = Math.min(6, Math.max(1, w.targets + chain));
+  const baseTargets = Math.min(6, Math.max(1, w.targets + chain));
+  const limit = eff.kind === 'sweep' ? Math.min(14, Math.round(eff.value) + chain) : baseTargets;
 
   const sorted = s.enemies
     .map((e) => ({ e, d: Math.hypot(e.x - s.player.x, e.y - s.player.y) }))
     .filter((x) => x.d <= range)
     .sort((a, b) => a.d - b.d)
-    .slice(0, totalTargets);
+    .slice(0, limit);
 
   if (sorted.length === 0) return;
 
   const first = sorted[0]!.e;
   const angle = Math.atan2(first.y - s.player.y, first.x - s.player.x);
-  const mul = weaponMulFlat(s, w);
+  const baseMul = weaponMulFlat(s, w);
+  let rampGain = 0;
 
-  for (const { e } of sorted) {
+  for (let i = 0; i < sorted.length; i++) {
+    const e = sorted[i]!.e;
+    let mul = baseMul;
+
+    if (eff.kind === 'jump') mul *= jumpMul(i, eff);
+    if (eff.kind === 'ramp') mul *= rampMul(s.ramp, eff);
+    if (e.markedMs > 0) mul *= 1 + MARK_BONUS;
+
+    const critBonus = eff.kind === 'pierce' ? 0.2 : 0;
+
     const hit = computeHit(
       {
         dmg: s.player.stats.dmg * w.dmgMul * mul,
-        critChance: s.player.stats.crit,
+        critChance: Math.min(0.75, s.player.stats.crit + critBonus),
         critMul: CRIT_MUL,
         armor: 0,
         elementMul: 1,
@@ -592,12 +611,30 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
 
     e.hp -= hit.amount;
 
+    if (eff.kind === 'cleave') {
+      e.status = {
+        burnMs: Math.max(e.status?.burnMs ?? 0, 2400),
+        burnValue: Math.max(e.status?.burnValue ?? 0, Math.max(1, Math.round(hit.amount * eff.value))),
+      };
+    }
+
+    if (eff.kind === 'mark') {
+      e.markedMs = Math.max(e.markedMs, MARK_MS);
+    }
+
+    if (eff.kind === 'ramp') rampGain += 1;
+
     if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
-      e.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
+      e.status = {
+        burnMs: Math.max(e.status?.burnMs ?? 0, s.statusOnHit.durationMs),
+        burnValue: Math.max(e.status?.burnValue ?? 0, s.statusOnHit.value),
+      };
     }
 
     pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: hit.amount, crit: hit.crit });
   }
+
+  if (eff.kind === 'ramp') s.ramp = Math.min(12, s.ramp + rampGain);
 
   s.strikes.push({
     kind: w.anim.kind,
@@ -605,8 +642,8 @@ function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): v
     x: s.player.x,
     y: s.player.y,
     angle,
-    radius: Math.min(w.anim.radius, range * 0.7) * (w.kind === 'orbit' ? 1.2 : 1),
-    thickness: w.anim.thickness * (res.active ? 1.2 : 1),
+    radius: Math.min(w.anim.radius, range * 0.7) * (eff.kind === 'sweep' ? 1.25 : 1),
+    thickness: w.anim.thickness * (res.active ? 1.2 : 1) * (eff.kind === 'cleave' ? 1.15 : 1),
     durMs: w.anim.swingMs,
     born: s.t * 1000,
     targets: sorted.map((x) => ({ x: x.e.x, y: x.e.y })),
@@ -681,7 +718,11 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     s.strikes = s.strikes.filter((st) => st.born >= cut);
   }
 
+  if (s.ramp > 0) s.ramp = Math.max(0, s.ramp - dt * RAMP_DECAY);
+
   for (const e of s.enemies) {
+    if (e.markedMs > 0) e.markedMs = Math.max(0, e.markedMs - dtMs);
+
     if (e.status && e.status.burnMs > 0) {
       e.status.burnMs -= dtMs;
       e.hp -= e.status.burnValue * dt;
