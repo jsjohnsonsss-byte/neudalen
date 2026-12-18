@@ -1,5 +1,5 @@
 import {
-  botFinal, botNameFor, isLiveMode, liveModeIds, mySide,
+  botFinal, botNameFor, isLiveMode, liveModeIds, mySide, winnerOf,
   type LiveRoom,
 } from '../sim/live';
 import { MODE_BY_ID, MODES } from '../sim/content';
@@ -17,30 +17,38 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'livS';
   st.textContent = `
-  .livRoot { position:absolute; inset:0; z-index:19; background:var(--bg-base,#0B0E14);
-    color:var(--text-primary,#E6EDF3); font-family: ui-monospace, monospace;
-    display:flex; flex-direction:column; }
-  .livTop { padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
-  .livTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .livBtn { min-height:40px; padding:0 12px; border-radius:8px; border:1px solid var(--stroke-base,#2A3446);
-    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
-  .livBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
-  .livBtn.bad { border-color:rgba(255,46,136,.45); }
-  .livBtn[disabled] { opacity:.35; }
-  .livScroll { flex:1; overflow-y:auto; padding:12px; display:grid; gap:8px; align-content:start; }
-  .livRow { border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; padding:8px 10px;
-    background:var(--bg-field,#0F1420); display:grid; gap:4px; }
-  .livRow .nm { font-size:12px; }
-  .livRow .ds { font-size:10px; color:var(--text-dim,#8C97A8); line-height:1.4; }
-  .livNote { font-size:11px; color:var(--text-dim,#8C97A8); line-height:1.5; }
-  .livInput { width:100%; min-height:40px; padding:8px 10px; border-radius:8px;
-    border:1px solid var(--stroke-base,#2A3446); background:var(--bg-field,#0F1420);
-    color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:14px; letter-spacing:.2em; }
-  .livToast { position:fixed; left:12px; right:12px; bottom:14px; z-index:26; padding:10px 12px;
-    border-radius:8px; font-size:12px; background:var(--bg-panel,#121826); border:1px solid var(--stroke-base,#2A3446); }
-  .livToast.ok { border-color:rgba(57,255,136,.55); color:#39FF88; }
-  .livToast.bad { border-color:rgba(255,46,136,.55); color:#FF2E88; }
+  .livRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
+    font-family:var(--font-ui);display:flex;flex-direction:column}
+  .livTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
+  .livTop .grow{flex:1;min-width:0}
+  .livTop .ttl{font-size:16px;letter-spacing:.14em}
+  .livTop .sub{font-size:10px;color:var(--txt-mute)}
+  .livBtn{min-height:38px;padding:0 13px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
+    font-family:inherit;font-size:12px}
+  .livBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
+  .livBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
+  .livBtn[disabled]{opacity:.35}
+  .livScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
+  .livSec{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+    display:flex;align-items:center;gap:10px;margin-top:4px}
+  .livSec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .livNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
+  .livModes{display:flex;gap:6px;flex-wrap:wrap}
+  .livCard{border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;
+    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));display:grid;gap:6px}
+  .livCard .nm{font-size:14px}
+  .livCard .ds{font-size:10px;color:var(--txt-mute);line-height:1.5}
+  .livCard .sc{font-size:11px;color:var(--ok)}
+  .livCard .rw{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
+  .livInput{width:100%;min-height:44px;padding:10px 12px;border-radius:12px;
+    border:1px solid var(--line);background:var(--bg-2);color:var(--txt);
+    font-family:inherit;font-size:18px;letter-spacing:.34em;text-align:center}
+  .livToast{position:fixed;left:14px;right:14px;bottom:16px;z-index:26;padding:10px 12px;
+    border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
+  .livToast.ok{border-color:rgba(70,240,144,.55);color:var(--ok)}
+  .livToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
   `;
   document.head.appendChild(st);
 }
@@ -83,7 +91,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
         const ok = canRun(id);
         return `<button class="livBtn ${pickMode === id ? 'on' : ''}" data-mode="${id}" ${
           ok ? '' : 'disabled'
-        }>${modeName(id)}${ok ? '' : ' · закрыт'}</button>`;
+        }>${modeName(id)}</button>`;
       })
       .join('');
 
@@ -92,16 +100,26 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
         const side = mySide(r, me.id);
         const mine = side !== null;
         const bot = botFinal(r);
-        const done = r.status === 'done';
-        return `<div class="livRow">
+        const win = winnerOf(r);
+        const verdict = win ? (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : '';
+
+        return `<div class="livCard">
           <div class="nm">${modeName(r.modeId)} · код ${r.code}</div>
-          <div class="ds">${r.hostName} ${r.hostScore} · ${r.guestName ?? '—'} ${r.guestScore} · призрак ${bot}</div>
-          <div class="ds">${done ? 'закрыта' : r.status === 'waiting' ? 'ждёт второго' : 'идёт'}</div>
-          ${
-            mine && !done
-              ? `<button class="livBtn on" data-run="${r.id}">Пройти</button>`
-              : `<button class="livBtn" data-join="${r.id}" ${r.status === 'waiting' ? '' : 'disabled'}>Войти</button>`
-          }
+          <div class="ds">${r.hostName} ${r.hostScore} · ${r.guestName ?? '—'} ${
+          r.guestScore
+        } · призрак ${bot}</div>
+          <div class="sc">${
+            r.status === 'done' ? (verdict ? 'закрыта · ' + verdict : 'закрыта') : r.status === 'waiting' ? 'ждёт второго' : 'идёт'
+          }</div>
+          <div class="rw">
+            ${
+              mine && r.status !== 'done'
+                ? `<button class="livBtn on" data-run="${r.id}">Пройти</button>`
+                : `<button class="livBtn" data-join="${r.id}" ${
+                    r.status === 'waiting' ? '' : 'disabled'
+                  }>Войти</button>`
+            }
+          </div>
         </div>`;
       })
       .join('');
@@ -118,22 +136,31 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
     host.innerHTML = `
       <div class="livRoot">
         <div class="livTop">
-          <div class="grow">Канал · ${me.nick}</div>
+          <div class="grow">
+            <div class="ttl">Канал</div>
+            <div class="sub">${me.nick} · комнат ${rooms.length}</div>
+          </div>
           <button class="livBtn bad" id="livClose">Назад</button>
         </div>
+
         <div class="livScroll">
-          <div class="livNote">общий seed: у всех в комнате одинаковый мир. соперник идёт как призрак и не мешает.</div>
-          <div class="livNote">создать комнату</div>
-          <div class="livNote" style="display:flex;gap:6px;flex-wrap:wrap">${modeChips}</div>
+          <div class="livNote">общий seed: у всех в комнате одинаковый мир и одинаковые волны. соперник идёт призраком и не мешает.</div>
+
+          <div class="livSec">создать комнату</div>
+          <div class="livModes">${modeChips}</div>
           <button class="livBtn on" id="livCreate" ${canRun(pickMode) ? '' : 'disabled'}>Создать</button>
-          <div class="livNote">войти по коду</div>
+
+          <div class="livSec">войти по коду</div>
           <input class="livInput" id="livCode" inputmode="numeric" maxlength="6" placeholder="000000" value="${codeInput}" />
           <button class="livBtn" id="livJoinCode">Войти</button>
-          <div class="livNote">комнаты</div>
-          ${rows || '<div class="livNote">комнат нет</div>'}
-          <div class="livNote">прошлые заходы</div>
+
+          <div class="livSec">комнаты</div>
+          ${rows || '<div class="livNote">комнат пока нет</div>'}
+
+          <div class="livSec">прошлые заходы</div>
           ${histRows || '<div class="livNote">история пуста</div>'}
         </div>
+
         ${toast ? `<div class="livToast ${toast.ok ? 'ok' : 'bad'}">${toast.text}</div>` : ''}
       </div>`;
 
@@ -178,8 +205,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
 
     host.querySelectorAll<HTMLButtonElement>('[data-join]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.join ?? '';
-        const room = store.join(id, me.id, me.nick);
+        const room = store.join(btn.dataset.join ?? '', me.id, me.nick);
         if (!room) {
           flash('в комнате уже двое', false);
           return;
@@ -191,8 +217,7 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
 
     host.querySelectorAll<HTMLButtonElement>('[data-run]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.run ?? '';
-        const room = store.byId(id);
+        const room = store.byId(btn.dataset.run ?? '');
         if (!room) return;
         if (!isLiveMode(room.modeId)) {
           flash('это не канальный режим', false);
@@ -207,9 +232,9 @@ export function mountLive(host: HTMLElement, deps: LiveDeps): { open(): void; cl
     open(): void {
       host.hidden = false;
       render();
-      
     },
     close(): void {
+      window.clearTimeout(timer);
       host.hidden = true;
       host.innerHTML = '';
     },
