@@ -1,0 +1,22 @@
+{
+  "simple": {
+    "id": "amp_simple",
+    "name": "Простой усилитель",
+    "levels": 10,
+    "dmgStep": 0.035,
+    "fallbackBits": 120
+  },
+  "special": {
+    "id": "amp_special",
+    "name": "Особый усилитель",
+    "levels": 5,
+    "dmgStep": 0.06,
+    "chainStep": 1,
+    "fallbackBits": 260
+  },
+  "chest": {
+    "eliteChance": 0.14,
+    "bossChance": 1,
+    "doubleChance": 0.18
+  }
+}
