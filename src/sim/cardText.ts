@@ -1,4 +1,5 @@
 import type { CardDef, ModOp, StatKey } from './types';
+import { cardFlavor, cardSecondLine } from './texts';
 
 const NAMES: Record<StatKey, string> = {
   hp: 'оболочка',
@@ -58,4 +59,12 @@ export function cardKind(card: CardDef): string {
 
 export function cardStackInfo(card: CardDef, taken: number): string {
   return `${taken} из ${card.stack}`;
+}
+
+export function cardFlavorLine(card: CardDef): string {
+  return cardFlavor(card);
+}
+
+export function cardFullText(card: CardDef): { first: string; second: string } {
+  return { first: cardFlavorLine(card), second: cardSecondLine(card) };
 }
