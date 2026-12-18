@@ -2,6 +2,7 @@ import type { RunState } from '../sim/run';
 import { ENEMY_BY_ID, HEROES, FX, PALETTES, MODE_BY_ID } from '../sim/content';
 import { reskinColor } from '../sim/seasonRuntime';
 import { weaponForHero, weaponRange, weaponGlyph } from '../sim/weapons';
+import { effectFor, MARK_BONUS } from '../sim/weaponEffects';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
 import { drawStrikes } from './weaponFx';
@@ -220,13 +221,51 @@ export function draw(
         }
       }
       if (e.status) {
-        ctx.fillStyle = 'rgba(255,120,40,0.25)';
+        ctx.fillStyle = 'rgba(255,120,40,0.28)';
+        ctx.fill();
+      }
+      if (e.markedMs > 0) {
+        ctx.fillStyle = 'rgba(108,140,255,0.22)';
         ctx.fill();
       }
     }
 
     ctx.globalAlpha = 1;
     if (progress < 1) drawSpawnFx(ctx, fx, e.x, e.y, def.radius * 1.6, progress, col);
+
+    // метка: пульсирующее кольцо
+    if (e.markedMs > 0) {
+      const k = Math.min(1, e.markedMs / 2600);
+      ctx.save();
+      ctx.globalAlpha = 0.55 * k;
+      ctx.strokeStyle = '#6C8CFF';
+      ctx.lineWidth = 1.6;
+      const rr = def.radius * (1.5 + 0.25 * Math.sin(nowMs / 140));
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.35 * k;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, rr + 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // кровотечение: три капли под целью
+    if (e.status && e.status.burnMs > 0) {
+      ctx.save();
+      ctx.globalAlpha = 0.7;
+      ctx.fillStyle = '#FF7A3D';
+      for (let i = 0; i < 3; i++) {
+        const t = (nowMs / 420 + i * 0.33) % 1;
+        const px = e.x + (i - 1) * 6;
+        const py = e.y + def.radius * 0.5 + t * 14;
+        ctx.beginPath();
+        ctx.arc(px, py, 1.8 * (1 - t), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     const hpK = Math.max(0, e.hp / e.maxHp);
     const barW = e.isBoss ? 64 : 32;
@@ -240,6 +279,7 @@ export function draw(
   const hero = heroDefOf(s);
   const wdef = weaponForHero(hero);
   const reach = weaponRange(s.player.stats.range, wdef);
+  const eff = effectFor(wdef);
 
   const glow = 0.18 + 0.08 * Math.sin(nowMs / 260);
   ctx.strokeStyle = `rgba(70,240,144,${glow.toFixed(3)})`;
@@ -247,6 +287,19 @@ export function draw(
   ctx.beginPath();
   ctx.arc(s.player.x, s.player.y, reach, 0, Math.PI * 2);
   ctx.stroke();
+
+  // разгон: усиленное кольцо вокруг героя
+  if (s.ramp > 0.5) {
+    const k = Math.min(1.2, s.ramp * eff.value);
+    ctx.save();
+    ctx.globalAlpha = 0.35 + 0.2 * k;
+    ctx.strokeStyle = '#6C8CFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(s.player.x, s.player.y - 8, 28 + k * 6, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   if (hero) {
     const pal = paletteOf(hero.rig.palette);
@@ -292,6 +345,8 @@ export function draw(
   if (visual) visual.draw(ctx, cam.scale);
 
   ctx.restore();
+
+  void MARK_BONUS;
 }
 
 export function drawChrome(
@@ -322,7 +377,7 @@ export function drawChrome(
   const sy = mh / s.arena.h;
   for (const e of s.enemies) {
     if (e.isBoss) continue;
-    ctx.fillStyle = 'rgba(255,77,126,0.5)';
+    ctx.fillStyle = e.markedMs > 0 ? 'rgba(108,140,255,0.7)' : 'rgba(255,77,126,0.5)';
     ctx.fillRect(mx + e.x * sx - 1, my + e.y * sy - 1, 2, 2);
   }
   ctx.fillStyle = '#46F090';
