@@ -1,13 +1,5 @@
+import tplRaw from '../content/progress/achievements.template.json';
 import type { AchievementDef, AchievementTemplate, Reward } from './types';
-
-function h(s: string): number {
-  let x = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    x ^= s.charCodeAt(i);
-    x = Math.imul(x, 16777619) >>> 0;
-  }
-  return x >>> 0;
-}
 
 export interface AchData {
   list: AchievementDef[];
@@ -16,60 +8,77 @@ export interface AchData {
   visible: AchievementDef[];
 }
 
+export const ACH_TEMPLATE = tplRaw as unknown as AchievementTemplate;
+
+function withBits(bits: number, extra: Reward[]): Reward[] {
+  const out: Reward[] = [];
+  if (bits > 0) out.push({ type: 'bits', amount: Math.round(bits) });
+  for (const r of extra) out.push({ ...r });
+  return out;
+}
+
+function stepOf(base: number, growth: number, index: number, steps: number[]): number {
+  const fromList = steps[index];
+  if (typeof fromList === 'number' && Number.isFinite(fromList)) return Math.max(1, Math.round(fromList));
+  const computed = base * Math.pow(Math.max(1, growth), index);
+  return Math.max(1, Math.round(computed));
+}
+
 export function buildAchievements(tpl: AchievementTemplate): AchData {
   const list: AchievementDef[] = [];
-  const byChain = new Map<string, AchievementDef[]>();
 
   for (const cat of tpl.categories) {
-    const chain: AchievementDef[] = [];
-    let prev = 0;
+    const words = cat.words.length > 0 ? cat.words : [cat.name];
+    const chain: string[] = [];
 
-    for (let i = 1; i <= 25; i++) {
-      const raw = cat.base * Math.pow(cat.growth, i - 1);
-      const gte = Math.max(prev + 1, Math.round(raw));
-      prev = gte;
+    for (let i = 0; i < cat.count; i++) {
+      const id = `${cat.id}_${String(i + 1).padStart(2, '0')}`;
+      const gte = stepOf(cat.base, cat.growth, i, cat.steps);
+      const word = words[i % words.length] ?? cat.name;
+      const title = i === 0 ? word : `${word} ${i + 1}`;
 
-      const rewards: Reward[] = [{ type: 'bits', amount: Math.round(cat.rewardBits * (1 + 0.12 * i)) }];
-      if (i === 10) rewards.push({ type: 'keys', amount: 2 });
-      if (i === 20) rewards.push({ type: 'keys', amount: 5 });
-      if (i === 25) rewards.push({ type: 'keys', amount: 12 });
-
-      const word = cat.words[i - 1] ?? `Ступень ${i}`;
-      const def: AchievementDef = {
-        id: `ach_${cat.id}_${String(i).padStart(2, '0')}`,
+      list.push({
+        id,
         category: cat.id,
         chain: cat.id,
-        index: i,
-        name: word,
-        hidden: false,
+        index: i + 1,
+        name: title,
+        hidden: cat.hidden,
         stat: cat.stat,
         gte,
-        rewards,
-      };
-      chain.push(def);
-      list.push(def);
+        rewards: withBits(cat.rewardBits * (1 + Math.floor(i / 5) * 0.4), cat.rewards),
+        requires: chain.slice(),
+        hint: cat.hint,
+        rewardBits: cat.rewardBits,
+        kind: 'chain',
+      });
+
+      chain.push(id);
     }
-    byChain.set(cat.id, chain);
   }
 
-  for (const hd of tpl.hidden) {
+  const secrets = tpl.hidden.length > 0 ? tpl.hidden : tpl.secrets;
+  for (const s of secrets) {
     list.push({
-      id: hd.id,
-      category: 'secret',
-      chain: 'secret',
-      index: 0,
-      name: hd.name,
+      id: s.id,
+      category: 'hidden',
+      chain: 'hidden',
+      index: 1,
+      name: s.name,
       hidden: true,
-      hint: hd.hint,
-      stat: hd.stat,
-      gte: hd.gte,
-      rewards: [{ type: 'bits', amount: hd.rewardBits }],
+      stat: s.stat,
+      gte: Math.max(1, Math.round(s.gte)),
+      rewards: withBits(s.rewardBits, s.rewards),
+      requires: [],
+      hint: s.hint,
+      rewardBits: s.rewardBits,
+      kind: 'secret',
     });
   }
 
   for (const m of tpl.milestones) {
     list.push({
-      id: `ach_mile_${String(m.chapter).padStart(2, '0')}`,
+      id: m.id,
       category: 'milestone',
       chain: 'milestone',
       index: m.chapter,
@@ -77,14 +86,24 @@ export function buildAchievements(tpl: AchievementTemplate): AchData {
       hidden: false,
       stat: 'campaign.chapter',
       gte: m.chapter,
-      rewards: [
-        { type: 'bits', amount: m.rewardBits },
-        { type: 'impulse', amount: Math.round(m.rewardBits / 8) },
-      ],
+      rewards: withBits(m.rewardBits, m.rewards),
+      requires: [],
+      hint: m.hint,
+      rewardBits: m.rewardBits,
+      kind: 'milestone',
     });
   }
 
   const byId = new Map<string, AchievementDef>(list.map((a) => [a.id, a]));
+  const byChain = new Map<string, AchievementDef[]>();
+  for (const a of list) {
+    if (a.kind !== 'chain') continue;
+    const bucket = byChain.get(a.chain) ?? [];
+    bucket.push(a);
+    byChain.set(a.chain, bucket);
+  }
+  for (const [, bucket] of byChain) bucket.sort((x, y) => x.index - y.index);
+
   return {
     list,
     byId,
@@ -93,50 +112,35 @@ export function buildAchievements(tpl: AchievementTemplate): AchData {
   };
 }
 
-export function statValue(stats: Record<string, number>, key: string): number {
-  return stats[key] ?? 0;
+export interface AchProgress {
+  current: number;
+  need: number;
+  pct: number;
+  done: boolean;
 }
 
-export function isDone(def: AchievementDef, stats: Record<string, number>): boolean {
-  return statValue(stats, def.stat) >= def.gte;
+export function progressOf(def: AchievementDef, stats: Record<string, number>): AchProgress {
+  const current = Math.max(0, Math.round(stats[def.stat] ?? 0));
+  const need = Math.max(1, def.gte);
+  return {
+    current,
+    need,
+    pct: Math.min(100, Math.round((current / need) * 100)),
+    done: current >= need,
+  };
 }
 
-export function progressOf(def: AchievementDef, stats: Record<string, number>): { now: number; need: number; pct: number } {
-  const now = Math.min(def.gte, statValue(stats, def.stat));
-  const pct = def.gte > 0 ? Math.min(100, Math.round((now / def.gte) * 100)) : 100;
-  return { now, need: def.gte, pct };
-}
-
-export function claimable(data: AchData, stats: Record<string, number>, claimed: string[]): AchievementDef[] {
+export function claimable(
+  data: AchData,
+  stats: Record<string, number>,
+  claimed: string[]
+): AchievementDef[] {
+  const done = new Set(claimed);
   const out: AchievementDef[] = [];
-  for (const a of data.list) {
-    if (claimed.includes(a.id)) continue;
-    if (!isDone(a, stats)) continue;
-    const chain = data.byChain.get(a.chain) ?? [];
-    if (a.chain !== 'secret' && a.chain !== 'milestone' && a.index > 1) {
-      const prev = chain.find((c) => c.index === a.index - 1);
-      if (prev && !claimed.includes(prev.id)) continue;
-    }
-    out.push(a);
+  for (const def of data.list) {
+    if (done.has(def.id)) continue;
+    if (def.requires.length > 0 && !def.requires.every((r) => done.has(r))) continue;
+    if (progressOf(def, stats).done) out.push(def);
   }
   return out;
-}
-
-export function nextInChain(data: AchData, chain: string, claimed: string[]): AchievementDef | null {
-  const list = data.byChain.get(chain) ?? [];
-  for (const a of list) if (!claimed.includes(a.id)) return a;
-  return null;
-}
-
-export function chainProgress(data: AchData, chain: string, claimed: string[]): number {
-  const list = data.byChain.get(chain) ?? [];
-  return list.filter((a) => claimed.includes(a.id)).length;
-}
-
-export function categoryRows(data: AchData, category: string): AchievementDef[] {
-  return data.list.filter((a) => a.category === category);
-}
-
-export function hashOf(id: string): number {
-  return h(id);
 }
