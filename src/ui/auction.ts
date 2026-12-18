@@ -12,29 +12,34 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'aucS';
   st.textContent = `
-  .aucRoot { position:absolute; inset:0; z-index:19; background:var(--bg-base,#0B0E14);
-    color:var(--text-primary,#E6EDF3); font-family: ui-monospace, monospace;
-    display:flex; flex-direction:column; }
-  .aucTop { padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
-  .aucTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .aucBtn { min-height:40px; padding:0 12px; border-radius:8px; border:1px solid var(--stroke-base,#2A3446);
-    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
-  .aucBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
-  .aucBtn.bad { border-color:rgba(255,46,136,.45); }
-  .aucBtn[disabled] { opacity:.35; }
-  .aucScroll { flex:1; overflow-y:auto; padding:12px; display:grid; gap:8px; align-content:start; }
-  .aucRow { border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; padding:8px 10px;
-    background:var(--bg-field,#0F1420); display:grid; gap:4px; }
-  .aucRow .nm { font-size:12px; }
-  .aucRow .ds { font-size:10px; color:var(--text-dim,#8C97A8); line-height:1.4; }
-  .aucRow .pr { font-size:11px; color:#39FF88; }
-  .aucRow .rw { display:flex; gap:6px; flex-wrap:wrap; }
-  .aucNote { font-size:11px; color:var(--text-dim,#8C97A8); line-height:1.5; }
-  .aucToast { position:fixed; left:12px; right:12px; bottom:14px; z-index:26; padding:10px 12px;
-    border-radius:8px; font-size:12px; background:var(--bg-panel,#121826); border:1px solid var(--stroke-base,#2A3446); }
-  .aucToast.ok { border-color:rgba(57,255,136,.55); color:#39FF88; }
-  .aucToast.bad { border-color:rgba(255,46,136,.55); color:#FF2E88; }
+  .aucRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
+    font-family:var(--font-ui);display:flex;flex-direction:column}
+  .aucTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
+  .aucTop .grow{flex:1;min-width:0}
+  .aucTop .ttl{font-size:16px;letter-spacing:.14em}
+  .aucTop .sub{font-size:10px;color:var(--txt-mute)}
+  .aucBtn{min-height:38px;padding:0 13px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
+    font-family:inherit;font-size:12px}
+  .aucBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
+  .aucBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
+  .aucBtn[disabled]{opacity:.35}
+  .aucScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
+  .aucCard{border:1px solid var(--line-soft);border-radius:14px;padding:12px 14px;
+    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));display:grid;gap:6px}
+  .aucCard .nm{font-size:14px}
+  .aucCard .ds{font-size:10px;color:var(--txt-mute);line-height:1.5}
+  .aucCard .pr{font-size:12px;color:var(--ok)}
+  .aucRow{display:flex;gap:8px;flex-wrap:wrap}
+  .aucSec{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+    display:flex;align-items:center;gap:10px;margin-top:4px}
+  .aucSec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .aucNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
+  .aucToast{position:fixed;left:14px;right:14px;bottom:16px;z-index:26;padding:10px 12px;
+    border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
+  .aucToast.ok{border-color:rgba(70,240,144,.55);color:var(--ok)}
+  .aucToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
   `;
   document.head.appendChild(st);
 }
@@ -93,9 +98,7 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
     const me = repo.state.player;
     const w = repo.wallet();
     const lots = store.openRows();
-    const mine = store
-      .myLots(me.id)
-      .filter((l) => l.status === 'open');
+    const mine = store.myLots(me.id).filter((l) => l.status === 'open');
 
     const rows = lots
       .map((l: Lot) => {
@@ -103,11 +106,13 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
         const next = minNextBid(l);
         const own = l.sellerId === me.id;
         const bidder = l.bidderName ? `ставка ${l.bidBits} · ${l.bidderName}` : 'ставок нет';
-        return `<div class="aucRow">
-          <div class="nm">${artName(l.itemId)} · №${l.serial}${l.seals > 0 ? ` · печатей ${l.seals}` : ''}</div>
+        return `<div class="aucCard">
+          <div class="nm">${artName(l.itemId)} · №${l.serial}${
+          l.seals > 0 ? ` · печатей ${l.seals}` : ''
+        }</div>
           <div class="ds">${own ? 'твой лот' : l.sellerName} · ${bidder} · до закрытия ${left} с</div>
           <div class="pr">минимум ${next} · выкуп ${l.buyoutBits}</div>
-          <div class="rw">
+          <div class="aucRow">
             ${
               own
                 ? `<button class="aucBtn bad" data-cancel="${l.id}" ${
@@ -127,19 +132,19 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
 
     const myItems = repo.state.items
       .filter((i) => i.ownerId === me.id && i.tradableAfter <= Date.now() && ARTIFACT_BY_ID.has(i.defId))
-      .slice(0, 8)
+      .slice(0, 6)
       .map(
-        (i) => `<div class="aucRow">
+        (i) => `<div class="aucCard">
           <div class="nm">${artName(i.defId)} · №${i.serial}</div>
           <div class="ds">печатей ${i.seals} · экземпляр ${i.id.slice(0, 8)}</div>
-          <div class="rw"><button class="aucBtn on" data-sell="${i.id}">Выставить</button></div>
+          <div class="aucRow"><button class="aucBtn on" data-sell="${i.id}">Выставить</button></div>
         </div>`
       )
       .join('');
 
     const hist = store
       .history()
-      .slice(0, 10)
+      .slice(0, 8)
       .map(
         (h) =>
           `<div class="aucNote">${artName(h.itemId)} №${h.serial} за ${h.bits} · ${new Date(h.at)
@@ -151,18 +156,24 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
     host.innerHTML = `
       <div class="aucRoot">
         <div class="aucTop">
-          <div class="grow">Аукцион · биты ${w.bits} · налог ${Math.round(store.taxRate() * 100)}%</div>
+          <div class="grow">
+            <div class="ttl">Аукцион</div>
+            <div class="sub">биты ${w.bits} · налог ${Math.round(store.taxRate() * 100)}% · лотов ${
+      lots.length
+    } · моих ${mine.length}</div>
+          </div>
           <button class="aucBtn bad" id="aucClose">Назад</button>
         </div>
+
         <div class="aucScroll">
           <div class="aucNote">лоты держат номер и печати. магазин и колесо сюда не попадают. продавец получает цену минус налог.</div>
           ${rows || '<div class="aucNote">лотов нет</div>'}
-          <div class="aucNote">мои открытые лоты: ${mine.length}</div>
-          <div class="aucNote">выставить свой экземпляр</div>
+          <div class="aucSec">выставить свой экземпляр</div>
           ${myItems || '<div class="aucNote">передаваемых экземпляров нет</div>'}
-          <div class="aucNote">закрытые сделки</div>
+          <div class="aucSec">закрытые сделки</div>
           ${hist || '<div class="aucNote">история пуста</div>'}
         </div>
+
         ${toast ? `<div class="aucToast ${toast.ok ? 'ok' : 'bad'}">${toast.text}</div>` : ''}
       </div>`;
 
@@ -186,11 +197,7 @@ export function mountAuction(host: HTMLElement, deps: AuctionDeps): { open(): vo
           flash(res.reason ?? 'ставка не принята', false);
           return;
         }
-        if (res.refund > 0 && lot.bidderId) {
-          flash(`ставка ${need}, прошлая возвращена ${res.refund}`, true);
-        } else {
-          flash(`ставка ${need}`, true);
-        }
+        flash(`ставка ${need}`, true);
         render();
       });
     });
