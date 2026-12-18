@@ -1,13 +1,17 @@
 import { HEROES, PALETTES, PACK, STATUS_BY_ID } from '../sim/content';
 import {
-  COSMETICS, COSMETIC_BY_ID, RARITY_COLOR, RARITY_LABEL, SHOWCASE_MAX,
+  COSMETICS, COSMETIC_BY_ID, RARITY_LABEL, SHOWCASE_MAX,
   SLOT_HINT, SLOT_LABEL, SLOT_ORDER, colorOf, equippedDef, labelOf,
   type CosmeticDef, type CosmeticSlot, type Equipped,
 } from '../sim/cosmetics';
 import { drawAura, drawPose, drawPet, drawTrail } from '../render/cosmetics';
 import { drawRig } from '../render/rig';
 import { getSprite } from '../render/sprites';
-import { LIGHTING, STAGE, drawStage, loadStageTransform } from '../render/stage';
+import {
+  LIGHTING, drawStage, loadStageTransform, type StageTransform,
+} from '../render/stage';
+import { loadLayerOrder, type LayerOrder } from '../render/layers';
+import { loadLightFx, type LightFxParams } from '../render/lightFx';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { getRepo } from '../store';
 import type { HeroDef, PaletteDef, StatusDef } from '../sim/types';
@@ -149,7 +153,9 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     g.clearRect(0, 0, w, h);
 
     const L = LIGHTING.profile;
-    const tr = loadStageTransform();
+    const tr: StageTransform = loadStageTransform();
+    const layers: LayerOrder = loadLayerOrder();
+    const fx: LightFxParams = loadLightFx();
     const eq: Equipped = store.equipped();
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
@@ -164,6 +170,8 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       floorY,
       figureH,
       transform: tr,
+      layers,
+      lightFx: fx,
       nick: equippedDef(eq, 'nameplate') ? getRepo().state.player.nick : '',
       drawBackFx: (ctx, cx, fy) => {
         drawTrail(ctx, equippedDef(eq, 'trail'), cx, fy + 12, 0.8, 0.6, tMs, 1);
@@ -198,9 +206,11 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
     const step = 38;
     const startX = w / 2 - ((SHOWCASE_MAX - 1) * step) / 2;
     const ey = h - 14;
+
     for (let i = 0; i < SHOWCASE_MAX; i++) {
       const s = show[i];
       const x = startX + i * step;
+
       g.globalAlpha = 0.28;
       g.fillStyle = '#0C1119';
       g.fillRect(x - 11, ey - 11, 22, 22);
@@ -208,6 +218,7 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       g.strokeStyle = '#1E2A3A';
       g.lineWidth = 1.4;
       g.strokeRect(x - 10.5, ey - 10.5, 21, 21);
+
       if (s && s.id) {
         let col = '#46F090';
         let ch = '·';
@@ -229,10 +240,6 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
       }
       g.globalAlpha = 1;
     }
-  }
-
-  function avatarHtml(hh: HeroDef | null): string {
-    return `<div class="profAvatar"><canvas data-av="${hh ? hh.id : ''}"></canvas></div>`;
   }
 
   function paintAvatar(canvas: HTMLCanvasElement, hh: HeroDef | null, tMs: number): void {
@@ -283,7 +290,7 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
 
     return `<div class="profCard">
       <div class="profCardHead">
-        ${avatarHtml(hh)}
+        <div class="profAvatar"><canvas data-av="${hh ? hh.id : ''}"></canvas></div>
         <div class="grow">
           <div class="nm">${me.nick}</div>
           <div class="cd">${me.code} · ${hh ? hh.name : 'носитель'}</div>
@@ -637,9 +644,6 @@ export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): vo
         render();
       });
     });
-
-    void RARITY_COLOR;
-    void STAGE;
   }
 
   function loop(now: number): void {
