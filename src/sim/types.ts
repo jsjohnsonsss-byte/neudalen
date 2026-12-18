@@ -83,6 +83,7 @@ export interface MutatorDef {
 }
 
 export type ModeNet = 'none' | 'seed' | 'pass';
+
 export type WinType = 'extract' | 'survive' | 'score' | 'boss' | 'records';
 
 export interface ModeReward {
@@ -278,6 +279,7 @@ export interface FxSet {
 }
 
 export type TreeLane = 'A' | 'B' | 'C' | 'X';
+
 export type TreeNodeType = 'leaf' | 'mod' | 'card' | 'hero' | 'cross' | 'capstone';
 
 export interface TreeNode {
@@ -323,6 +325,7 @@ export interface TreeTemplate {
 }
 
 export type SilentKind = 'record' | 'choose' | 'rest';
+
 export type CampaignNodeKind = 'battle' | 'elite' | 'boss' | 'silent';
 
 export interface CampaignNode {
@@ -390,8 +393,15 @@ export interface WeaponDef {
 
 export interface AmpTemplate {
   simple: { id: string; name: string; levels: number; dmgStep: number; fallbackBits: number };
-  special: { id: string; name: string; levels: number; dmgStep: number; chainStep: number; fallbackBits: number };
-  chest: { eliteChance: number; bossChance: number; doubleChance: number };
+  special: {
+    id: string;
+    name: string;
+    levels: number;
+    dmgStep: number;
+    chainStep: number;
+    fallbackBits: number;
+  };
+  chest: { eliteChance: number; bossChance: number; doubleChance?: number };
 }
 
 export interface LightParams {
@@ -438,4 +448,162 @@ export interface LootDrop {
   level: number;
   amount: number;
   text: string;
+}
+
+export type RewardType =
+  | 'bits' | 'keys' | 'impulse' | 'status' | 'card'
+  | 'hero' | 'cosmetic' | 'fx' | 'art' | 'title';
+
+export interface Reward {
+  type: RewardType;
+  amount?: number;
+  id?: string;
+}
+
+export interface AchievementDef {
+  id: string;
+  category: string;
+  chain: string;
+  index: number;
+  name: string;
+  hidden: boolean;
+  stat: string;
+  gte: number;
+  rewards: Reward[];
+  requires?: string[];
+}
+
+export interface AchievementTemplate {
+  categories: {
+    id: string;
+    name: string;
+    stat: string;
+    count: number;
+    steps: number[];
+    hidden?: boolean;
+    rewards?: Reward[];
+  }[];
+  secrets?: { id: string; name: string; stat: string; gte: number; rewards: Reward[] }[];
+  milestones?: { id: string; name: string; chapter: number; rewards: Reward[] }[];
+  [k: string]: unknown;
+}
+
+export interface StatusDef {
+  id: string;
+  rank: number;
+  cluster: string;
+  index: number;
+  name: string;
+  condition?: Record<string, unknown>;
+  visibleIn: string[];
+}
+
+export interface StatusTemplate {
+  ranks: {
+    rank: number;
+    name: string;
+    clusters: { id: string; name: string; steps: number[] }[];
+  }[];
+  [k: string]: unknown;
+}
+
+export interface ArtifactTierRow {
+  tier: Rarity;
+  weight: number;
+  itemId: string;
+}
+
+export interface ArtifactDef {
+  id: string;
+  name: string;
+  family: string;
+  tier: Rarity;
+  slot: string;
+  renderer: string;
+  maxSupply: number | null;
+  tradable: boolean;
+  provenance: boolean;
+  dropWeight: number;
+  rolls: number;
+  rollPool: Record<string, (string | number)[]>;
+  lore: [string, string];
+}
+
+export interface ArtifactTemplate {
+  tiers: { tier: Rarity; count: number; maxSupply: number | null; dropWeight: number; rolls: number }[];
+  families: { id: string; slot: string; renderer: string }[];
+  pre: string[];
+  post: string[];
+  rollPool: Record<string, (string | number)[]>;
+  loreOne: string[];
+  loreTwo: string[];
+}
+
+export interface ArtifactDrop {
+  bossId: string;
+  firstKill: Rarity;
+  pityAfter: number;
+  table: ArtifactTierRow[];
+}
+
+export type WheelPrizeType = 'bits' | 'keys' | 'item' | 'vip';
+
+export interface WheelSlot {
+  id: string;
+  weight: number;
+  type: WheelPrizeType;
+  amount?: number;
+  itemId?: string;
+  hours?: number;
+  evBits: number;
+}
+
+export interface WheelDef {
+  id?: string;
+  dailyCap: number;
+  freeSpins: number;
+  adSpins: number;
+  cooldownMin?: number;
+  pitySlot: string;
+  pityAfter: number;
+  slots: WheelSlot[];
+}
+
+export interface VipTier {
+  id: string;
+  hours: number;
+  priceKeys: number;
+  perks: string[];
+}
+
+export interface VipDef {
+  power: boolean;
+  forbidden: string[];
+  tiers: VipTier[];
+}
+
+export interface ShopEntry {
+  id: string;
+  itemId: string;
+  priceBits: number;
+  priceKeys: number;
+  section?: string;
+  dailyLimit?: number;
+}
+
+export interface ShopDef {
+  entries: ShopEntry[];
+}
+
+export interface LotteryDef {
+  minNumber: number;
+  maxNumber: number;
+  adsPerTicket: number;
+  runsPerTicket: number;
+  dailyCap: number;
+  weeklyCap: number;
+  splitFive: number;
+  splitFour: number;
+  splitThree: number;
+  poolBits: number;
 }
