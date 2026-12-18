@@ -31,10 +31,11 @@ import { el, note, numInput, rangeInput, row, txtInput } from './fields';
 import { tabAssets } from './tabs/assets';
 import { tabPlayers } from './tabs/players';
 import { tabTuning } from './tabs/tuning';
+import { tabTheme } from './tabs/theme';
 import type { LightParams, LightingSet } from '../sim/types';
 
 type Tab =
-  | 'about' | 'players' | 'assets' | 'weapons' | 'amps' | 'tuning'
+  | 'about' | 'players' | 'assets' | 'theme' | 'weapons' | 'amps' | 'tuning'
   | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
   | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'content';
 
@@ -124,6 +125,7 @@ export function mountAdmin(
       ['about', 'Обзор'],
       ['players', 'Игроки'],
       ['assets', 'Спрайты'],
+      ['theme', 'Оформление'],
       ['weapons', 'Оружие'],
       ['amps', 'Усилители'],
       ['tuning', 'Баланс'],
@@ -153,6 +155,7 @@ export function mountAdmin(
     if (tab === 'about') body.appendChild(tabAbout());
     else if (tab === 'players') body.appendChild(tabPlayers({ rerender: render }));
     else if (tab === 'assets') body.appendChild(tabAssets({ rerender: render }));
+    else if (tab === 'theme') body.appendChild(tabTheme({ rerender: render }));
     else if (tab === 'weapons') body.appendChild(tabWeapons());
     else if (tab === 'amps') body.appendChild(tabAmps());
     else if (tab === 'tuning') body.appendChild(tabTuning({ rerender: render }));
@@ -173,10 +176,10 @@ export function mountAdmin(
   function tabAbout(): HTMLElement {
     const w = el('div');
     const errs = validateContent();
-    w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены, описи или текстов.'));
+    w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены, описи, текстов или оформления.'));
     w.appendChild(note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
     for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note('игроки — выдача и компенсации. спрайты — загрузка. баланс — цены, веса, дроп. тексты — строки карт и режимов.'));
+    w.appendChild(note('игроки — выдача и компенсации. оформление — цвета, свет и обои. баланс — цены, веса, дроп.'));
     return w;
   }
 
@@ -610,8 +613,8 @@ export function mountAdmin(
 
     const cur = loadTexts()[textId];
     w.appendChild(note(cur ? `сейчас: ${cur.line1} · ${cur.line2}` : 'ручного текста нет, работает сгенерированный'));
-
     w.appendChild(note('подсказка длин: строка 1 до 60 знаков, строка 2 до 90.'));
+
     return w;
   }
 
