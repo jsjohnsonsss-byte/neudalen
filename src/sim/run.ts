@@ -5,9 +5,11 @@ import {
   ACTIVE_BY_ID, BOSS_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID,
   MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId,
 } from './content';
-import { weaponForHero, weaponForCard, resonance } from './weapons';
-import { ampChain, ampMul, ampOf, chestLoot, loadAmpLevels, type AmpLevels } from './amps';
-import { AMP_TPL } from './amps';
+import { WEAPON_BY_ID, weaponForHero, weaponForCard, resonance } from './weapons';
+import {
+  AMP_TPL, ampChain, ampMul, ampOf, chestLoot, loadAmpLevels,
+  type AmpLevels,
+} from './amps';
 import { buildOffers } from './draft';
 import { BEHAVIOR_BY_ID, DEFAULT_BEHAVIOR, type BehaviorDef } from './behavior';
 import { pushEvent, type CombatEvent } from './events';
@@ -131,6 +133,8 @@ const ARENA_H = 2400;
 const EDGE = 60;
 const SPAWN_MIN = 460;
 const SPAWN_MAX = 700;
+const STRIKE_LIFE_MS = 1400;
+const MAX_STRIKES = 40;
 
 function rateAt(curve: [number, number][], t: number): number {
   if (curve.length === 0) return 0;
@@ -156,6 +160,18 @@ function toStats(s: HeroStats): Stats {
 
 function heroOf(id: string): HeroDef | null {
   return HERO_BY_ID.get(id) ?? null;
+}
+
+function weapon2Of(id: string | null): WeaponDef | null {
+  if (!id) return null;
+  return WEAPON_BY_ID.get(id) ?? null;
+}
+
+function primaryWeapon(s: RunState): WeaponDef | null {
+  const direct = WEAPON_BY_ID.get(s.weaponId);
+  if (direct) return direct;
+  const hero = heroOf(s.heroId);
+  return weaponForHero(hero);
 }
 
 function opsOfCards(s: RunState): ModOp[] {
@@ -206,6 +222,7 @@ export interface CreateOpts {
 export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunState {
   const mode = MODE_BY_ID.get(modeId) ?? MODES[0]!;
   const rng = streams(seed);
+
   let mutator: MutatorDef | null = null;
   if (opts?.mutatorId) mutator = MUTATORS.find((m) => m.id === opts.mutatorId) ?? null;
   else if (rng.spawn.chance(mode.mutatorChance)) mutator = rng.spawn.pick(MUTATORS);
@@ -223,6 +240,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
   const bossId = opts?.bossId && BOSS_BY_ID.has(opts.bossId) ? opts.bossId : null;
   const w = weaponForHero(hero);
   const fams = opts?.artifactFamilies ?? [];
+  const res = resonance(w, fams);
 
   return {
     seed,
@@ -250,7 +268,7 @@ export function createRun(seed: number, modeId: string, opts?: CreateOpts): RunS
     strikes: [],
     amps: loadAmpLevels(),
     loot: [],
-    resNote: resonance(w, fams).note,
+    resNote: res.note,
     enemies: [],
     bullets: [],
     pickups: [],
@@ -288,7 +306,9 @@ export function pickCard(s: RunState, index: number): void {
   if (!s.offers) return;
   const card = s.offers[index];
   if (!card) return;
+
   s.taken[card.id] = (s.taken[card.id] ?? 0) + 1;
+
   if (card.statusOnHit) {
     s.statusOnHit = {
       chance: card.statusOnHit.chance,
@@ -296,8 +316,15 @@ export function pickCard(s: RunState, index: number): void {
       durationMs: card.statusOnHit.durationMs,
     };
   }
+
   const w2 = weaponForCard(card);
-  if (w2 && !s.weapon2Id) s.weapon2Id = w2.id;
+  if (w2 && !s.weapon2Id) {
+    s.weapon2Id = w2.id;
+    s.weapon2Cd = 0;
+    const r = resonance(w2, s.artifactFamilies);
+    if (r.note) s.resNote = r.note;
+  }
+
   refreshStats(s);
   s.offers = null;
   s.dryDrafts = 0;
@@ -335,12 +362,15 @@ export function tryActive(s: RunState): boolean {
   const act: ActiveDef | null = ACTIVE_BY_ID.get(s.activeId) ?? null;
   if (!act) return false;
   if (s.activeCd > 0) return false;
+
   s.activeCd = act.cooldownSec;
   s.activeLeft = act.durationSec;
+
   if (act.instant === 'reroll' && s.offers) {
     s.rerollsLeft += 1;
     rollOffers(s);
   }
+
   refreshStats(s);
   pushEvent(s.events, { kind: 'skill', name: act.name, x: s.player.x, y: s.player.y });
   return true;
@@ -353,7 +383,14 @@ function clampToArena(x: number, y: number): { x: number; y: number } {
   };
 }
 
-function pushEnemy(s: RunState, def: EnemyDef, x: number, y: number, hp: number, isBoss: boolean): number {
+function pushEnemy(
+  s: RunState,
+  def: EnemyDef,
+  x: number,
+  y: number,
+  hp: number,
+  isBoss: boolean
+): number {
   const uid = s.nextUid++;
   const pos = clampToArena(x, y);
   s.enemies.push({
@@ -411,6 +448,7 @@ function spawnBoss(s: RunState): void {
 function spawnEnemy(s: RunState): void {
   const mode = MODE_BY_ID.get(s.modeId);
   if (!mode) return;
+
   const id = s.rng.spawn.pick(mode.enemyPool);
   const def = ENEMY_BY_ID.get(id);
   if (!def) return;
@@ -420,6 +458,7 @@ function spawnEnemy(s: RunState): void {
 
   let x = s.player.x + Math.cos(angle) * dist;
   let y = s.player.y + Math.sin(angle) * dist;
+
   if (x < EDGE || x > ARENA_W - EDGE) x = s.player.x - Math.cos(angle) * dist;
   if (y < EDGE || y > ARENA_H - EDGE) y = s.player.y - Math.sin(angle) * dist;
 
@@ -507,23 +546,23 @@ function moveEnemy(e: Enemy, s: RunState, dt: number, dtMs: number): void {
   }
 }
 
-function weaponMul(s: RunState, w: WeaponDef): number {
+function weaponMulFlat(s: RunState, w: WeaponDef): number {
   const a = ampOf(s.amps, w.id);
   const res = resonance(w, s.artifactFamilies);
   return ampMul(a.simple, a.special) * res.mul;
 }
 
-function weaponChain(s: RunState, w: WeaponDef): number {
+function weaponChainFlat(s: RunState, w: WeaponDef): number {
   const a = ampOf(s.amps, w.id);
   const res = resonance(w, s.artifactFamilies);
   return w.chain + ampChain(a.special) + res.chain;
 }
 
-function fireWeapon(s: RunState, w: WeaponDef): void {
+function fireWeapon(s: RunState, w: WeaponDef, cooldownSlot: 'primary' | 'secondary'): void {
   const range = s.player.stats.range * w.rangeMul;
   const res = resonance(w, s.artifactFamilies);
-  const chain = weaponChain(s, w);
-  const totalTargets = Math.min(6, w.targets + chain);
+  const chain = weaponChainFlat(s, w);
+  const totalTargets = Math.min(6, Math.max(1, w.targets + chain));
 
   const sorted = s.enemies
     .map((e) => ({ e, d: Math.hypot(e.x - s.player.x, e.y - s.player.y) }))
@@ -535,7 +574,7 @@ function fireWeapon(s: RunState, w: WeaponDef): void {
 
   const first = sorted[0]!.e;
   const angle = Math.atan2(first.y - s.player.y, first.x - s.player.x);
-  const mul = weaponMul(s, w);
+  const mul = weaponMulFlat(s, w);
 
   for (const { e } of sorted) {
     const hit = computeHit(
@@ -548,10 +587,13 @@ function fireWeapon(s: RunState, w: WeaponDef): void {
       },
       s.rng.crit.f()
     );
+
     e.hp -= hit.amount;
+
     if (s.statusOnHit && s.rng.crit.chance(s.statusOnHit.chance)) {
       e.status = { burnMs: s.statusOnHit.durationMs, burnValue: s.statusOnHit.value };
     }
+
     pushEvent(s.events, { kind: 'hit', x: e.x, y: e.y, amount: hit.amount, crit: hit.crit });
   }
 
@@ -568,19 +610,23 @@ function fireWeapon(s: RunState, w: WeaponDef): void {
     targets: sorted.map((x) => ({ x: x.e.x, y: x.e.y })),
   });
 
-  if (s.strikes.length > 40) s.strikes.splice(0, s.strikes.length - 40);
+  if (s.strikes.length > MAX_STRIKES) {
+    s.strikes.splice(0, s.strikes.length - MAX_STRIKES);
+  }
+
+  if (cooldownSlot === 'primary') {
+    s.weaponCd = 1 / Math.max(0.2, s.player.stats.rate * w.rateMul);
+  } else {
+    s.weapon2Cd = 1.4 / Math.max(0.2, s.player.stats.rate * w.rateMul);
+  }
 }
 
 function dropChest(s: RunState, fromBoss: boolean): void {
-  const w = s.weaponId ? weaponForWeaponId(s) : null;
+  const w = primaryWeapon(s);
   if (!w) return;
   const loot = chestLoot(s.amps, w, () => s.rng.loot.f(), fromBoss);
   s.loot.push(loot);
-}
-
-function weaponForWeaponId(s: RunState): WeaponDef | null {
-  const hero = heroOf(s.heroId);
-  return weaponForHero(hero);
+  if (s.loot.length > 12) s.loot.splice(0, s.loot.length - 12);
 }
 
 export function stepRun(s: RunState, input: Input, dtMs: number): void {
@@ -618,29 +664,22 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     if (s.enemies.length < mode.maxConcurrent) spawnEnemy(s);
   }
 
-  // оружие
-  const w1 = weaponForWeaponId(s);
+  const w1 = primaryWeapon(s);
   if (w1) {
     s.weaponCd -= dt;
-    if (s.weaponCd <= 0 && s.enemies.length > 0) {
-      fireWeapon(s, w1);
-      s.weaponCd = 1 / Math.max(0.2, s.player.stats.rate * w1.rateMul);
-    }
+    if (s.weaponCd <= 0 && s.enemies.length > 0) fireWeapon(s, w1, 'primary');
   }
 
-  if (s.weapon2Id) {
-    const w2 = WEAPON2(s.weapon2Id);
-    if (w2) {
-      s.weapon2Cd -= dt;
-      if (s.weapon2Cd <= 0 && s.enemies.length > 0) {
-        fireWeapon(s, w2);
-        s.weapon2Cd = 1.4 / Math.max(0.2, s.player.stats.rate * w2.rateMul);
-      }
-    }
+  const w2 = weapon2Of(s.weapon2Id);
+  if (w2) {
+    s.weapon2Cd -= dt;
+    if (s.weapon2Cd <= 0 && s.enemies.length > 0) fireWeapon(s, w2, 'secondary');
   }
 
-  const strikeCut = s.t * 1000 - 1400;
-  if (s.strikes.length > 0) s.strikes = s.strikes.filter((st) => st.born >= strikeCut);
+  if (s.strikes.length > 0) {
+    const cut = s.t * 1000 - STRIKE_LIFE_MS;
+    s.strikes = s.strikes.filter((st) => st.born >= cut);
+  }
 
   for (const e of s.enemies) {
     if (e.status && e.status.burnMs > 0) {
@@ -653,6 +692,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
 
     const d = Math.hypot(s.player.x - e.x, s.player.y - e.y) || 0.0001;
     e.hitCd -= dt;
+
     if (d < e.def.radius + 18 && e.hitCd <= 0 && e.def.dmg > 0) {
       const hit = computeHit(
         {
@@ -675,6 +715,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
     b.lifeMs -= dtMs;
+
     const d = Math.hypot(s.player.x - b.x, s.player.y - b.y);
     if (d < 16) {
       const hit = computeHit(
@@ -692,6 +733,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       s.bullets.splice(i, 1);
       continue;
     }
+
     if (b.lifeMs <= 0 || b.x < 0 || b.y < 0 || b.x > ARENA_W || b.y > ARENA_H) {
       s.bullets.splice(i, 1);
     }
@@ -717,7 +759,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
       boss: e.isBoss,
     });
 
-    if (e.isBoss) {
+    if (e.isBoss && s.rng.loot.chance(AMP_TPL.chest.bossChance)) {
       dropChest(s, true);
     } else if (e.def.tier === 'elite' && s.rng.loot.chance(AMP_TPL.chest.eliteChance)) {
       dropChest(s, false);
@@ -729,6 +771,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
         spawnEnemyAt(s, e.def.id, e.x + (k === 0 ? -14 : 14), e.y + 8, spawn.hpMul);
       }
     }
+
     s.enemies.splice(i, 1);
   }
 
@@ -736,6 +779,7 @@ export function stepRun(s: RunState, input: Input, dtMs: number): void {
   for (let i = s.pickups.length - 1; i >= 0; i--) {
     const p = s.pickups[i]!;
     const d = Math.hypot(p.x - s.player.x, p.y - s.player.y);
+
     if (d < pk) {
       s.bits += p.bits;
       pushEvent(s.events, { kind: 'pickup', x: p.x, y: p.y, bits: p.bits });
@@ -823,10 +867,4 @@ export function snapshotHash(s: RunState): string {
   for (const e of s.enemies) { push(e.x); push(e.y); push(e.hp); }
   for (const b of s.bullets) { push(b.x); push(b.y); }
   return (h >>> 0).toString(16);
-}
-
-import { WEAPON_BY_ID } from './weapons';
-
-function WEAPON2(id: string): WeaponDef | null {
-  return WEAPON_BY_ID.get(id) ?? null;
-}
+    }
