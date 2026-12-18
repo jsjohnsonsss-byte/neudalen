@@ -452,7 +452,7 @@ export interface LootDrop {
 
 export type RewardType =
   | 'bits' | 'keys' | 'impulse' | 'status' | 'card'
-  | 'hero' | 'cosmetic' | 'fx' | 'art' | 'title';
+  | 'hero' | 'cosmetic' | 'fx' | 'art' | 'title' | 'spin';
 
 export interface Reward {
   type: RewardType;
@@ -527,6 +527,9 @@ export interface StatusDef {
   cluster: string;
   index: number;
   name: string;
+  stat: string;
+  gte: number;
+  frame: string;
   condition: Record<string, unknown>;
   visibleIn: string[];
   hint: string;
@@ -616,7 +619,7 @@ export interface ArtifactDrop {
   table: ArtifactTierRow[];
 }
 
-export type WheelPrizeType = 'bits' | 'keys' | 'item' | 'vip';
+export type WheelPrizeType = 'bits' | 'keys' | 'item' | 'vip' | 'impulse';
 
 export interface WheelSlot {
   id: string;
@@ -688,5 +691,7 @@ export interface LotteryDef {
   splitThree: number;
   poolBits: number;
   drawWeekday: number;
+  drawHourUtc: number;
+  npcTickets: number;
   reserveShare: number;
 }
