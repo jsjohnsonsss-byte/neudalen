@@ -8,12 +8,12 @@ import {
   CosmeticFx, drawAura, drawFilter, drawNameplate, drawPet, drawSpawnFx, drawTrail,
 } from '../render/cosmetics';
 import {
-  ACTIVE_BY_ID, ARTIFACT_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
+  ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
 import { cardEffectLine, cardKind } from '../sim/cardText';
 import { equippedDef, type Equipped } from '../sim/cosmetics';
-import { WEAPON_BY_ID, weaponForHero } from '../sim/weapons';
+import { WEAPON_BY_ID, weaponForHero, weaponGlyph } from '../sim/weapons';
 import { ampOf, AMP_TPL } from '../sim/amps';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
@@ -22,13 +22,13 @@ import { botScoreAt, botTarget, mySide, winnerOf, type LiveRoom } from '../sim/l
 import { LiveStore } from '../store/liveStore';
 import { treeBonusOps, type TreeData } from '../sim/tree';
 import {
-  chapterOf, endingOf, highestCleared, isCampaignFinished, nodeProgressLabel,
+  chapterOf, endingOf, highestCleared, isCampaignFinished, modeNetLabel,
+  modeUnlocked, nodeProgressLabel,
 } from '../sim/campaign';
 import { commitRun } from '../store/progress';
 import { getRepo } from '../store/index';
 import { CosmeticStore } from '../store/cosmeticStore';
 import { GAME_TAGLINE, GAME_TITLE } from '../version';
-import { T } from '../content/strings';
 import { mountAdmin } from '../admin/index';
 import { mountTree } from './tree';
 import { mountCampaign } from './campaign';
@@ -44,7 +44,7 @@ import { mountModes } from './modes';
 import { mountHeroes } from './heroes';
 import { ensureAudio, isMuted, play, resetAudio, toggleMuted } from '../audio/audio';
 import type { CombatEvent } from '../sim/events';
-import type { CampaignNode, LootDrop } from '../sim/types';
+import type { CampaignNode, ModeDef } from '../sim/types';
 
 interface Joy {
   id: number;
@@ -95,25 +95,19 @@ function injectStyle(): void {
   .ghostTrack i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#25B96E,#46F090)}
   .ghostTrack b{position:absolute;top:-2px;width:3px;height:10px;background:var(--warn);border-radius:2px}
   .ghostLbl{margin-top:4px;font-size:10px;color:var(--txt-mute)}
-
   .xpWrap{height:4px;border-radius:3px;background:#101827;border:1px solid var(--line-soft);
     overflow:hidden;margin-top:4px}
   .xpWrap i{display:block;height:100%;width:0;background:linear-gradient(90deg,#6C8CFF,#8FA6C4)}
-
-  .wStrip{display:flex;gap:5px;align-items:center}
+  .wStrip{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
   .wSlot{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:3px 8px;
     border-radius:8px;background:rgba(12,17,25,.8);border:1px solid var(--line-soft);
     color:var(--txt-mute)}
   .wSlot b{color:var(--ok);font-weight:600}
   .wSlot .ic{font-size:12px;line-height:1}
-
   .loot{position:absolute;left:14px;right:14px;z-index:6;bottom:calc(96px + env(safe-area-inset-bottom));
     display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
   .lootRow{font-size:11px;padding:7px 12px;border-radius:12px;
-    background:rgba(12,17,25,.92);border:1px solid rgba(70,240,144,.4);color:var(--ok);
-    animation:lootIn .22s ease-out}
-  @keyframes lootIn{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
-
+    background:rgba(12,17,25,.92);border:1px solid rgba(70,240,144,.4);color:var(--ok)}
   .pcTop{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
   .pcTop .n{font-size:14px}
   .pcRar{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-mute)}
@@ -249,17 +243,19 @@ export function mountApp(root: HTMLElement): void {
     },
   });
 
-  const eco = mountEconomy(ecoHost, { onClose: () => { ecoOpen = false; ecoHost.hidden = true; ecoHost.innerHTML = ''; showHub(); } });
-  const ach = mountAchievements(achHost, { onClose: () => { achOpen = false; achHost.hidden = true; achHost.innerHTML = ''; showHub(); } });
-  const cdx = mountCodex(cdxHost, { onClose: () => { cdxOpen = false; cdxHost.hidden = true; cdxHost.innerHTML = ''; showHub(); } });
-  const sea = mountSeasonPanel(seaHost, { onClose: () => { seaOpen = false; seaHost.hidden = true; seaHost.innerHTML = ''; showHub(); } });
-  const auc = mountAuction(aucHost, { onClose: () => { aucOpen = false; aucHost.hidden = true; aucHost.innerHTML = ''; showHub(); } });
-  const soc = mountSocial(socHost, { onClose: () => { socOpen = false; socHost.hidden = true; socHost.innerHTML = ''; showHub(); } });
+  const eco = mountEconomy(ecoHost, { onClose: () => { closePanel('eco'); showHub(); } });
+  const ach = mountAchievements(achHost, { onClose: () => { closePanel('ach'); showHub(); } });
+  const cdx = mountCodex(cdxHost, { onClose: () => { closePanel('cdx'); showHub(); } });
+  const sea = mountSeasonPanel(seaHost, { onClose: () => { closePanel('sea'); showHub(); } });
+  const auc = mountAuction(aucHost, { onClose: () => { closePanel('auc'); showHub(); } });
+  const soc = mountSocial(socHost, { onClose: () => { closePanel('soc'); showHub(); } });
 
   let live: ReturnType<typeof mountLive> | null = null;
   let modesPanel: ReturnType<typeof mountModes> | null = null;
   let heroesPanel: ReturnType<typeof mountHeroes> | null = null;
   let prof: ReturnType<typeof mountProfile> | null = null;
+  let treeMount: ReturnType<typeof mountTree> | null = null;
+  let camMount: ReturnType<typeof mountCampaign> | null = null;
 
   function heroById(id: string) {
     return HEROES.find((hh) => hh.id === id) ?? null;
@@ -274,10 +270,36 @@ export function mountApp(root: HTMLElement): void {
     const out = new Set<string>();
     for (const it of repo.state.items) {
       if (it.ownerId !== me) continue;
-      const def = ARTIFACT_BY_ID.get(it.defId);
-      if (def) out.add(def.family);
+      const def = ARTIFACT_FAMILY(it.defId);
+      if (def) out.add(def);
     }
     return Array.from(out);
+  }
+
+  function ARTIFACT_FAMILY(defId: string): string | null {
+    const art = repo.state.items.find((i) => i.defId === defId);
+    void art;
+    const map: Record<string, string> = {
+      art_warden_veil: 'firewall',
+      art_rust_water: 'garbage',
+      art_first_word: 'cryptid',
+    };
+    return map[defId] ?? null;
+  }
+
+  function closePanel(which: 'tree' | 'cam' | 'eco' | 'ach' | 'cdx' | 'sea' | 'auc' | 'live' | 'soc' | 'prof' | 'modes' | 'heroes'): void {
+    if (which === 'tree') { treeOpen = false; treeMount = null; treeHost!.hidden = true; treeHost!.innerHTML = ''; }
+    if (which === 'cam') { camOpen = false; camMount = null; camHost!.hidden = true; camHost!.innerHTML = ''; }
+    if (which === 'eco') { ecoOpen = false; ecoHost!.hidden = true; ecoHost!.innerHTML = ''; }
+    if (which === 'ach') { achOpen = false; achHost!.hidden = true; achHost!.innerHTML = ''; }
+    if (which === 'cdx') { cdxOpen = false; cdxHost!.hidden = true; cdxHost!.innerHTML = ''; }
+    if (which === 'sea') { seaOpen = false; seaHost!.hidden = true; seaHost!.innerHTML = ''; }
+    if (which === 'auc') { aucOpen = false; aucHost!.hidden = true; aucHost!.innerHTML = ''; }
+    if (which === 'live') { liveOpen = false; live = null; liveHost!.hidden = true; liveHost!.innerHTML = ''; }
+    if (which === 'soc') { socOpen = false; socHost!.hidden = true; socHost!.innerHTML = ''; }
+    if (which === 'prof') { profOpen = false; prof = null; profHost!.hidden = true; profHost!.innerHTML = ''; }
+    if (which === 'modes') { modesOpen = false; modesPanel = null; modesHost!.hidden = true; modesHost!.innerHTML = ''; }
+    if (which === 'heroes') { heroesOpen = false; heroesPanel = null; heroesHost!.hidden = true; heroesHost!.innerHTML = ''; }
   }
 
   function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
@@ -358,26 +380,21 @@ export function mountApp(root: HTMLElement): void {
     if (liveRoom) ghostEl!.style.display = 'block';
   }
 
-  function closePanel(which: 'tree'|'cam'|'eco'|'ach'|'cdx'|'sea'|'auc'|'live'|'soc'|'prof'|'modes'|'heroes'): void {
-    if (which === 'tree') { treeOpen = false; treeHost!.hidden = true; treeHost!.innerHTML = ''; }
-    if (which === 'cam') { camOpen = false; camHost!.hidden = true; camHost!.innerHTML = ''; }
-    if (which === 'eco') { ecoOpen = false; ecoHost!.hidden = true; ecoHost!.innerHTML = ''; }
-    if (which === 'ach') { achOpen = false; achHost!.hidden = true; achHost!.innerHTML = ''; }
-    if (which === 'cdx') { cdxOpen = false; cdxHost!.hidden = true; cdxHost!.innerHTML = ''; }
-    if (which === 'sea') { seaOpen = false; seaHost!.hidden = true; seaHost!.innerHTML = ''; }
-    if (which === 'auc') { aucOpen = false; aucHost!.hidden = true; aucHost!.innerHTML = ''; }
-    if (which === 'live') { liveOpen = false; live = null; liveHost!.hidden = true; liveHost!.innerHTML = ''; }
-    if (which === 'soc') { socOpen = false; socHost!.hidden = true; socHost!.innerHTML = ''; }
-    if (which === 'prof') { profOpen = false; prof = null; profHost!.hidden = true; profHost!.innerHTML = ''; }
-    if (which === 'modes') { modesOpen = false; modesPanel = null; modesHost!.hidden = true; modesHost!.innerHTML = ''; }
-    if (which === 'heroes') { heroesOpen = false; heroesPanel = null; heroesHost!.hidden = true; heroesHost!.innerHTML = ''; }
+  function leaveToHub(): void {
+    state = null;
+    paused = false;
+    liveRoom = null;
+    passPending = null;
+    ghostEl!.style.display = 'none';
+    setOverlay('none');
+    showHub();
   }
 
   function openTree(): void {
     treeOpen = true;
     setOverlay('none');
     treeHost!.hidden = false;
-    const m = mountTree(treeHost!, {
+    treeMount = mountTree(treeHost!, {
       tree: TREE as TreeData,
       heroArchetype: heroById(heroId)?.archetype ?? '',
       getOwned: () => repo.state.prog.nodes ?? [],
@@ -387,7 +404,7 @@ export function mountApp(root: HTMLElement): void {
         try {
           repo.buyNode(node.id, node.cost);
         } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : T.treeNoImpulse };
+          return { ok: false, error: e instanceof Error ? e.message : 'не хватает импульсов' };
         }
         if (node.cardId) repo.unlockCard(node.cardId);
         if (node.heroId) repo.unlockHero(node.heroId);
@@ -395,28 +412,30 @@ export function mountApp(root: HTMLElement): void {
       },
       onRespec: (node, refund) => {
         try {
-          if (!repo.refundNode(node.id, refund)) return { ok: false, error: T.treeBlocked };
+          if (!repo.refundNode(node.id, refund)) return { ok: false, error: 'зависимые узлы' };
         } catch (e) {
-          return { ok: false, error: e instanceof Error ? e.message : T.treeBlocked };
+          return { ok: false, error: e instanceof Error ? e.message : 'не вышло' };
         }
         return { ok: true };
       },
       onClose: () => { closePanel('tree'); showHub(); },
     });
-    m.open();
+    treeMount.open();
   }
 
   function openCampaign(): void {
     camOpen = true;
     setOverlay('none');
     camHost!.hidden = false;
-    const m = mountCampaign(camHost!, {
+    camMount = mountCampaign(camHost!, {
       data: CAMPAIGN,
       modes: MODES,
       progress: progress(),
       onEnter: (node: CampaignNode, chapter: number, index: number) => {
         closePanel('cam');
-        startRun(node.mode ?? 'campaign', { bossId: node.boss, nodeId: node.id, chapter, node: index });
+        startRun(node.mode ?? 'campaign', {
+          bossId: node.boss, nodeId: node.id, chapter, node: index,
+        });
       },
       onSilent: (node: CampaignNode, chapter: number, index: number) => {
         if (node.reward?.bits) repo.credit('bits', node.reward.bits, 'manual');
@@ -426,23 +445,18 @@ export function mountApp(root: HTMLElement): void {
         const ch = chapterOf(CAMPAIGN, chapter);
         const last = index + 1 >= (ch?.nodes.length ?? 0);
         repo.campaignAdvance(last ? Math.min(12, chapter + 1) : chapter, last ? 0 : index + 1, node.id);
-        camOpen && showHub();
+        camMount?.open();
       },
       onEnding: (key: string) => {
         repo.campaignSetEnding(key);
         const end = endingOf(CAMPAIGN, key);
         if (end) repo.claimStatus(end.status);
-        closePanel('cam');
-        showHub();
+        camMount?.open();
       },
-      onReset: () => {
-        repo.campaignReset();
-        closePanel('cam');
-        showHub();
-      },
+      onReset: () => { repo.campaignReset(); camMount?.open(); },
       onClose: () => { closePanel('cam'); showHub(); },
     });
-    m.open();
+    camMount.open();
   }
 
   function openModes(): void {
@@ -508,38 +522,6 @@ export function mountApp(root: HTMLElement): void {
     admin.open();
   }
 
-  function bindAdminGate(): void {
-    const gate = overlay!.querySelector<HTMLElement>('[data-admin-gate]');
-    if (!gate) return;
-    let taps = 0;
-    let lastTap = 0;
-    gate.addEventListener('click', () => {
-      const now = performance.now();
-      if (now - lastTap > 1200) taps = 0;
-      lastTap = now;
-      taps += 1;
-      if (taps >= 5) {
-        taps = 0;
-        openAdmin();
-      }
-    });
-  }
-
-  function bindLongPress(): void {
-    const chip = overlay!.querySelector<HTMLElement>('[data-admin-hold]');
-    if (!chip) return;
-    let timer = 0;
-    const start = (): void => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => openAdmin(), 700);
-    };
-    const stop = (): void => window.clearTimeout(timer);
-    chip.addEventListener('pointerdown', start);
-    chip.addEventListener('pointerup', stop);
-    chip.addEventListener('pointercancel', stop);
-    chip.addEventListener('pointerleave', stop);
-  }
-
   function showHub(): void {
     if (anyPanel()) return;
     const p = progress();
@@ -561,7 +543,7 @@ export function mountApp(root: HTMLElement): void {
     setOverlay(
       'hub',
       `<div class="ovWrap">
-        <div class="brand" data-admin-gate>${GAME_TITLE}</div>
+        <div class="brand" data-act="admin-gate">${GAME_TITLE}</div>
         <div class="brandSub">${GAME_TAGLINE}</div>
 
         <div class="pillRow">
@@ -571,68 +553,54 @@ export function mountApp(root: HTMLElement): void {
           <span class="chip">биты <b>${w.bits}</b></span>
         </div>
 
-        <button class="btn primary" id="openCampaign">
+        <button class="btn primary" data-act="campaign">
           войти в узел
           <span class="sub">${finished ? 'контур пройден' : 'глава ' + p.chapter + ' · узел ' + (p.node + 1)}</span>
         </button>
 
         <div class="head">разделы</div>
         <div class="nav">
-          <button class="tile" id="openModes"><b>▷</b><span>срезы</span><em>${MODES.length} режимов</em></button>
-          <button class="tile" id="openHeroes"><b>☗</b><span>носитель</span><em>${hero ? hero.name : '—'}</em></button>
-          <button class="tile" id="openTree"><b>◈</b><span>тракт</span><em>${nodes.length} узлов</em></button>
-          <button class="tile" id="openEco"><b>⌬</b><span>оборот</span><em>${w.bits} бит</em></button>
-          <button class="tile" id="openAch"><b>✦</b><span>заслуги</span><em>${achieved.length} взято</em></button>
-          <button class="tile" id="openCdx"><b>▦</b><span>опись</span><em>${codexOpen ? 'открыта' : 'пусто'}</em></button>
-          <button class="tile" id="openProf"><b>◐</b><span>профиль</span><em>${cosCount} оформл.</em></button>
-          <button class="tile" id="openAuc"><b>⇄</b><span>аукцион</span><em>лоты</em></button>
-          <button class="tile" id="openLive"><b>⌁</b><span>канал</span><em>общий seed</em></button>
-          <button class="tile" id="openSea"><b>◷</b><span>сезон</span><em>${seaCur} ${seasonCurrencyName()}</em></button>
-          <button class="tile" id="openSoc"><b>✉</b><span>связи</span><em>почта · клан</em></button>
+          <button class="tile" data-act="modes"><b>▷</b><span>срезы</span><em>${MODES.length}</em></button>
+          <button class="tile" data-act="heroes"><b>☗</b><span>носитель</span><em>${hero ? hero.name : '—'}</em></button>
+          <button class="tile" data-act="tree"><b>◈</b><span>тракт</span><em>${nodes.length}</em></button>
+          <button class="tile" data-act="eco"><b>⌬</b><span>оборот</span><em>${w.bits}</em></button>
+          <button class="tile" data-act="ach"><b>✦</b><span>заслуги</span><em>${achieved.length}</em></button>
+          <button class="tile" data-act="cdx"><b>▦</b><span>опись</span><em>${codexOpen ? 'есть' : '—'}</em></button>
+          <button class="tile" data-act="prof"><b>◐</b><span>профиль</span><em>${cosCount}</em></button>
+          <button class="tile" data-act="auc"><b>⇄</b><span>аукцион</span><em>лоты</em></button>
+          <button class="tile" data-act="live"><b>⌁</b><span>канал</span><em>seed</em></button>
+          <button class="tile" data-act="sea"><b>◷</b><span>сезон</span><em>${seaCur}</em></button>
+          <button class="tile" data-act="soc"><b>✉</b><span>связи</span><em>почта</em></button>
         </div>
 
-        <div class="head">оружие носителя</div>
-        <div class="wStrip">
-          <span class="wSlot"><span class="ic">${wp.anim.kind === 'beam' ? '│' : wp.anim.kind === 'arc' ? '⌐' : wp.anim.kind === 'orbit' ? '◎' : wp.anim.kind === 'chain' ? '⌇' : wp.anim.kind === 'thrust' ? '↗' : '⁘'}</span>
-            ${wp.name}</span>
-          <span class="wSlot">усилитель <b>${ampOf(state ? state.amps : {}, wp.id).simple}/${AMP_TPL.simple.levels}</b></span>
-          <span class="wSlot">резонанс <b>${artifactFamilies().some((f) => wp.resonanceTags.includes(f)) ? 'да' : 'нет'}</b></span>
-        </div>
+        <div class="head">носитель и оружие</div>
+        <button class="modeCard" data-act="heroes">
+          <div class="g">
+            <div class="n">${hero ? hero.name : 'не выбран'} · ${weaponGlyph(wp)} ${wp.name}</div>
+            <div class="d">${wp.lore[0]}</div>
+          </div>
+          <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
+        </button>
+
+        <div class="head">сезон</div>
+        <button class="modeCard" data-act="sea">
+          <div class="g">
+            <div class="n">${seasonName()}</div>
+            <div class="d">${seasonCurrencyName()} ${seaCur} · осталось ${seaLeft} дн.</div>
+          </div>
+          <div class="n" style="color:var(--txt-mute);font-size:12px">›</div>
+        </button>
 
         <div class="head">итоги</div>
         <div class="pillRow">
           <span class="chip">статусов <b>${statuses.length}</b></span>
-          <span class="chip" data-admin-hold>${me.nick} · ${me.code}</span>
-          <span class="chip">${seasonName()} · ${seaLeft} дн.</span>
+          <span class="chip" data-act="admin-hold">${me.nick} · ${me.code}</span>
         </div>
 
-        ${errors.length ? `<div class="notice">контент: ${errors.length} замечаний — 5 тапов по названию или удержание чипа с кодом.</div>` : ''}
+        ${errors.length ? `<div class="notice">контент: ${errors.length} замечаний — 5 тапов по названию или удержание чипа.</div>` : ''}
       </div>`,
       160
     );
-
-    bindAdminGate();
-    bindLongPress();
-
-    const on = (sel: string, fn: () => void): void => {
-      overlay!.querySelector<HTMLButtonElement>(sel)?.addEventListener('click', () => {
-        if (!guardOk()) return;
-        fn();
-      });
-    };
-
-    on('#openCampaign', openCampaign);
-    on('#openModes', openModes);
-    on('#openHeroes', openHeroes);
-    on('#openTree', openTree);
-    on('#openEco', openEconomy);
-    on('#openAch', openAchievements);
-    on('#openCdx', openCodex);
-    on('#openProf', openProfile);
-    on('#openAuc', openAuction);
-    on('#openLive', openLive);
-    on('#openSea', openSeason);
-    on('#openSoc', openSocial);
   }
 
   function showPause(): void {
@@ -645,29 +613,13 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetT">пауза</div>
         <div class="sheetSub">слой ${state.level} · биты ${state.bits} · до выхода ${left} с</div>
         <div class="divider"></div>
-        <button class="btn primary" id="resume">продолжить</button>
-        <button class="btn ghost" id="muteRow">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
-        <button class="btn bad" id="leave">выйти в хаб</button>
+        <button class="btn primary" data-act="resume">продолжить</button>
+        <button class="btn ghost" data-act="mute">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
+        <button class="btn bad" data-act="leave">выйти в хаб</button>
+        <div class="sheetSub">выход обрывает срез, вынесенное раньше остаётся в описи</div>
       </div></div>`,
       0
     );
-
-    overlay!.querySelector<HTMLButtonElement>('#resume')?.addEventListener('click', () => {
-      paused = false;
-      setOverlay('none');
-    });
-    overlay!.querySelector<HTMLButtonElement>('#muteRow')?.addEventListener('click', () => {
-      toggleMuted();
-      updateMuteLabel();
-      showPause();
-    });
-    overlay!.querySelector<HTMLButtonElement>('#leave')?.addEventListener('click', () => {
-      state = null;
-      paused = false;
-      liveRoom = null;
-      ghostEl!.style.display = 'none';
-      showHub();
-    });
   }
 
   function showDraft(s: RunState): void {
@@ -678,15 +630,13 @@ export function mountApp(root: HTMLElement): void {
 
     const cards = s.offers
       .map((c, i) => {
-        const effect = cardEffectLine(c);
-        const kind = cardKind(c);
         const wcard = c.weaponId ? WEAPON_BY_ID.get(c.weaponId) : null;
-        return `<button class="pickCard ${c.rarity}" data-i="${i}">
+        return `<button class="pickCard ${c.rarity}" data-act="pick" data-i="${i}">
           <div class="pcTop"><div class="n">${c.name}</div><div class="pcRar">${c.rarity}</div></div>
           <div class="d">${c.desc}</div>
-          <div class="pcEff">${effect}</div>
+          <div class="pcEff">${cardEffectLine(c)}</div>
           ${wcard ? `<div class="pcTag">второе оружие: ${wcard.name}</div>` : ''}
-          <div class="pcTag">${kind} · ${c.tags.slice(0, 3).join(' · ') || 'без тегов'}</div>
+          <div class="pcTag">${cardKind(c)} · ${c.tags.slice(0, 3).join(' · ') || 'без тегов'}</div>
         </button>`;
       })
       .join('');
@@ -698,42 +648,12 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
         <div class="divider"></div>
         ${cards}
-        <button class="btn ghost" id="reroll" ${s.rerollsLeft > 0 ? '' : 'disabled'}>${
+        <button class="btn ghost" data-act="reroll" ${s.rerollsLeft > 0 ? '' : 'disabled'}>${
         s.rerollsLeft > 0 ? 'сменить предложение' : 'рероллов нет'
       }</button>
       </div></div>`,
       0
     );
-
-    overlay!.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        pickCard(s, Number(btn.dataset.i ?? '0'));
-        setOverlay('none');
-      });
-    });
-
-    const rb = overlay!.querySelector<HTMLButtonElement>('#reroll');
-    rb?.addEventListener('click', () => {
-      if (s.rerollsLeft <= 0) return;
-      const ok = rerollOffers(s);
-      if (!ok || !s.offers || s.offers.length === 0) {
-        setOverlay('none');
-        return;
-      }
-      showDraft(s);
-    });
-  }
-
-  function liveSummaryHtml(): string {
-    if (!liveRoom) return '';
-    const me = repo.state.player;
-    const side = mySide(liveRoom, me.id) ?? 'host';
-    const myScore = side === 'host' ? liveRoom.hostScore : liveRoom.guestScore;
-    const oppScore = side === 'host' ? liveRoom.guestScore : liveRoom.hostScore;
-    const bot = botTarget(liveRoom);
-    const win = winnerOf(liveRoom);
-    const verdict = win ? (win === 'draw' ? 'ровно' : win === side ? 'победа' : 'поражение') : 'без итога';
-    return `<div class="sheetSub">канал: ты ${myScore} · соперник ${oppScore || bot} · ${verdict}</div>`;
   }
 
   function showResult(s: RunState): void {
@@ -756,65 +676,43 @@ export function mountApp(root: HTMLElement): void {
       commitRun(r, { mode: s.modeId, seed: s.seed }, pendingCampaign ?? undefined);
     }
 
-    if (mode?.net === 'pass' && win) {
-      if (!passPending) {
-        passPending = { score: r.score, heroId: s.heroId, seed: s.seed };
-        setOverlay(
-          'result',
-          `<div class="sheetWrap"><div class="sheet">
-            <div class="sheetT">первый заход</div>
-            <div class="scoreBig">${r.score}</div>
-            <div class="sheetSub">передай телефон второму</div>
-            <button class="btn primary" id="passNext">второй заход</button>
-            <button class="btn ghost" id="hubNow">в хаб</button>
-          </div></div>`,
-          0
-        );
-        overlay!.querySelector<HTMLButtonElement>('#passNext')?.addEventListener('click', () => {
-          const first = passPending;
-          passPending = null;
-          state = createRun(first?.seed ?? 1, s.modeId, { heroId: s.heroId });
-          resetRunVisuals();
-          lastCommitted = null;
-          setOverlay('none');
-          kfEl!.style.display = 'flex';
-        });
-        overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-          passPending = null;
-          state = null;
-          showHub();
-        });
-        return;
-      }
-      const firstScore = passPending.score;
-      const best = Math.max(firstScore, r.score);
+    if (mode?.net === 'pass' && win && !passPending) {
+      passPending = { score: r.score, heroId: s.heroId, seed: s.seed };
+      setOverlay(
+        'result',
+        `<div class="sheetWrap"><div class="sheet">
+          <div class="sheetT">первый заход</div>
+          <div class="scoreBig">${r.score}</div>
+          <div class="sheetSub">передай телефон второму</div>
+          <button class="btn primary" data-act="pass-next">второй заход</button>
+          <button class="btn bad" data-act="leave">в хаб</button>
+        </div></div>`,
+        0
+      );
+      return;
+    }
+
+    if (mode?.net === 'pass' && passPending) {
+      const first = passPending.score;
+      const best = Math.max(first, r.score);
       passPending = null;
       setOverlay(
         'result',
         `<div class="sheetWrap"><div class="sheet">
           <div class="sheetT">итог двоих</div>
           <div class="scoreBig">${best}</div>
-          <div class="sheetSub">первый ${firstScore} · второй ${r.score}</div>
-          <button class="btn primary" id="again">ещё срез</button>
-          <button class="btn ghost" id="hubNow">в хаб</button>
+          <div class="sheetSub">первый ${first} · второй ${r.score}</div>
+          <button class="btn primary" data-act="again">ещё срез</button>
+          <button class="btn bad" data-act="leave">в хаб</button>
         </div></div>`,
         0
       );
-      overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
-        state = createRun(Math.floor(Math.random() * 1e9), s.modeId, { heroId: s.heroId });
-        resetRunVisuals();
-        lastCommitted = null;
-        setOverlay('none');
-        kfEl!.style.display = 'flex';
-      });
-      overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-        state = null;
-        showHub();
-      });
       return;
     }
 
     const w = repo.wallet();
+    const seaCur = seasonCurrency();
+
     setOverlay(
       'result',
       `<div class="sheetWrap"><div class="sheet">
@@ -828,35 +726,131 @@ export function mountApp(root: HTMLElement): void {
         <div class="sheetSub">${win ? 'вынесенное сохранилось' : 'невынесенное утрачено'}${
         r.mutator ? ' · мутатор ' + r.mutator : ''
       }</div>
-        ${liveSummaryHtml()}
-        <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов</div>
-        <button class="btn primary" id="again">ещё срез</button>
-        <button class="btn ghost" id="hubNow">в хаб</button>
+        <div class="sheetSub">в описи ${w.bits} бит · ${w.impulse} импульсов · сезон ${seaCur}</div>
+        <button class="btn primary" data-act="again">ещё срез</button>
+        <button class="btn ghost" data-act="leave">в хаб</button>
       </div></div>`,
       0
     );
-    overlay!.querySelector<HTMLButtonElement>('#again')?.addEventListener('click', () => {
-      const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
-      state = createRun(seed, s.modeId, {
-        heroId: s.heroId,
-        lastRun: s.taken,
-        bonusOps: s.treeOps,
-        unlockedCards: s.unlocked,
-        artifactFamilies: artifactFamilies(),
-      });
-      resetRunVisuals();
-      lastCommitted = null;
-      setOverlay('none');
-      kfEl!.style.display = 'flex';
-      if (liveRoom) ghostEl!.style.display = 'block';
-    });
-    overlay!.querySelector<HTMLButtonElement>('#hubNow')?.addEventListener('click', () => {
-      state = null;
-      liveRoom = null;
-      ghostEl!.style.display = 'none';
-      showHub();
-    });
   }
+
+  overlay!.addEventListener('click', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    const btn = t ? t.closest<HTMLElement>('[data-act]') : null;
+    if (!btn) return;
+    const act = btn.getAttribute('data-act') ?? '';
+    if (act === 'admin-gate') return;
+    if (act === 'admin-hold') return;
+    if (!guardOk() && overlayKind === 'hub') return;
+
+    switch (act) {
+      case 'resume':
+        paused = false;
+        setOverlay('none');
+        break;
+      case 'mute':
+        toggleMuted();
+        updateMuteLabel();
+        showPause();
+        break;
+      case 'leave':
+        leaveToHub();
+        break;
+      case 'again': {
+        if (!state) return;
+        const seed = liveRoom ? liveRoom.seed : Math.floor(Math.random() * 1e9);
+        const prev = state;
+        state = createRun(seed, prev.modeId, {
+          heroId: prev.heroId,
+          lastRun: prev.taken,
+          bonusOps: prev.treeOps,
+          unlockedCards: prev.unlocked,
+          artifactFamilies: artifactFamilies(),
+        });
+        resetRunVisuals();
+        lastCommitted = null;
+        setOverlay('none');
+        kfEl!.style.display = 'flex';
+        if (liveRoom) ghostEl!.style.display = 'block';
+        break;
+      }
+      case 'pass-next': {
+        const first = passPending;
+        if (!state || !first) return;
+        passPending = null;
+        state = createRun(first.seed, state.modeId, { heroId: first.heroId });
+        resetVisualsOnly();
+        lastCommitted = null;
+        setOverlay('none');
+        kfEl!.style.display = 'flex';
+        break;
+      }
+      case 'pick': {
+        if (!state) return;
+        pickCard(state, Number(btn.getAttribute('data-i') ?? '0'));
+        setOverlay('none');
+        break;
+      }
+      case 'reroll': {
+        if (!state) return;
+        const ok = rerollOffers(state);
+        if (!ok || !state.offers || state.offers.length === 0) setOverlay('none');
+        else showDraft(state);
+        break;
+      }
+      case 'campaign': openCampaign(); break;
+      case 'modes': openModes(); break;
+      case 'heroes': openHeroes(); break;
+      case 'tree': openTree(); break;
+      case 'eco': openEconomy(); break;
+      case 'ach': openAchievements(); break;
+      case 'cdx': openCodex(); break;
+      case 'prof': openProfile(); break;
+      case 'auc': openAuction(); break;
+      case 'live': openLive(); break;
+      case 'sea': openSeason(); break;
+      case 'soc': openSocial(); break;
+      default:
+        break;
+    }
+  });
+
+  function resetVisualsOnly(): void {
+    visual.reset();
+    fx.clear();
+    resetAudio();
+    kfEl!.innerHTML = '';
+    lootEl!.innerHTML = '';
+    lastLootSeen = 0;
+  }
+
+  let gateTaps = 0;
+  let gateLast = 0;
+  let holdTimer = 0;
+
+  overlay!.addEventListener('pointerdown', (ev) => {
+    const t = ev.target as HTMLElement | null;
+    const hold = t ? t.closest<HTMLElement>('[data-act="admin-hold"]') : null;
+    if (hold) {
+      window.clearTimeout(holdTimer);
+      holdTimer = window.setTimeout(() => openAdmin(), 700);
+    }
+    const gate = t ? t.closest<HTMLElement>('[data-act="admin-gate"]') : null;
+    if (gate) {
+      const now = performance.now();
+      if (now - gateLast > 1200) gateTaps = 0;
+      gateLast = now;
+      gateTaps += 1;
+      if (gateTaps >= 5) {
+        gateTaps = 0;
+        openAdmin();
+      }
+    }
+  });
+
+  overlay!.addEventListener('pointerup', () => window.clearTimeout(holdTimer));
+  overlay!.addEventListener('pointercancel', () => window.clearTimeout(holdTimer));
+  overlay!.addEventListener('pointerleave', () => window.clearTimeout(holdTimer));
 
   pauseBtn.addEventListener('click', () => {
     if (anyPanel()) return;
@@ -883,7 +877,11 @@ export function mountApp(root: HTMLElement): void {
     stickEl!.style.left = `${e.clientX}px`;
     stickEl!.style.top = `${e.clientY}px`;
     knobEl!.style.transform = 'translate(0px, 0px)';
-    try { canvas!.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    try {
+      canvas!.setPointerCapture(e.pointerId);
+    } catch {
+      /* канал ввода недоступен */
+    }
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -917,21 +915,23 @@ export function mountApp(root: HTMLElement): void {
     kfEl!.prepend(row);
     while (kfEl!.children.length > KF_MAX) kfEl!.removeChild(kfEl!.lastChild as Node);
     window.setTimeout(() => row.classList.add('out'), KF_LIFE_MS - 800);
-    window.setTimeout(() => { if (row.parentNode) row.parentNode.removeChild(row); }, KF_LIFE_MS);
+    window.setTimeout(() => {
+      if (row.parentNode) row.parentNode.removeChild(row);
+    }, KF_LIFE_MS);
   }
 
-  function pushLoot(l: LootDrop): void {
+  function pushLoot(text: string): void {
     const row = document.createElement('div');
     row.className = 'lootRow';
-    row.textContent = l.text;
+    row.textContent = text;
     lootEl!.prepend(row);
     while (lootEl!.children.length > 3) lootEl!.removeChild(lootEl!.lastChild as Node);
-    window.setTimeout(() => { if (row.parentNode) row.parentNode.removeChild(row); }, 3200);
+    window.setTimeout(() => {
+      if (row.parentNode) row.parentNode.removeChild(row);
+    }, 3200);
   }
 
   function drainEvents(s: RunState): void {
-    if (s.events.length === 0 && s.loot.length === 0) return;
-
     const eq = cosStore.equipped();
     const killDef = equippedDef(eq, 'killfx');
 
@@ -952,7 +952,7 @@ export function mountApp(root: HTMLElement): void {
     if (s.loot.length > lastLootSeen) {
       for (let i = lastLootSeen; i < s.loot.length; i++) {
         const l = s.loot[i];
-        if (l) pushLoot(l);
+        if (l) pushLoot(l.text);
       }
       lastLootSeen = s.loot.length;
       play('levelup');
@@ -960,7 +960,10 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function updateGhost(s: RunState): void {
-    if (!liveRoom) { ghostEl!.style.display = 'none'; return; }
+    if (!liveRoom) {
+      ghostEl!.style.display = 'none';
+      return;
+    }
     const mode = MODE_BY_ID.get(s.modeId);
     const dur = mode?.durationSec ?? 180;
     const bot = botScoreAt(liveRoom, s.t, dur);
@@ -1033,8 +1036,8 @@ export function mountApp(root: HTMLElement): void {
       <div class="hp ${hpPct < 35 ? 'low' : ''}"><i style="width:${hpPct}%"></i></div>
       <div class="xpWrap"><i style="width:${xpPct}%"></i></div>
       <div class="wStrip">
-        <span class="wSlot"><span class="ic">${w1.icon}</span>${w1.name} <b>${a1.simple}</b></span>
-        ${w2 ? `<span class="wSlot"><span class="ic">${w2.icon}</span>${w2.name}</span>` : ''}
+        <span class="wSlot"><span class="ic">${weaponGlyph(w1)}</span>${w1.name} <b>${a1.simple}</b></span>
+        ${w2 ? `<span class="wSlot"><span class="ic">${weaponGlyph(w2)}</span>${w2.name}</span>` : ''}
         ${s.resNote ? `<span class="wSlot">${s.resNote}</span>` : ''}
       </div>`;
 
