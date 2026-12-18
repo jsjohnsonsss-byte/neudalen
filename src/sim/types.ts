@@ -471,21 +471,52 @@ export interface AchievementDef {
   gte: number;
   rewards: Reward[];
   requires?: string[];
+  hint?: string;
+  rewardBits?: number;
+  kind?: 'chain' | 'secret' | 'milestone';
+}
+
+export interface AchievementCategoryTpl {
+  id: string;
+  name: string;
+  stat: string;
+  count: number;
+  steps: number[];
+  base?: number;
+  growth?: number;
+  words?: string[];
+  hidden?: boolean;
+  hint?: string;
+  rewards?: Reward[];
+  rewardBits?: number;
+}
+
+export interface AchievementSecretTpl {
+  id: string;
+  name: string;
+  stat: string;
+  gte: number;
+  rewards: Reward[];
+  hint?: string;
+  rewardBits?: number;
+}
+
+export interface AchievementMilestoneTpl {
+  id: string;
+  name: string;
+  chapter: number;
+  rewards: Reward[];
+  hint?: string;
+  rewardBits?: number;
 }
 
 export interface AchievementTemplate {
-  categories: {
-    id: string;
-    name: string;
-    stat: string;
-    count: number;
-    steps: number[];
-    hidden?: boolean;
-    rewards?: Reward[];
-  }[];
-  secrets?: { id: string; name: string; stat: string; gte: number; rewards: Reward[] }[];
-  milestones?: { id: string; name: string; chapter: number; rewards: Reward[] }[];
-  [k: string]: unknown;
+  categories: AchievementCategoryTpl[];
+  hidden?: AchievementSecretTpl[];
+  secrets?: AchievementSecretTpl[];
+  milestones: AchievementMilestoneTpl[];
+  words?: Record<string, string[]>;
+  defaults?: Record<string, unknown>;
 }
 
 export interface StatusDef {
@@ -496,15 +527,38 @@ export interface StatusDef {
   name: string;
   condition?: Record<string, unknown>;
   visibleIn: string[];
+  hint?: string;
+}
+
+export interface StatusStepTpl {
+  id: string;
+  name: string;
+  gte: number;
+  words?: string[];
+  hint?: string;
+}
+
+export interface StatusClusterTpl {
+  id: string;
+  name: string;
+  steps: (number | StatusStepTpl)[];
+  stat?: string;
+  base?: number;
+  growth?: number;
+  words?: string[];
+}
+
+export interface StatusRankTpl {
+  rank: number;
+  name: string;
+  visibleIn?: string[];
+  clusters: StatusClusterTpl[];
 }
 
 export interface StatusTemplate {
-  ranks: {
-    rank: number;
-    name: string;
-    clusters: { id: string; name: string; steps: number[] }[];
-  }[];
-  [k: string]: unknown;
+  ranks: StatusRankTpl[];
+  words?: Record<string, string[]>;
+  defaults?: Record<string, unknown>;
 }
 
 export interface ArtifactTierRow {
@@ -529,9 +583,23 @@ export interface ArtifactDef {
   lore: [string, string];
 }
 
+export interface ArtifactTierTpl {
+  tier: Rarity;
+  count: number;
+  maxSupply: number | null;
+  dropWeight: number;
+  rolls: number;
+}
+
+export interface ArtifactFamilyTpl {
+  id: string;
+  slot: string;
+  renderer: string;
+}
+
 export interface ArtifactTemplate {
-  tiers: { tier: Rarity; count: number; maxSupply: number | null; dropWeight: number; rolls: number }[];
-  families: { id: string; slot: string; renderer: string }[];
+  tiers: ArtifactTierTpl[];
+  families: ArtifactFamilyTpl[];
   pre: string[];
   post: string[];
   rollPool: Record<string, (string | number)[]>;
@@ -556,10 +624,12 @@ export interface WheelSlot {
   itemId?: string;
   hours?: number;
   evBits: number;
+  label?: string;
 }
 
 export interface WheelDef {
   id?: string;
+  name?: string;
   dailyCap: number;
   freeSpins: number;
   adSpins: number;
@@ -573,7 +643,9 @@ export interface VipTier {
   id: string;
   hours: number;
   priceKeys: number;
+  priceBits?: number;
   perks: string[];
+  name?: string;
 }
 
 export interface VipDef {
@@ -589,10 +661,17 @@ export interface ShopEntry {
   priceKeys: number;
   section?: string;
   dailyLimit?: number;
+  stock?: number;
+  rotateEveryDays?: number;
+  weight?: number;
+  name?: string;
 }
 
 export interface ShopDef {
   entries: ShopEntry[];
+  rotationDays?: number;
+  maxPerSection?: number;
+  sections?: string[];
 }
 
 export interface LotteryDef {
@@ -606,4 +685,6 @@ export interface LotteryDef {
   splitFour: number;
   splitThree: number;
   poolBits: number;
+  drawWeekday?: number;
+  reserveShare?: number;
 }
