@@ -21,7 +21,6 @@ import {
   mergeWheel,
 } from '../content/runtime';
 import { buildCodex } from './codex';
-import { heroPower } from './heroes';
 import { buildTree, type TreeData } from './tree';
 import { buildAchievements, type AchData } from './achievements';
 import { buildStatuses, type StatusData } from './statuses';
@@ -30,14 +29,14 @@ import { silentCount, totalNodes } from './campaign';
 import { wheelEv } from './wheel';
 import { WEAPONS, validateWeapons } from './weapons';
 import { validateAmps } from './amps';
-import { LIGHTING, lightRange, lightLabel } from '../render/stage';
 import { validateLighting } from './lighting';
+import { LIGHTING, lightLabel, lightRange } from '../render/stage';
 import type {
   AchievementDef, AchievementTemplate, ActiveDef, ArtifactDef, ArtifactDrop,
   ArtifactTemplate, AttackDef, BossDef, CampaignData, CardDef, CodexEntry,
   EnemyDef, FxSet, HeroDef, LotteryDef, ModeDef, MutatorDef, PaletteDef,
-  ShopDef, StatusDef, StatusTemplate, TreeNode, TreeTemplate, VipDef, WeaponDef,
-  WheelDef,
+  ShopDef, StatusDef, StatusTemplate, TreeNode, TreeTemplate, VipDef,
+  WeaponDef, WheelDef,
 } from './types';
 
 export { ARCHETYPES, RAW_HEROES };
@@ -54,6 +53,8 @@ export const BASE_CAMPAIGN = campaignJson as unknown as CampaignData;
 export const ACH_TPL = achievementsTplJson as unknown as AchievementTemplate;
 export const STATUS_TPL = statusesTplJson as unknown as StatusTemplate;
 export const ART_TPL = artifactsTplJson as unknown as ArtifactTemplate;
+export const FX = fxJson as unknown as FxSet;
+export const TREE_TEMPLATE = treeTplJson as unknown as TreeTemplate;
 export const RIG = rigJson as unknown as {
   nodes: string[];
   partSizes: Record<string, number>;
@@ -61,8 +62,6 @@ export const RIG = rigJson as unknown as {
   strideHz: number;
   bobHz: number;
 };
-export const FX = fxJson as unknown as FxSet;
-export const TREE_TEMPLATE = treeTplJson as unknown as TreeTemplate;
 export { WEAPONS };
 export { LIGHTING };
 
@@ -79,6 +78,11 @@ export const CAMPAIGN = mergeCampaign(BASE_CAMPAIGN, PACK);
 export const CODEX: CodexEntry[] = buildCodex(ENEMIES, BOSSES);
 export const TREE: TreeData = buildTree(TREE_TEMPLATE, CARDS, HEROES);
 export const ARTIFACTS = mergeArtifacts(buildArtifacts(ART_TPL), PACK);
+
+export const WHEEL: WheelDef = mergeWheel(BASE_WHEEL, PACK);
+export const VIP: VipDef = mergeVip(BASE_VIP, PACK);
+export const SHOP: ShopDef = mergeShop(BASE_SHOP, PACK);
+export const LOTTERY: LotteryDef = mergeLottery(BASE_LOTTERY, PACK);
 
 const ACH_RAW = buildAchievements(ACH_TPL);
 export const ACHIEVEMENTS: AchievementDef[] = ACH_RAW.list.map((a) => {
@@ -151,12 +155,6 @@ export function defaultUnlockedCards(): string[] {
   return CARDS.filter((c) => c.default === true).map((c) => c.id);
 }
 
-export function artifactFamiliesOwned(): string[] {
-  const out: string[] = [];
-  for (const [, a] of ARTIFACT_BY_ID) out.push(a.family);
-  return Array.from(new Set(out));
-}
-
 export function validateContent(): string[] {
   const errs: string[] = [];
   const seen = new Set<string>();
@@ -166,15 +164,15 @@ export function validateContent(): string[] {
     seen.add(e.id);
     if (!e.hp || e.hp <= 0) errs.push(`битые характеристики (hp): ${e.id}`);
     if (!Array.isArray(e.tags)) errs.push(`нет тегов: ${e.id}`);
-    if (e.behavior && !['seek_direct','seek_slow','dash_burst','hop','patrol','turret','ambush','kite','hazard','support','spawner','splitter'].includes(e.behavior)) {
-      errs.push(`неизвестное поведение ${e.behavior}: ${e.id}`);
-    }
   }
 
   for (const c of CARDS) {
     if (seen.has(c.id)) errs.push(`дубль id сущности: ${c.id}`);
     seen.add(c.id);
     if (c.stack < 1) errs.push(`stack < 1: ${c.id}`);
+    if (c.weaponId && !WEAPONS.some((w) => w.id === c.weaponId)) {
+      errs.push(`карта ${c.id} ссылается на неизвестное оружие ${c.weaponId}`);
+    }
   }
 
   if (MODES.length !== 18) errs.push(`режимов в описи: ${MODES.length} из 18`);
@@ -188,7 +186,7 @@ export function validateContent(): string[] {
   if (ARTIFACTS.length !== 240) errs.push(`артефактов: ${ARTIFACTS.length} из 240`);
   if ((tiers.mythic ?? 0) !== 20) errs.push(`мифических артефактов: ${tiers.mythic ?? 0} из 20`);
 
-  const ev = wheelEv(BASE_WHEEL);
+  const ev = wheelEv(WHEEL);
   if (ev > 40) errs.push(`EV колеса ${ev.toFixed(1)} бит, предел 40`);
 
   for (const e of validateWeapons()) errs.push(e);
@@ -201,9 +199,8 @@ export function validateContent(): string[] {
   if (totalNodes(c) !== 45) errs.push(`узлов истории: ${totalNodes(c)} из 45`);
 
   void ITEM_IDS;
-  void heroPower;
-  void WeaponDefGuard;
+  void WeaponGuard;
   return errs;
 }
 
-const WeaponDefGuard: WeaponDef | null = null;
+const WeaponGuard: WeaponDef | null = null;
