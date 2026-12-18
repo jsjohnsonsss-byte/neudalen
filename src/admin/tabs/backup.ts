@@ -6,31 +6,55 @@ export interface BackupDeps {
   rerender(): void;
 }
 
+interface Res {
+  ok: boolean;
+  text: string;
+}
+
+interface View {
+  text: string;
+  res: Res | null;
+}
+
 function stamp(ms: number): string {
   if (!ms) return '—';
   return new Date(ms).toISOString().replace('T', ' ').slice(0, 16);
 }
 
+function sizeKb(bytes: number): string {
+  if (bytes <= 0) return '0 КБ';
+  const kb = bytes / 1024;
+  return kb >= 1024 ? `${(kb / 1024).toFixed(1)} МБ` : `${Math.round(kb)} КБ`;
+}
+
 export function tabBackup(deps: BackupDeps): HTMLElement {
   const wrap = el('div');
-  let text = '';
-  let result: { ok: boolean; text: string } | null = null;
+
+  const view: View = { text: '', res: null };
+  function currentRes(): Res | null {
+    return view.res;
+  }
+
+  function setRes(ok: boolean, text: string): void {
+    view.res = { ok, text };
+    deps.rerender();
+  }
 
   wrap.appendChild(
     note(
       'копия включает опись игрока и историю владения артефактами. импорт заменяет профиль целиком — не дополняет.'
     )
   );
-  wrap.appendChild(note('строка копии длинная: сохрани её в заметки или отправь себе в мессенджер.'));
+  wrap.appendChild(note('строку копии можно сохранить файлом: на телефоне это надёжнее, чем выделять текст.'));
 
   const area = el('textarea', 'admInput');
   area.rows = 8;
   area.style.fontSize = '10px';
   area.style.wordBreak = 'break-all';
-  area.placeholder = 'вставь сюда строку копии для импорта или нажми «Создать копию»';
-  area.value = text;
+  area.placeholder = 'нажми «Создать копию» или вставь строку для импорта';
+  area.value = view.text;
   area.addEventListener('input', () => {
-    text = area.value;
+    view.text = area.value;
   });
   wrap.appendChild(area);
 
@@ -40,92 +64,139 @@ export function tabBackup(deps: BackupDeps): HTMLElement {
   const make = el('button', 'admBtn primary', 'Создать копию');
   make.addEventListener('click', () => {
     try {
-      text = exportBackup(getRepo());
-      area.value = text;
-      const info = describeBackup(text);
-      result = {
-        ok: true,
-        text: info
-          ? `копия готова · ${stamp(info.exportedAt)} · событий ${info.provEvents} · ${Math.round(
-              info.bytes / 1024
-            )} КБ`
-          : 'копия готова',
-      };
+      view.text = exportBackup(getRepo());
+      area.value = view.text;
+      const info = describeBackup(view.text);
+      setRes(
+        true,
+        info
+          ? `копия готова · ${stamp(info.exportedAt)} · событий ${info.provEvents} · ${sizeKb(info.bytes)}`
+          : 'копия готова, но не проходит проверку — не сохраняй её'
+      );
     } catch (e) {
-      result = { ok: false, text: e instanceof Error ? e.message : 'не удалось создать копию' };
+      setRes(false, e instanceof Error ? e.message : 'не удалось создать копию');
     }
-    deps.rerender();
   });
   row.appendChild(make);
 
   const check = el('button', 'admBtn', 'Проверить');
   check.addEventListener('click', () => {
-    const info = describeBackup(text);
-    result = info
-      ? {
-          ok: true,
-          text: `копия годна · создана ${stamp(info.exportedAt)} · событий истории ${info.provEvents}`,
-        }
-      : { ok: false, text: 'это не копия или она повреждена' };
-    deps.rerender();
+    const info = describeBackup(view.text);
+    setRes(
+      info !== null,
+      info
+        ? `копия годна · создана ${stamp(info.exportedAt)} · событий истории ${info.provEvents} · ${sizeKb(
+            info.bytes
+          )}`
+        : 'это не копия или она повреждена'
+    );
   });
   row.appendChild(check);
 
-  const copy = el('button', 'admBtn', 'Скопировать');
-  copy.addEventListener('click', () => {
-    const nav = globalThis as unknown as {
-      navigator?: { clipboard?: { writeText?: (t: string) => Promise<void> } };
-    };
-    const clip = nav.navigator?.clipboard?.writeText;
-    if (!clip || !text) {
-      result = { ok: false, text: 'буфер обмена недоступен: выдели текст и скопируй вручную' };
-      deps.rerender();
+  const save = el('button', 'admBtn', 'Сохранить файлом');
+  save.addEventListener('click', () => {
+    if (!view.text.trim()) {
+      setRes(false, 'сначала создай копию');
       return;
     }
-    void clip
-      .call(nav.navigator?.clipboard, text)
-      .then(() => {
-        result = { ok: true, text: 'копия в буфере обмена' };
-        deps.rerender();
-      })
-      .catch(() => {
-        result = { ok: false, text: 'браузер не дал доступ к буферу' };
-        deps.rerender();
-      });
+    const info = describeBackup(view.text);
+    if (!info) {
+      setRes(false, 'копия не проходит проверку, файл не создан');
+      return;
+    }
+    const blob = new Blob([view.text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const d = new Date(info.exportedAt || Date.now());
+    const name = `neudalen-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
+      d.getDate()
+    ).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(
+      2,
+      '0'
+    )}.txt`;
+    a.href = url;
+    a.download = name;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setRes(true, `файл сохранён: ${name} · ${sizeKb(blob.size)}`);
   });
-  row.appendChild(copy);
+  row.appendChild(save);
+
+  const file = el('input', 'admInput');
+  file.type = 'file';
+  file.accept = 'text/plain';
+  file.style.display = 'none';
+  file.addEventListener('change', () => {
+    const f = file.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      view.text = text.trim();
+      area.value = view.text;
+      const info = describeBackup(view.text);
+      setRes(
+        info !== null,
+        info
+          ? `файл прочитан · копия от ${stamp(info.exportedAt)} · событий ${info.provEvents}`
+          : 'в файле не копия или она повреждена'
+      );
+    };
+    reader.onerror = () => setRes(false, 'файл не читается');
+    reader.readAsText(f);
+  });
+
+  const load = el('button', 'admBtn', 'Загрузить файл');
+  load.addEventListener('click', () => {
+    file.value = '';
+    file.click();
+  });
+  row.appendChild(load);
+  wrap.appendChild(file);
 
   const apply = el('button', 'admBtn bad', 'Импортировать');
   apply.addEventListener('click', () => {
-    if (!text.trim()) {
-      result = { ok: false, text: 'строка копии пустая' };
-      deps.rerender();
+    if (!view.text.trim()) {
+      setRes(false, 'строка копии пустая');
+      return;
+    }
+    const info = describeBackup(view.text);
+    if (!info) {
+      setRes(false, 'копия повреждена: импорт отменён, профиль не тронут');
       return;
     }
     try {
-      const info = importBackup(text, getRepo());
-      result = {
-        ok: true,
-        text: `профиль восстановлен · копия от ${stamp(info.exportedAt)} · событий истории ${info.provEvents}`,
-      };
+      const done = importBackup(view.text, getRepo());
+      setRes(
+        true,
+        `профиль восстановлен · копия от ${stamp(done.exportedAt)} · событий истории ${done.provEvents}`
+      );
     } catch (e) {
-      result = { ok: false, text: e instanceof Error ? e.message : 'импорт не прошёл' };
+      setRes(false, e instanceof Error ? e.message : 'импорт не прошёл');
     }
-    deps.rerender();
   });
   row.appendChild(apply);
 
   wrap.appendChild(row);
 
-  if (result) {
-    wrap.appendChild(el('div', result.ok ? 'admOk' : 'admBad', result.text));
+  const res = currentRes();
+  if (res !== null) {
+    wrap.appendChild(el('div', res.ok ? 'admOk' : 'admBad', res.text));
   }
 
   wrap.appendChild(el('div', 'admSect', 'что делать при сбое'));
   wrap.appendChild(note('1. создай копию сейчас — до любых правок.'));
-  wrap.appendChild(note('2. если профиль сломался, вставь последнюю копию и нажми «Импортировать».'));
-  wrap.appendChild(note('3. проверить копию можно кнопкой «Проверить» — она не меняет профиль.'));
-  wrap.appendChild(note('4. копия не переносит покупки в сторах: они привязаны к аккаунту площадки.'));
+  wrap.appendChild(note('2. сохрани файлом: строку в чате получатель может обрезать.'));
+  wrap.appendChild(note('3. если профиль сломался — загрузи файл, проверь, потом «Импортировать».'));
+  wrap.appendChild(note('4. «Проверить» не меняет профиль: кнопка безопасна.'));
+  wrap.appendChild(note('5. покупки в сторах копией не переносятся: они привязаны к аккаунту площадки.'));
+
+  wrap.appendChild(el('div', 'admSect', 'границы копии'));
+  wrap.appendChild(note('переносится: опись, валюты, инвентарь, заслуги, статусы, тракт, контур, история владения.'));
+  wrap.appendChild(note('не переносится: настройки оформления, калибровка спрайтов, лимиты колеса на сервере.'));
 
   return wrap;
 }
