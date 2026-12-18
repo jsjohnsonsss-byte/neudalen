@@ -50,26 +50,25 @@ function injectStyle(): void {
   .profBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .profBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
   .profBtn[disabled]{opacity:.35}
-  .profStage{position:relative;height:200px;flex:0 0 auto;overflow:hidden;
-    background:radial-gradient(90% 70% at 50% 0%, #122033 0%, rgba(6,8,13,0) 68%);
+  .profStage{position:relative;height:224px;flex:0 0 auto;overflow:hidden;
+    background:radial-gradient(80% 60% at 50% 0%, #0F1A2B 0%, rgba(6,8,13,0) 72%);
     border-bottom:1px solid var(--line-soft)}
   .profStage canvas{width:100%;height:100%;display:block}
-  .profMark{position:absolute;left:14px;top:12px;font-size:9px;letter-spacing:.18em;
+  .profMark{position:absolute;left:14px;top:10px;font-size:9px;letter-spacing:.18em;
     text-transform:uppercase;color:var(--txt-mute);pointer-events:none}
-  .profChips{display:flex;gap:6px;justify-content:flex-start;flex-wrap:wrap;
-    padding:8px 14px 0;flex:0 0 auto}
+  .profChips{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px 0;flex:0 0 auto}
   .profChip{font-size:10px;padding:4px 9px;border-radius:10px;
     border:1px solid var(--line-soft);background:rgba(12,17,25,.8);color:var(--txt-mute)}
   .profChip.act{color:var(--ok);border-color:rgba(70,240,144,.4)}
   .profSlots{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;flex:0 0 auto;
     border-bottom:1px solid var(--line-soft)}
   .profSlots::-webkit-scrollbar{height:0}
-  .profScroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px;display:grid;
-    gap:10px;align-content:start}
+  .profScroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px;
+    display:grid;gap:10px;align-content:start}
   .profSec{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
     display:flex;align-items:center;gap:10px;margin-top:4px}
   .profSec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
-  .profNote{font-size:11px;color:var(--txt-dim);line-height:1.5}
+  .profNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
   .profRow{display:flex;gap:10px;align-items:center;border:1px solid var(--line-soft);
     border-radius:14px;padding:10px 12px;background:linear-gradient(180deg,var(--bg-2),var(--bg-1))}
   .profRow .grow{flex:1;min-width:0}
@@ -84,10 +83,7 @@ function injectStyle(): void {
   document.head.appendChild(st);
 }
 
-export function mountProfile(
-  host: HTMLElement,
-  deps: ProfileDeps
-): { open(): void; close(): void } {
+export function mountProfile(host: HTMLElement, deps: ProfileDeps): { open(): void; close(): void } {
   injectStyle();
 
   const store = new CosmeticStore();
@@ -125,7 +121,7 @@ export function mountProfile(
     return t.length > 0 ? t.charAt(0).toUpperCase() : '·';
   }
 
-  function drawEmblem(
+  function emblem(
     g: CanvasRenderingContext2D,
     x: number,
     y: number,
@@ -134,16 +130,14 @@ export function mountProfile(
     color: string,
     active: boolean
   ): void {
-    g.globalAlpha = active ? 0.95 : 0.3;
+    g.globalAlpha = active ? 0.95 : 0.28;
     g.fillStyle = 'rgba(12,17,25,.92)';
     g.fillRect(x - size / 2, y - size / 2, size, size);
-
-    g.globalAlpha = active ? 0.9 : 0.28;
+    g.globalAlpha = active ? 0.9 : 0.26;
     g.strokeStyle = color;
     g.lineWidth = 1.4;
     g.strokeRect(x - size / 2 + 0.5, y - size / 2 + 0.5, size - 1, size - 1);
-
-    g.globalAlpha = active ? 1 : 0.35;
+    g.globalAlpha = active ? 1 : 0.34;
     g.fillStyle = color;
     g.font = `700 ${Math.round(size * 0.46)}px ui-monospace, monospace`;
     g.textAlign = 'center';
@@ -157,62 +151,72 @@ export function mountProfile(
     if (!g) return;
 
     const w = canvas.clientWidth || 320;
-    const h = canvas.clientHeight || 200;
-
+    const h = canvas.clientHeight || 224;
     g.clearRect(0, 0, w, h);
 
     const eq: Equipped = store.equipped();
     const show = store.showcase();
     const cx = w / 2;
-    const floorY = Math.round(h * 0.82);
-
-    const glow = g.createLinearGradient(0, 0, 0, h);
-    glow.addColorStop(0, 'rgba(70,240,144,.08)');
-    glow.addColorStop(1, 'rgba(6,8,13,0)');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, w, h);
-
-    // луч: узкий у потолка, широкий у подиума
-    const beamW0 = 18;
-    const beamW1 = Math.min(w * 0.34, 140);
-    const beam = g.createLinearGradient(0, 0, 0, floorY);
-    beam.addColorStop(0, 'rgba(232,238,246,.16)');
-    beam.addColorStop(0.75, 'rgba(232,238,246,.05)');
-    beam.addColorStop(1, 'rgba(232,238,246,0)');
-    g.fillStyle = beam;
-    g.beginPath();
-    g.moveTo(cx - beamW0 / 2, 0);
-    g.lineTo(cx + beamW0 / 2, 0);
-    g.lineTo(cx + beamW1, floorY);
-    g.lineTo(cx - beamW1, floorY);
-    g.closePath();
-    g.fill();
-
-    // подиум
-    g.strokeStyle = 'rgba(30,42,58,.95)';
-    g.lineWidth = 1;
-    g.beginPath();
-    g.ellipse(cx, floorY, Math.min(w * 0.3, 96), 16, 0, 0, Math.PI * 2);
-    g.stroke();
-    g.fillStyle = 'rgba(70,240,144,.06)';
-    g.beginPath();
-    g.ellipse(cx, floorY, Math.min(w * 0.24, 76), 12, 0, 0, Math.PI * 2);
-    g.fill();
+    const floorY = Math.round(h * 0.84);
 
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
 
-    // высота фигуры ≈ 62 юнита; бюджет 58% сцены, максимум 2.2×
-    const scale = Math.min(2.2, Math.max(1.2, (h * 0.58) / 62));
+    const figureScale = Math.min(2.1, Math.max(1.15, (h * 0.56) / 62));
+    const figureH = 62 * figureScale;
+    const figureW = 40 * figureScale;
+    const headY = floorY - figureH;
 
-    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 18, 0.8, 0.6, tMs, 1);
-    drawAura(g, equippedDef(eq, 'aura'), cx, floorY - 62, tMs, 1);
+    // 1. подложка
+    const base = g.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, 'rgba(70,240,144,.05)');
+    base.addColorStop(1, 'rgba(6,8,13,0)');
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
 
+    // 2. конус света — от верхнего края до пола, ширина у пола больше ширины фигуры
+    const topW = figureW * 0.72;
+    const bottomW = figureW * 1.55;
+    const beam = g.createLinearGradient(0, 0, 0, floorY);
+    beam.addColorStop(0, 'rgba(232,238,246,.20)');
+    beam.addColorStop(0.55, 'rgba(232,238,246,.10)');
+    beam.addColorStop(1, 'rgba(232,238,246,.02)');
+    g.fillStyle = beam;
+    g.beginPath();
+    g.moveTo(cx - topW / 2, 0);
+    g.lineTo(cx + topW / 2, 0);
+    g.lineTo(cx + bottomW / 2, floorY);
+    g.lineTo(cx - bottomW / 2, floorY);
+    g.closePath();
+    g.fill();
+
+    // 3. пятно на подиуме
+    const pool = g.createRadialGradient(cx, floorY, 4, cx, floorY, bottomW * 0.9);
+    pool.addColorStop(0, 'rgba(232,238,246,.12)');
+    pool.addColorStop(0.6, 'rgba(70,240,144,.05)');
+    pool.addColorStop(1, 'rgba(6,8,13,0)');
+    g.fillStyle = pool;
+    g.beginPath();
+    g.ellipse(cx, floorY, bottomW * 0.86, 16, 0, 0, Math.PI * 2);
+    g.fill();
+
+    // 4. обводка подиума
+    g.strokeStyle = 'rgba(30,42,58,.95)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.ellipse(cx, floorY, Math.min(w * 0.3, 96), 15, 0, 0, Math.PI * 2);
+    g.stroke();
+
+    // 5. косметика за спиной
+    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 12, 0.8, 0.6, tMs, 1);
+    drawAura(g, equippedDef(eq, 'aura'), cx, headY + figureH * 0.35, tMs, 1);
+
+    // 6. фигура — стопы строго на полу подиума
     if (hh) {
       drawRig(g, hh.rig, pal, {
         x: cx,
-        y: floorY - 14,
-        scale,
+        y: floorY - 2,
+        scale: figureScale,
         tMs,
         moving: false,
         alpha: 1,
@@ -220,41 +224,61 @@ export function mountProfile(
       });
     }
 
-    drawPet(g, equippedDef(eq, 'pet'), cx, floorY - 62, tMs, 1);
-    drawPose(g, equippedDef(eq, 'pose'), cx, floorY - 34, tMs);
+    // 7. световая вуаль поверх фигуры: читается как «свет падает сверху»
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    const wash = g.createRadialGradient(
+      cx,
+      headY + figureH * 0.18,
+      3,
+      cx,
+      headY + figureH * 0.24,
+      figureH * 0.92
+    );
+    wash.addColorStop(0, 'rgba(232,238,246,.16)');
+    wash.addColorStop(0.45, 'rgba(232,238,246,.05)');
+    wash.addColorStop(1, 'rgba(232,238,246,0)');
+    g.fillStyle = wash;
+    g.fillRect(cx - figureW, headY - 12, figureW * 2, figureH * 1.4);
+    g.restore();
 
+    // 8. питомец и поза
+    drawPet(g, equippedDef(eq, 'pet'), cx, headY + figureH * 0.3, tMs, 1);
+    drawPose(g, equippedDef(eq, 'pose'), cx, headY + figureH * 0.35, tMs);
+
+    // 9. плашка с ником под фигурой
     const plate = equippedDef(eq, 'nameplate');
     if (plate) {
       const color = colorOf(plate);
       g.globalAlpha = 0.95;
       g.fillStyle = color;
-      g.font = '600 11px ui-monospace, monospace';
+      g.font = '600 10px ui-monospace, monospace';
       g.textAlign = 'center';
       g.fillText(getRepo().state.player.nick, cx, floorY + 30);
       g.globalAlpha = 0.4;
       g.strokeStyle = color;
-      g.strokeRect(cx - 48, floorY + 19, 96, 16);
+      g.strokeRect(cx - 46, floorY + 20, 92, 15);
       g.globalAlpha = 1;
       g.textAlign = 'start';
     }
 
-    const step = 40;
+    // 10. витрина
+    const step = 38;
     const startX = cx - ((SHOWCASE_MAX - 1) * step) / 2;
-    const ey = h - 16;
-
+    const ey = h - 14;
     for (let i = 0; i < SHOWCASE_MAX; i++) {
       const s = show[i];
       const x = startX + i * step;
       if (!s || !s.id) {
-        drawEmblem(g, x, ey, 22, '·', '#1E2A3A', false);
+        emblem(g, x, ey, 22, '·', '#1E2A3A', false);
         continue;
       }
       if (s.kind === 'status') {
         const def = STATUS_BY_ID.get(s.id);
-        drawEmblem(g, x, ey, 22, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
+        emblem(g, x, ey, 22, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
       } else {
         const def = COSMETIC_BY_ID.get(s.id) ?? null;
-        drawEmblem(g, x, ey, 22, labelOf(def), colorOf(def), true);
+        emblem(g, x, ey, 22, labelOf(def), colorOf(def), true);
       }
     }
   }
@@ -292,7 +316,7 @@ export function mountProfile(
         <button class="profBtn bad" id="pickCancel">Отмена</button>
         ${statuses.length ? '<div class="profNote">статусы из заслуг</div>' : ''}
         ${statusList}
-        ${owned.length ? '<div class="profNote">купленная и найденная косметика</div>' : ''}
+        ${owned.length ? '<div class="profNote">косметика из описи</div>' : ''}
         ${cosList}
         ${statuses.length === 0 && owned.length === 0 ? '<div class="profNote">пока нечего показывать</div>' : ''}`;
     }
@@ -329,7 +353,7 @@ export function mountProfile(
       .join('');
 
     return `<div class="profSec">витрина · ${store.showcaseCount()} из ${SHOWCASE_MAX}</div>
-      <div class="profNote">три слота видят другие. больше трёх — уже свалка, поэтому лимит жёсткий.</div>
+      <div class="profNote">три слота видят другие. лимит жёсткий: больше — превращается в свалку.</div>
       ${rows}`;
   }
 
@@ -355,8 +379,9 @@ export function mountProfile(
 
     const slotBtns = SLOT_ORDER.map((s) => {
       const def = equippedDef(eq, s);
-      const mark = def ? '•' : '';
-      return `<button class="profBtn ${slot === s ? 'on' : ''}" data-slot="${s}">${SLOT_LABEL[s]}${mark}</button>`;
+      return `<button class="profBtn ${slot === s ? 'on' : ''}" data-slot="${s}">${SLOT_LABEL[s]}${
+        def ? ' •' : ''
+      }</button>`;
     }).join('');
 
     const list = pickIndex === null ? COSMETICS.filter((c) => c.slot === slot) : [];
@@ -367,9 +392,11 @@ export function mountProfile(
         return `<div class="profRow">
           <span class="sw" style="background:${colorOf(c)}"></span>
           <span class="grow">
-            <span class="rar">${RARITY_LABEL[c.rarity]}${c.maxSupply !== null ? ` · тираж ${c.maxSupply}` : ''}</span>
+            <span class="rar">${RARITY_LABEL[c.rarity]}${
+          c.maxSupply !== null ? ` · тираж ${c.maxSupply}` : ''
+        }</span>
             <span class="nm">${c.name}</span>
-            <span class="ds">${c.lore[0]}</span>
+            <span class="ds">${c.lore[0]}<br>${c.lore[1]}</span>
           </span>
           ${
             on
@@ -393,7 +420,7 @@ export function mountProfile(
         </div>
 
         <div class="profStage">
-          <div class="profMark">витрина носителя</div>
+          <div class="profMark">под светом</div>
           <canvas id="stage"></canvas>
         </div>
 
@@ -404,9 +431,9 @@ export function mountProfile(
           ${
             pickIndex === null
               ? `<div class="profSec">слот «${SLOT_LABEL[slot]}»</div>
-                 <div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
-                  hh ? hh.name : 'носитель'
-                }</div>`
+                 <div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${
+                  COSMETICS.length
+                } · ${hh ? hh.name : 'носитель'}</div>`
               : ''
           }
           ${showcaseHtml()}
