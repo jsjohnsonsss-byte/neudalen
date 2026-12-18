@@ -5,7 +5,9 @@ import {
   ACTIVE_BY_ID, BOSS_BY_ID, CARD_BY_ID, ENEMY_BY_ID, HERO_BY_ID,
   MODE_BY_ID, MODES, MUTATORS, CARDS, defaultHeroId,
 } from './content';
-import { WEAPON_BY_ID, weaponForHero, weaponForCard, resonance } from './weapons';
+import {
+  WEAPON_BY_ID, weaponForHero, weaponForCard, resonance, weaponRange,
+} from './weapons';
 import {
   AMP_TPL, ampChain, ampMul, ampOf, chestLoot, loadAmpLevels,
   type AmpLevels,
@@ -558,8 +560,8 @@ function weaponChainFlat(s: RunState, w: WeaponDef): number {
   return w.chain + ampChain(a.special) + res.chain;
 }
 
-function fireWeapon(s: RunState, w: WeaponDef, cooldownSlot: 'primary' | 'secondary'): void {
-  const range = s.player.stats.range * w.rangeMul;
+function fireWeapon(s: RunState, w: WeaponDef, slot: 'primary' | 'secondary'): void {
+  const range = weaponRange(s.player.stats.range, w);
   const res = resonance(w, s.artifactFamilies);
   const chain = weaponChainFlat(s, w);
   const totalTargets = Math.min(6, Math.max(1, w.targets + chain));
@@ -603,18 +605,16 @@ function fireWeapon(s: RunState, w: WeaponDef, cooldownSlot: 'primary' | 'second
     x: s.player.x,
     y: s.player.y,
     angle,
-    radius: w.anim.radius * (w.areaMul > 1 ? 1.15 : 1),
+    radius: Math.min(w.anim.radius, range * 0.7) * (w.kind === 'orbit' ? 1.2 : 1),
     thickness: w.anim.thickness * (res.active ? 1.2 : 1),
     durMs: w.anim.swingMs,
     born: s.t * 1000,
     targets: sorted.map((x) => ({ x: x.e.x, y: x.e.y })),
   });
 
-  if (s.strikes.length > MAX_STRIKES) {
-    s.strikes.splice(0, s.strikes.length - MAX_STRIKES);
-  }
+  if (s.strikes.length > MAX_STRIKES) s.strikes.splice(0, s.strikes.length - MAX_STRIKES);
 
-  if (cooldownSlot === 'primary') {
+  if (slot === 'primary') {
     s.weaponCd = 1 / Math.max(0.2, s.player.stats.rate * w.rateMul);
   } else {
     s.weapon2Cd = 1.4 / Math.max(0.2, s.player.stats.rate * w.rateMul);
@@ -867,4 +867,4 @@ export function snapshotHash(s: RunState): string {
   for (const e of s.enemies) { push(e.x); push(e.y); push(e.hp); }
   for (const b of s.bullets) { push(b.x); push(b.y); }
   return (h >>> 0).toString(16);
-    }
+}
