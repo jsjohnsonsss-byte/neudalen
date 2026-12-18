@@ -11,6 +11,7 @@ import {
   ACTIVE_BY_ID, CAMPAIGN, HEROES, MODE_BY_ID, MODES, TREE,
   defaultHeroId, defaultUnlockedCards, validateContent,
 } from '../sim/content';
+import { cardEffectLine, cardKind } from '../sim/cardText';
 import { equippedDef, type Equipped } from '../sim/cosmetics';
 import {
   seasonCurrency, seasonCurrencyName, seasonDaysLeft, seasonName, loadSeasonState,
@@ -95,6 +96,12 @@ function injectStyle(): void {
     background:linear-gradient(90deg,#25B96E,#46F090)}
   .ghostTrack b{position:absolute;top:-2px;width:3px;height:10px;background:var(--warn);border-radius:2px}
   .ghostLbl{margin-top:4px;font-size:10px;letter-spacing:.04em;color:var(--txt-mute)}
+  .pcTop{display:flex;gap:8px;align-items:baseline;justify-content:space-between}
+  .pcTop .n{font-size:14px}
+  .pcRar{font-size:8px;letter-spacing:.14em;text-transform:uppercase;color:var(--txt-mute)}
+  .pcEff{font-size:11px;color:var(--ok);line-height:1.5;background:rgba(70,240,144,.07);
+    border:1px solid rgba(70,240,144,.22);border-radius:10px;padding:7px 10px;margin-top:2px}
+  .pcTag{font-size:9px;letter-spacing:.06em;color:var(--txt-mute);margin-top:2px}
   `;
   document.head.appendChild(st);
 }
@@ -286,11 +293,6 @@ export function mountApp(root: HTMLElement): void {
     return repo.campaignGet();
   }
 
-  /**
-   * guardUntil — момент, ДО которого нажатия игнорируются.
-   * guardMs=0 → кнопки живые сразу (пауза, итоги, драфт).
-   * guardMs>0 → защита от «пролетающего» тапа при смене экрана (хаб).
-   */
   function setOverlay(kind: OverlayKind, html = '', guardMs = 0): void {
     overlayKind = kind;
     guardUntil = performance.now() + Math.max(0, guardMs);
@@ -609,7 +611,6 @@ export function mountApp(root: HTMLElement): void {
     const seaLeft = seasonDaysLeft(loadSeasonState());
     const me = repo.state.player;
     const hero = heroById(heroId);
-    const heroName = hero ? hero.name : 'носитель';
 
     setOverlay(
       'hub',
@@ -632,7 +633,7 @@ export function mountApp(root: HTMLElement): void {
         <div class="head">разделы</div>
         <div class="nav">
           <button class="tile" id="openModes"><b>▷</b><span>срезы</span><em>${MODES.length} режимов</em></button>
-          <button class="tile" id="openHeroes"><b>☗</b><span>носитель</span><em>${heroName}</em></button>
+          <button class="tile" id="openHeroes"><b>☗</b><span>носитель</span><em>${hero ? hero.name : '—'}</em></button>
           <button class="tile" id="openTree"><b>◈</b><span>тракт</span><em>${nodes.length} узлов</em></button>
           <button class="tile" id="openEco"><b>⌬</b><span>оборот</span><em>${w.bits} бит</em></button>
           <button class="tile" id="openAch"><b>✦</b><span>заслуги</span><em>${achieved.length} взято</em></button>
@@ -706,7 +707,7 @@ export function mountApp(root: HTMLElement): void {
         <button class="btn primary" id="resume">продолжить</button>
         <button class="btn ghost" id="muteRow">${isMuted() ? 'звук: выключен' : 'звук: включён'}</button>
         <button class="btn bad" id="leave">выйти в хаб</button>
-        <div class="sheetSub">выход прерывает срез. вынесенное раньше остаётся в описи.</div>
+        <div class="sheetSub">выход обрывает срез. то, что вынесено раньше, остаётся в описи.</div>
       </div></div>`,
       0
     );
@@ -730,32 +731,58 @@ export function mountApp(root: HTMLElement): void {
   }
 
   function showDraft(s: RunState): void {
-    if (!s.offers) return;
+    if (!s.offers || s.offers.length === 0) {
+      setOverlay('none');
+      return;
+    }
+
     const cards = s.offers
-      .map(
-        (c, i) => `<button class="pickCard ${c.rarity}" data-i="${i}">
-          <div class="n">${c.name}</div><div class="d">${c.desc}</div></button>`
-      )
+      .map((c, i) => {
+        const effect = cardEffectLine(c);
+        const kind = cardKind(c);
+        const tags = c.tags.length > 0 ? c.tags.slice(0, 3).join(' · ') : 'без тегов';
+        return `<button class="pickCard ${c.rarity}" data-i="${i}">
+          <div class="pcTop"><div class="n">${c.name}</div><div class="pcRar">${c.rarity}</div></div>
+          <div class="d">${c.desc}</div>
+          <div class="pcEff">${effect}</div>
+          <div class="pcTag">${kind} · ${tags}</div>
+        </button>`;
+      })
       .join('');
+
     setOverlay(
       'draft',
       `<div class="sheetWrap"><div class="sheet">
         <div class="sheetT">выбери запись</div>
-        <div class="sheetSub">слой ${s.level} · рероллов ${s.rerollsLeft}</div>
+        <div class="sheetSub">слой ${s.level} · рероллов ${s.rerollsLeft} · взять можно одну</div>
         <div class="divider"></div>
         ${cards}
-        <button class="btn ghost" id="reroll">сменить предложение</button>
+        <button class="btn ghost" id="reroll" ${
+          s.rerollsLeft > 0 ? '' : 'disabled'
+        }>${s.rerollsLeft > 0 ? 'сменить предложение' : 'рероллов нет'}</button>
       </div></div>`,
       0
     );
+
     overlay!.querySelectorAll<HTMLButtonElement>('[data-i]').forEach((btn) => {
       btn.addEventListener('click', () => {
         pickCard(s, Number(btn.dataset.i ?? '0'));
         setOverlay('none');
       });
     });
-    overlay!.querySelector<HTMLButtonElement>('#reroll')?.addEventListener('click', () => {
-      rerollOffers(s);
+
+    const rerollBtn = overlay!.querySelector<HTMLButtonElement>('#reroll');
+    rerollBtn?.addEventListener('click', () => {
+      if (s.rerollsLeft <= 0) {
+        rerollBtn.disabled = true;
+        rerollBtn.textContent = 'рероллов нет';
+        return;
+      }
+      const ok = rerollOffers(s);
+      if (!ok || !s.offers || s.offers.length === 0) {
+        setOverlay('none');
+        return;
+      }
       showDraft(s);
     });
   }
@@ -1114,4 +1141,4 @@ export function mountApp(root: HTMLElement): void {
 
   showHub();
   requestAnimationFrame(frame);
-        }
+}
