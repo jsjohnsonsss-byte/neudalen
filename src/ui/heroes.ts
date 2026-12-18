@@ -2,6 +2,7 @@ import { ACTIVES, HEROES, PALETTES } from '../sim/content';
 import {
   weaponForHero, weaponGlyph, weaponKindLabel, weaponRange, WEAPONS,
 } from '../sim/weapons';
+import { describeEffect, effectFor } from '../sim/weaponEffects';
 import { spriteFor } from '../render/sprites';
 import { drawRig } from '../render/rig';
 import { getRepo } from '../store';
@@ -43,10 +44,11 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'herS';
   st.textContent = `
-  .herRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
+  .herRoot{position:absolute;inset:0;z-index:19;background:transparent;color:var(--txt);
     font-family:var(--font-ui);display:flex;flex-direction:column}
   .herTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
-    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto;
+    background:linear-gradient(180deg,rgba(11,17,25,.9),transparent)}
   .herTop .grow{flex:1;min-width:0}
   .herTop .ttl{font-size:16px;letter-spacing:.14em}
   .herTop .sub{font-size:10px;color:var(--txt-mute)}
@@ -84,6 +86,8 @@ function injectStyle(): void {
   .herAb{padding:8px 10px;border-radius:10px;background:rgba(12,17,25,.6);
     border:1px solid var(--line-soft);font-size:11px;color:var(--txt-dim);line-height:1.5}
   .herAb b{color:var(--txt);font-weight:600}
+  .herAb.eff{border-color:rgba(108,140,255,.35);background:rgba(108,140,255,.07)}
+  .herAb.eff b{color:var(--combo)}
   .herTags{display:flex;gap:6px;flex-wrap:wrap}
   .herTag{font-size:9px;letter-spacing:.06em;padding:3px 8px;border-radius:8px;
     border:1px solid var(--line-soft);color:var(--txt-mute)}
@@ -143,6 +147,8 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
         const act = ACTIVES.find((a) => a.id === hh.activeId);
         const wp = weaponForHero(hh);
         const reach = weaponRange(hh.stats.range, wp);
+        const eff = effectFor(wp);
+        const effectLine = describeEffect(wp);
 
         const stats = ROWS.map(
           ([k, label]) =>
@@ -169,9 +175,13 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
               <div class="nm">оружие: ${wp.name}</div>
               <div class="ds">${weaponKindLabel(wp.kind)} · дальность ${reach} · урон ×${wp.dmgMul.toFixed(
           2
-        )} · частота ×${wp.rateMul.toFixed(2)} · целей ${wp.targets}${wp.chain > 0 ? ` · цепь ${wp.chain}` : ''}</div>
+        )} · частота ×${wp.rateMul.toFixed(2)} · целей ${wp.targets}${
+          wp.chain > 0 ? ` · цепь ${wp.chain}` : ''
+        }</div>
             </div>
           </div>
+
+          <div class="herAb eff"><b>эффект ${eff.label}:</b> ${effectLine.replace(/^.*?— /, '')}</div>
 
           <div class="herLore">${hh.lore[0]}<br>${hh.lore[1]}</div>
           <div class="herGrid">${stats}</div>
@@ -200,7 +210,7 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
           <button class="herBtn bad" id="herClose">Назад</button>
         </div>
         <div class="herScroll">
-          <div class="herNote">у каждого носителя своё оружие: дуга, выпад, луч, орбита, цепь или залп. оружие определяет дальность, число целей и поведение удара — сила оружия одинаковая, меняется форма.</div>
+          <div class="herNote">у каждого носителя своё оружие и свой эффект: кровотечение, пробитие, разгон, круговой удар, перескок или метка. сила одинаковая, меняется форма.</div>
           ${cards || '<div class="herNote">носителей нет</div>'}
           ${locked > 0 ? `<div class="herNote">ещё ${locked} закрыто: узлы тракта, заслуги и сезон.</div>` : ''}
         </div>
