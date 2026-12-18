@@ -1,5 +1,8 @@
-import { ACTIVES, HEROES, PACK, PALETTES } from '../sim/content';
-import { getSprite } from '../render/sprites';
+import { ACTIVES, HEROES, PALETTES } from '../sim/content';
+import {
+  weaponForHero, weaponGlyph, weaponKindLabel, weaponRange, WEAPONS,
+} from '../sim/weapons';
+import { spriteFor } from '../render/sprites';
 import { drawRig } from '../render/rig';
 import { getRepo } from '../store';
 import type { HeroDef, PaletteDef } from '../sim/types';
@@ -10,12 +13,12 @@ export interface HeroesDeps {
   onClose(): void;
 }
 
-const STAT_ROWS: [keyof HeroDef['stats'], string][] = [
+const ROWS: [keyof HeroDef['stats'], string][] = [
   ['hp', 'оболочка'],
   ['speed', 'ход'],
   ['dmg', 'урон'],
   ['rate', 'частота'],
-  ['range', 'радиус'],
+  ['range', 'дальность'],
   ['crit', 'разрыв'],
   ['armor', 'броня'],
   ['regen', 'восстановление'],
@@ -28,11 +31,11 @@ function paletteOf(id: string): PaletteDef {
   return PALETTES.find((p) => p.id === id) ?? FALLBACK;
 }
 
-function spriteFor(id: string): HTMLImageElement | null {
-  const mode = PACK?.spriteMode?.[id];
-  const url = PACK?.sprites?.[id];
-  if (mode !== 'uploaded' || !url) return null;
-  return getSprite(url);
+function fmt(key: keyof HeroDef['stats'], v: number): string {
+  if (key === 'rate') return `${v.toFixed(2)}`;
+  if (key === 'crit' || key === 'armor') return `${Math.round(v * 100)}%`;
+  if (key === 'area') return `×${v.toFixed(2)}`;
+  return String(Math.round(v));
 }
 
 function injectStyle(): void {
@@ -43,12 +46,11 @@ function injectStyle(): void {
   .herRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
     font-family:var(--font-ui);display:flex;flex-direction:column}
   .herTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
-    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;
-    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent);flex:0 0 auto}
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
   .herTop .grow{flex:1;min-width:0}
   .herTop .ttl{font-size:16px;letter-spacing:.14em}
-  .herTop .sub{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
-  .herBtn{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
+  .herTop .sub{font-size:10px;color:var(--txt-mute)}
+  .herBtn{min-height:38px;padding:0 13px;border-radius:12px;border:1px solid var(--line);
     background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
     font-family:inherit;font-size:12px}
   .herBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
@@ -64,15 +66,21 @@ function injectStyle(): void {
     background:radial-gradient(90% 70% at 50% 20%, #16233A 0%, #0C1119 70%);
     border:1px solid var(--line)}
   .herPrev canvas{width:64px;height:64px;display:block}
-  .herHeadText{flex:1;min-width:0}
-  .herHeadText .nm{font-size:15px}
-  .herHeadText .ar{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
+  .herH{flex:1;min-width:0}
+  .herH .nm{font-size:15px}
+  .herH .ar{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
+  .herW{display:flex;gap:8px;align-items:center;border:1px solid rgba(70,240,144,.25);
+    background:rgba(70,240,144,.05);border-radius:12px;padding:8px 10px}
+  .herW .gl{font-size:18px;color:var(--ok);line-height:1}
+  .herW .grow{flex:1;min-width:0}
+  .herW .nm{font-size:13px}
+  .herW .ds{font-size:10px;color:var(--txt-mute);line-height:1.4}
   .herLore{font-size:11px;color:var(--txt-dim);line-height:1.55}
   .herGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .herStat{padding:6px 8px;border-radius:10px;background:rgba(12,17,25,.6);
+  .herSt{padding:6px 8px;border-radius:10px;background:rgba(12,17,25,.6);
     border:1px solid var(--line-soft)}
-  .herStat .k{font-size:9px;color:var(--txt-mute);letter-spacing:.05em}
-  .herStat .v{font-size:13px;color:var(--ok)}
+  .herSt .k{font-size:9px;color:var(--txt-mute);letter-spacing:.05em}
+  .herSt .v{font-size:13px;color:var(--ok)}
   .herAb{padding:8px 10px;border-radius:10px;background:rgba(12,17,25,.6);
     border:1px solid var(--line-soft);font-size:11px;color:var(--txt-dim);line-height:1.5}
   .herAb b{color:var(--txt);font-weight:600}
@@ -87,13 +95,6 @@ function injectStyle(): void {
 function available(): HeroDef[] {
   const own = getRepo().state.prog.heroes ?? [];
   return HEROES.filter((hh) => hh.unlock.type === 'default' || own.includes(hh.id));
-}
-
-function fmt(key: keyof HeroDef['stats'], v: number): string {
-  if (key === 'rate') return `${v.toFixed(2)}`;
-  if (key === 'crit' || key === 'armor') return `${Math.round(v * 100)}%`;
-  if (key === 'area') return `×${v.toFixed(2)}`;
-  return String(Math.round(v));
 }
 
 function paintHero(canvas: HTMLCanvasElement, hh: HeroDef, tMs: number): void {
@@ -135,21 +136,23 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
   function render(): void {
     const list = available();
     const locked = HEROES.length - list.length;
-    const chosen = list.find((hh) => hh.id === current) ?? list[0] ?? null;
 
     const cards = list
       .map((hh) => {
-        const on = chosen !== null && current === hh.id;
+        const on = current === hh.id;
         const act = ACTIVES.find((a) => a.id === hh.activeId);
-        const stats = STAT_ROWS.map(
+        const wp = weaponForHero(hh);
+        const reach = weaponRange(hh.stats.range, wp);
+
+        const stats = ROWS.map(
           ([k, label]) =>
-            `<div class="herStat"><div class="k">${label}</div><div class="v">${fmt(k, hh.stats[k])}</div></div>`
+            `<div class="herSt"><div class="k">${label}</div><div class="v">${fmt(k, hh.stats[k])}</div></div>`
         ).join('');
 
         return `<div class="herCard ${on ? 'on' : ''}">
           <div class="herHead">
             <div class="herPrev"><canvas data-av="${hh.id}"></canvas></div>
-            <div class="herHeadText">
+            <div class="herH">
               <div class="nm">${hh.name}</div>
               <div class="ar">${hh.archetype} · ${hh.rarity}</div>
             </div>
@@ -160,22 +163,28 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
             }
           </div>
 
-          <div class="herLore">${hh.lore[0]}<br>${hh.lore[1]}</div>
+          <div class="herW">
+            <div class="gl">${weaponGlyph(wp)}</div>
+            <div class="grow">
+              <div class="nm">оружие: ${wp.name}</div>
+              <div class="ds">${weaponKindLabel(wp.kind)} · дальность ${reach} · урон ×${wp.dmgMul.toFixed(
+          2
+        )} · частота ×${wp.rateMul.toFixed(2)} · целей ${wp.targets}${wp.chain > 0 ? ` · цепь ${wp.chain}` : ''}</div>
+            </div>
+          </div>
 
+          <div class="herLore">${hh.lore[0]}<br>${hh.lore[1]}</div>
           <div class="herGrid">${stats}</div>
 
-          <div class="herAb"><b>пассив «${hh.passive.id}»:</b> ${hh.passive.note}</div>
+          <div class="herAb"><b>пассив:</b> ${hh.passive.note}</div>
           <div class="herAb"><b>приём «${act ? act.name : '—'}»:</b> ${
             act ? act.note : 'нет активного приёма'
           }${act ? ` · перезарядка ${act.cooldownSec} с, держится ${act.durationSec} с` : ''}</div>
 
           <div class="herTags">
             <span class="herTag">палитра ${hh.rig.palette}</span>
-            <span class="herTag">голова ${hh.rig.head}</span>
-            <span class="herTag">торс ${hh.rig.torso}</span>
-            <span class="herTag">ядро ${hh.rig.core}</span>
-            <span class="herTag">${hh.rig.cape ? 'с плащом' : 'без плаща'}</span>
             <span class="herTag">${spriteFor(hh.id) ? 'спрайт загружен' : 'рисуется ригом'}</span>
+            <span class="herTag">${wp.resonanceTags.join(' · ')}</span>
           </div>
         </div>`;
       })
@@ -186,18 +195,14 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
         <div class="herTop">
           <div class="grow">
             <div class="ttl">Носители</div>
-            <div class="sub">${list.length} из ${HEROES.length} · закрыто ${locked}</div>
+            <div class="sub">${list.length} из ${HEROES.length} · закрыто ${locked} · оружий ${WEAPONS.length}</div>
           </div>
           <button class="herBtn bad" id="herClose">Назад</button>
         </div>
         <div class="herScroll">
-          <div class="herNote">носитель — это статы, пассив и один приём. бюджет у всех одинаковый: разница в том, куда сдвинуты характеристики, а не насколько их больше. силу за деньги не даём.</div>
+          <div class="herNote">у каждого носителя своё оружие: дуга, выпад, луч, орбита, цепь или залп. оружие определяет дальность, число целей и поведение удара — сила оружия одинаковая, меняется форма.</div>
           ${cards || '<div class="herNote">носителей нет</div>'}
-          ${
-            locked > 0
-              ? `<div class="herNote">ещё ${locked} закрыто: открываются узлами тракта, заслугами и сезонными событиями.</div>`
-              : ''
-          }
+          ${locked > 0 ? `<div class="herNote">ещё ${locked} закрыто: узлы тракта, заслуги и сезон.</div>` : ''}
         </div>
       </div>`;
 
