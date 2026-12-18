@@ -34,11 +34,12 @@ import { tabTuning } from './tabs/tuning';
 import { tabTheme } from './tabs/theme';
 import { tabBackup } from './tabs/backup';
 import { tabCalib } from './tabs/calib';
+import { tabSynergy } from './tabs/synergy';
 import type { LightParams, LightingSet } from '../sim/types';
 
 type Tab =
-  | 'about' | 'players' | 'assets' | 'calib' | 'theme' | 'weapons' | 'amps' | 'tuning'
-  | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
+  | 'about' | 'players' | 'assets' | 'calib' | 'theme' | 'weapons' | 'amps'
+  | 'tuning' | 'synergy' | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
   | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'backup' | 'content';
 
 export function mountAdmin(
@@ -132,6 +133,7 @@ export function mountAdmin(
       ['weapons', 'Оружие'],
       ['amps', 'Усилители'],
       ['tuning', 'Баланс'],
+      ['synergy', 'Синергии'],
       ['light', 'Свет'],
       ['fxlight', 'Взаимодействие'],
       ['stage', 'Позиция'],
@@ -164,6 +166,7 @@ export function mountAdmin(
     else if (tab === 'weapons') body.appendChild(tabWeapons());
     else if (tab === 'amps') body.appendChild(tabAmps());
     else if (tab === 'tuning') body.appendChild(tabTuning({ rerender: render }));
+    else if (tab === 'synergy') body.appendChild(tabSynergy({ rerender: render }));
     else if (tab === 'light') body.appendChild(tabLight());
     else if (tab === 'fxlight') body.appendChild(tabFxLight());
     else if (tab === 'stage') body.appendChild(tabStage());
@@ -185,7 +188,9 @@ export function mountAdmin(
     w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены, описи, текстов или оформления.'));
     w.appendChild(note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
     for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note('игроки — выдача и компенсации. спрайты и калибровка — картинки. баланс — цены и веса. копия — сохранение и перенос.'));
+    w.appendChild(
+      note('игроки — выдача и компенсации. спрайты и калибровка — картинки. баланс и синергии — числа и связки. копия — сохранение и перенос.')
+    );
     return w;
   }
 
@@ -410,7 +415,11 @@ export function mountAdmin(
     w.appendChild(canvas);
     scenePaint(canvas);
 
-    const groupBtn = el('button', `admBtn ${groupEdit ? 'primary' : ''}`, groupEdit ? 'правки: группа героя' : 'правки: только элемент');
+    const groupBtn = el(
+      'button',
+      `admBtn ${groupEdit ? 'primary' : ''}`,
+      groupEdit ? 'правки: группа героя' : 'правки: только элемент'
+    );
     groupBtn.addEventListener('click', () => {
       groupEdit = !groupEdit;
       render();
@@ -456,7 +465,13 @@ export function mountAdmin(
       head.appendChild(down);
 
       box.appendChild(head);
-      box.appendChild(note(`слой ${item.layer} · x ${item.x.toFixed(2)} · y ${item.y.toFixed(2)} · z ${item.z.toFixed(2)} · ×${item.scale.toFixed(2)}${heroGroup ? ' · группа героя' : ''}`));
+      box.appendChild(
+        note(
+          `слой ${item.layer} · x ${item.x.toFixed(2)} · y ${item.y.toFixed(2)} · z ${item.z.toFixed(
+            2
+          )} · ×${item.scale.toFixed(2)}${heroGroup ? ' · группа героя' : ''}`
+        )
+      );
 
       if (sceneSelected === id) {
         const patch = (p: Partial<SceneElement>): void => {
@@ -512,7 +527,9 @@ export function mountAdmin(
     const pick = el('div', 'admBar');
     pick.style.position = 'static';
     const sel = el('select', 'admInput');
-    const uniq = Array.from(new Set([...Object.keys(LORE_BASE), ...Object.keys(local), ...HEROES.map((h) => h.id)])).sort();
+    const uniq = Array.from(
+      new Set([...Object.keys(LORE_BASE), ...Object.keys(local), ...HEROES.map((h) => h.id)])
+    ).sort();
     for (const id of uniq.slice(0, 400)) {
       const opt = el('option', '', id);
       opt.value = id;
@@ -707,10 +724,14 @@ export function mountAdmin(
     let st = loadSeasonState();
 
     const stamp = new Date(st.startedAt);
-    const iso = `${stamp.getUTCFullYear()}-${String(stamp.getUTCMonth() + 1).padStart(2, '0')}-${String(stamp.getUTCDate()).padStart(2, '0')}`;
+    const iso = `${stamp.getUTCFullYear()}-${String(stamp.getUTCMonth() + 1).padStart(2, '0')}-${String(
+      stamp.getUTCDate()
+    ).padStart(2, '0')}`;
 
     w.appendChild(note('сезон назначается паком контента. здесь меняется старт, валюта и отметки.'));
-    w.appendChild(note(`сейчас: ${seasonName()} · старт ${iso} · осталось ${seasonDaysLeft(st)} дн. · валюта ${seasonCurrency()}`));
+    w.appendChild(
+      note(`сейчас: ${seasonName()} · старт ${iso} · осталось ${seasonDaysLeft(st)} дн. · валюта ${seasonCurrency()}`)
+    );
 
     w.appendChild(row('Дата старта', txtInput(iso, (v) => {
       const m = v.match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -765,7 +786,11 @@ export function mountAdmin(
     const errs = validateContent();
     w.appendChild(note(`проверка описи: ${errs.length === 0 ? 'без замечаний' : errs.length + ' замечаний'}`));
     for (const e of errs.slice(0, 20)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note(`носителей: ${HEROES.length} · режимов: ${MODES.length} · оружий: ${WEAPONS.length} · секторов колеса: ${WHEEL.slots.length}`));
+    w.appendChild(
+      note(
+        `носителей: ${HEROES.length} · режимов: ${MODES.length} · оружий: ${WEAPONS.length} · секторов колеса: ${WHEEL.slots.length}`
+      )
+    );
     return w;
   }
 
@@ -829,4 +854,4 @@ function injectStyle(): void {
   .admBad{font-size:11px;color:var(--bad);line-height:1.5}
   `;
   document.head.appendChild(st);
-}
+                  }
