@@ -1,4 +1,6 @@
 {
+  "id": "wheel_main",
+  "name": "Колесо",
   "dailyCap": 12,
   "freeSpins": 6,
   "adSpins": 6,
@@ -6,15 +8,15 @@
   "pitySlot": "jackpot",
   "pityAfter": 200,
   "slots": [
-    { "id": "bits_s", "weight": 6000, "type": "bits", "amount": 60, "hours": 0, "evBits": 18 },
-    { "id": "bits_m", "weight": 1400, "type": "bits", "amount": 220, "hours": 0, "evBits": 46 },
-    { "id": "frag_1", "weight": 800, "type": "item", "amount": 1, "itemId": "frag_common", "hours": 0, "evBits": 12 },
-    { "id": "frag_2", "weight": 700, "type": "item", "amount": 2, "itemId": "frag_common", "hours": 0, "evBits": 24 },
-    { "id": "cos_common", "weight": 500, "type": "item", "amount": 1, "itemId": "cos_trail_ember", "hours": 0, "evBits": 35 },
-    { "id": "cos_uncommon", "weight": 250, "type": "item", "amount": 1, "itemId": "art_warden_veil", "hours": 0, "evBits": 60 },
-    { "id": "vip_2h", "weight": 160, "type": "vip", "amount": 1, "hours": 2, "evBits": 40 },
-    { "id": "key_1", "weight": 100, "type": "keys", "amount": 1, "hours": 0, "evBits": 35 },
-    { "id": "cos_rare", "weight": 40, "type": "item", "amount": 1, "itemId": "art_rust_water", "hours": 0, "evBits": 90 },
-    { "id": "jackpot", "weight": 50, "type": "keys", "amount": 25, "hours": 0, "evBits": 875 }
+    { "id": "bits_s", "weight": 6000, "type": "bits", "amount": 60, "itemId": "", "hours": 0, "evBits": 18, "label": "60 бит" },
+    { "id": "bits_m", "weight": 1400, "type": "bits", "amount": 220, "itemId": "", "hours": 0, "evBits": 46, "label": "220 бит" },
+    { "id": "frag_1", "weight": 800, "type": "item", "amount": 0, "itemId": "frag_common", "hours": 0, "evBits": 12, "label": "фрагмент" },
+    { "id": "frag_2", "weight": 700, "type": "item", "amount": 0, "itemId": "cos_trail_ember", "hours": 0, "evBits": 24, "label": "след" },
+    { "id": "cos_common", "weight": 500, "type": "item", "amount": 0, "itemId": "cos_filter_scan", "hours": 0, "evBits": 35, "label": "плёнка" },
+    { "id": "cos_uncommon", "weight": 250, "type": "item", "amount": 0, "itemId": "cos_spawnfx_fade", "hours": 0, "evBits": 60, "label": "появление" },
+    { "id": "vip_2h", "weight": 160, "type": "vip", "amount": 0, "itemId": "", "hours": 2, "evBits": 40, "label": "допуск 2 ч" },
+    { "id": "key_1", "weight": 100, "type": "keys", "amount": 1, "itemId": "", "hours": 0, "evBits": 35, "label": "ключ" },
+    { "id": "cos_rare", "weight": 40, "type": "item", "amount": 0, "itemId": "cos_plate_glow", "hours": 0, "evBits": 90, "label": "плашка" },
+    { "id": "jackpot", "weight": 50, "type": "keys", "amount": 25, "itemId": "", "hours": 0, "evBits": 875, "label": "25 ключей" }
   ]
 }
