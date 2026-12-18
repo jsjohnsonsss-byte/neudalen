@@ -2,11 +2,12 @@ import type { RunState } from '../sim/run';
 import { ENEMY_BY_ID, HEROES, FX, PALETTES, MODE_BY_ID } from '../sim/content';
 import { reskinColor } from '../sim/seasonRuntime';
 import { weaponForHero, weaponRange, weaponGlyph } from '../sim/weapons';
-import { effectFor, MARK_BONUS } from '../sim/weaponEffects';
+import { effectFor } from '../sim/weaponEffects';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
 import { drawStrikes } from './weaponFx';
 import { spriteFor } from './sprites';
+import { drawCalibrated } from './spriteCalib';
 import type { VisualState } from './visual';
 import type { EnemyDef, HeroDef, PaletteDef } from '../sim/types';
 
@@ -119,6 +120,70 @@ function drawBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number): void
   ctx.fillRect(0, 0, w, h);
 }
 
+function drawMarkRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  leftMs: number,
+  nowMs: number
+): void {
+  const k = Math.min(1, leftMs / 2600);
+  ctx.save();
+  ctx.globalAlpha = 0.55 * k;
+  ctx.strokeStyle = '#6C8CFF';
+  ctx.lineWidth = 1.6;
+  const rr = radius * (1.5 + 0.25 * Math.sin(nowMs / 140));
+  ctx.beginPath();
+  ctx.arc(x, y, rr, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 0.35 * k;
+  ctx.beginPath();
+  ctx.arc(x, y, rr + 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBleedDrops(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  nowMs: number
+): void {
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = '#FF7A3D';
+  for (let i = 0; i < 3; i++) {
+    const t = (nowMs / 420 + i * 0.33) % 1;
+    const px = x + (i - 1) * 6;
+    const py = y + radius * 0.5 + t * 14;
+    ctx.beginPath();
+    ctx.arc(px, py, 1.8 * (1 - t), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRampRing(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  stacks: number,
+  step: number
+): void {
+  const k = Math.min(1.2, stacks * step);
+  if (k < 0.02) return;
+  ctx.save();
+  ctx.globalAlpha = 0.35 + 0.2 * k;
+  ctx.strokeStyle = '#6C8CFF';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y - 8, 28 + k * 6, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function draw(
   ctx: CanvasRenderingContext2D,
   s: RunState | null,
@@ -197,26 +262,29 @@ export function draw(
     const age = s.t * 1000 - e.bornMs;
     const fx = fxFor(def);
     const progress = Math.min(1, age / Math.max(1, fx.durMs));
+    const alpha = Math.max(0.15, progress);
 
     const img = spriteFor(def.id);
     if (img) {
       const size = def.radius * 4;
-      ctx.globalAlpha = Math.max(0.15, progress);
-      ctx.drawImage(img, e.x - size / 2, e.y - size * 0.75, size, size);
-      ctx.globalAlpha = 1;
+      drawCalibrated(ctx, img, def.id, e.x, e.y, size, alpha);
     } else {
       const scaleK = 0.55 + 0.45 * progress;
-      ctx.globalAlpha = Math.max(0.15, progress);
+      ctx.globalAlpha = alpha;
       ctx.strokeStyle = col;
       ctx.lineWidth = e.isBoss ? 4 : 2;
       drawPoly(ctx, e.x, e.y, def.radius * scaleK, def.form.symmetry, def.form.jitter, e.uid, def.form.spin, nowMs);
       ctx.stroke();
+
       if (def.form.spikes > 0) {
         for (let i = 0; i < def.form.spikes; i++) {
           const a = (i / def.form.spikes) * Math.PI * 2 + (def.form.spin * nowMs) / 1000;
           ctx.beginPath();
           ctx.moveTo(e.x + Math.cos(a) * def.radius * scaleK, e.y + Math.sin(a) * def.radius * scaleK);
-          ctx.lineTo(e.x + Math.cos(a) * def.radius * 1.45 * scaleK, e.y + Math.sin(a) * def.radius * 1.45 * scaleK);
+          ctx.lineTo(
+            e.x + Math.cos(a) * def.radius * 1.45 * scaleK,
+            e.y + Math.sin(a) * def.radius * 1.45 * scaleK
+          );
           ctx.stroke();
         }
       }
@@ -233,39 +301,8 @@ export function draw(
     ctx.globalAlpha = 1;
     if (progress < 1) drawSpawnFx(ctx, fx, e.x, e.y, def.radius * 1.6, progress, col);
 
-    // метка: пульсирующее кольцо
-    if (e.markedMs > 0) {
-      const k = Math.min(1, e.markedMs / 2600);
-      ctx.save();
-      ctx.globalAlpha = 0.55 * k;
-      ctx.strokeStyle = '#6C8CFF';
-      ctx.lineWidth = 1.6;
-      const rr = def.radius * (1.5 + 0.25 * Math.sin(nowMs / 140));
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, rr, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 0.35 * k;
-      ctx.beginPath();
-      ctx.arc(e.x, e.y, rr + 3, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // кровотечение: три капли под целью
-    if (e.status && e.status.burnMs > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = '#FF7A3D';
-      for (let i = 0; i < 3; i++) {
-        const t = (nowMs / 420 + i * 0.33) % 1;
-        const px = e.x + (i - 1) * 6;
-        const py = e.y + def.radius * 0.5 + t * 14;
-        ctx.beginPath();
-        ctx.arc(px, py, 1.8 * (1 - t), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
+    if (e.markedMs > 0) drawMarkRing(ctx, e.x, e.y, def.radius, e.markedMs, nowMs);
+    if (e.status && e.status.burnMs > 0) drawBleedDrops(ctx, e.x, e.y, def.radius, nowMs);
 
     const hpK = Math.max(0, e.hp / e.maxHp);
     const barW = e.isBoss ? 64 : 32;
@@ -288,18 +325,7 @@ export function draw(
   ctx.arc(s.player.x, s.player.y, reach, 0, Math.PI * 2);
   ctx.stroke();
 
-  // разгон: усиленное кольцо вокруг героя
-  if (s.ramp > 0.5) {
-    const k = Math.min(1.2, s.ramp * eff.value);
-    ctx.save();
-    ctx.globalAlpha = 0.35 + 0.2 * k;
-    ctx.strokeStyle = '#6C8CFF';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(s.player.x, s.player.y - 8, 28 + k * 6, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
+  if (s.ramp > 0.5) drawRampRing(ctx, s.player.x, s.player.y, s.ramp, eff.value);
 
   if (hero) {
     const pal = paletteOf(hero.rig.palette);
@@ -312,8 +338,7 @@ export function draw(
     ctx.stroke();
 
     if (img) {
-      const size = 72;
-      ctx.drawImage(img, s.player.x - size / 2, s.player.y - size * 0.8, size, size);
+      drawCalibrated(ctx, img, hero.id, s.player.x, s.player.y, 72, 1);
     } else {
       drawRig(ctx, hero.rig, pal, {
         x: s.player.x,
@@ -345,8 +370,6 @@ export function draw(
   if (visual) visual.draw(ctx, cam.scale);
 
   ctx.restore();
-
-  void MARK_BONUS;
 }
 
 export function drawChrome(
@@ -363,7 +386,7 @@ export function drawChrome(
   const mw = 84;
   const mh = Math.round((mw * s.arena.h) / s.arena.w);
   const mx = w - mw - pad;
-  const my = 52 + pad;
+  const my = 112 + pad;
 
   ctx.save();
   ctx.globalAlpha = 0.7;
