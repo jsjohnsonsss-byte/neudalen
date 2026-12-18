@@ -1,5 +1,6 @@
 import type { CardDef, ModOp, StatKey } from './types';
 import { cardFlavor, cardSecondLine } from './texts';
+import { synergyLine } from './synergy';
 
 const NAMES: Record<StatKey, string> = {
   hp: 'оболочка',
@@ -51,6 +52,10 @@ export function cardEffectLine(card: CardDef): string {
   return list.length > 0 ? list.join(' · ') : 'без изменения характеристик';
 }
 
+export function cardSynergyLine(card: CardDef): string {
+  return synergyLine(card);
+}
+
 export function cardKind(card: CardDef): string {
   if (card.ult) return 'ультимативная';
   if (card.cat === 'cursed') return 'рискованная';
@@ -65,6 +70,10 @@ export function cardFlavorLine(card: CardDef): string {
   return cardFlavor(card);
 }
 
-export function cardFullText(card: CardDef): { first: string; second: string } {
-  return { first: cardFlavorLine(card), second: cardSecondLine(card) };
+export function cardFullText(card: CardDef): { first: string; second: string; third: string } {
+  return {
+    first: cardFlavorLine(card),
+    second: cardSecondLine(card),
+    third: cardSynergyLine(card),
+  };
 }
