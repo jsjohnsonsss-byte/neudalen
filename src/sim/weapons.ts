@@ -1,5 +1,4 @@
 import raw from '../content/weapons.json';
-import { COSMETIC_EMPTY } from './cosmeticsGuard';
 import type { CardDef, HeroDef, WeaponDef, WeaponKind } from './types';
 
 const KEY = 'neudalen.weapons.v1';
@@ -22,10 +21,9 @@ export interface WeaponOverride {
   dmgMul?: number;
   rateMul?: number;
   rangeMul?: number;
-  areaMul?: number;
   targets?: number;
   chain?: number;
-  anim?: { color?: string; swingMs?: number; radius?: number; thickness?: number; trail?: boolean };
+  anim?: { color?: string; swingMs?: number; radius?: number; thickness?: number };
   lore?: [string, string];
 }
 
@@ -36,8 +34,7 @@ export function loadWeaponOverrides(): Record<string, WeaponOverride> {
     const s = store.getItem(KEY);
     if (!s) return {};
     const p = JSON.parse(s) as unknown;
-    if (!p || typeof p !== 'object') return {};
-    return p as Record<string, WeaponOverride>;
+    return p && typeof p === 'object' ? (p as Record<string, WeaponOverride>) : {};
   } catch {
     return {};
   }
@@ -59,7 +56,6 @@ function apply(o: WeaponOverride | undefined, base: WeaponDef): WeaponDef {
     dmgMul: typeof o.dmgMul === 'number' ? o.dmgMul : base.dmgMul,
     rateMul: typeof o.rateMul === 'number' ? o.rateMul : base.rateMul,
     rangeMul: typeof o.rangeMul === 'number' ? o.rangeMul : base.rangeMul,
-    areaMul: typeof o.areaMul === 'number' ? o.areaMul : base.areaMul,
     targets: typeof o.targets === 'number' ? o.targets : base.targets,
     chain: typeof o.chain === 'number' ? o.chain : base.chain,
     lore: o.lore ?? base.lore,
@@ -69,7 +65,6 @@ function apply(o: WeaponOverride | undefined, base: WeaponDef): WeaponDef {
       swingMs: typeof o.anim?.swingMs === 'number' ? o.anim.swingMs : base.anim.swingMs,
       radius: typeof o.anim?.radius === 'number' ? o.anim.radius : base.anim.radius,
       thickness: typeof o.anim?.thickness === 'number' ? o.anim.thickness : base.anim.thickness,
-      trail: typeof o.anim?.trail === 'boolean' ? o.anim.trail : base.anim.trail,
     },
   };
 }
@@ -83,16 +78,9 @@ export function weaponForArchetype(archetype: string): WeaponDef {
 }
 
 export function weaponForHero(hero: HeroDef | null): WeaponDef {
-  if (hero?.weaponId && WEAPON_BY_ID.has(hero.weaponId)) {
-    return WEAPON_BY_ID.get(hero.weaponId)!;
-  }
+  if (hero?.weaponId && WEAPON_BY_ID.has(hero.weaponId)) return WEAPON_BY_ID.get(hero.weaponId)!;
   if (!hero) return WEAPONS[0]!;
   return weaponForArchetype(hero.archetype);
-}
-
-export interface WeaponCardLink {
-  cardId: string;
-  weaponId: string;
 }
 
 export function weaponForCard(card: CardDef | null): WeaponDef | null {
@@ -107,19 +95,20 @@ export interface Resonance {
   note: string;
 }
 
-export function resonance(weapon: WeaponDef, artifactFamilies: string[]): Resonance {
-  const hit = weapon.resonanceTags.find((t) => artifactFamilies.includes(t));
+export function resonance(weapon: WeaponDef, families: string[]): Resonance {
+  const hit = weapon.resonanceTags.find((t) => families.includes(t));
   if (!hit) return { active: false, mul: 1, chain: 0, note: '' };
-  return {
-    active: true,
-    mul: 1.08,
-    chain: 1,
-    note: `резонанс с ${hit}`,
-  };
+  return { active: true, mul: 1.08, chain: 1, note: `резонанс · ${hit}` };
 }
 
-export function weaponRange(base: number, w: WeaponDef): number {
-  return base * w.rangeMul;
+/**
+ * Реальная дальность удара в юнитах арены.
+ * Базовая дальность носителя (240) масштабируется до 110–190 юнитов:
+ * это примерно 6–10 корпусов героя, а не треть экрана.
+ */
+export function weaponRange(baseRange: number, w: WeaponDef): number {
+  const raw2 = 34 + baseRange * 0.3 * w.rangeMul;
+  return Math.round(Math.max(90, Math.min(190, raw2)));
 }
 
 export function weaponRate(base: number, w: WeaponDef): number {
@@ -135,6 +124,15 @@ export function weaponKindLabel(k: WeaponKind): string {
   return 'залп';
 }
 
+export function weaponGlyph(w: WeaponDef): string {
+  if (w.kind === 'beam') return '│';
+  if (w.kind === 'arc') return '⌐';
+  if (w.kind === 'orbit') return '◎';
+  if (w.kind === 'chain') return '⌇';
+  if (w.kind === 'thrust') return '↗';
+  return '⁘';
+}
+
 export function validateWeapons(): string[] {
   const errs: string[] = [];
   const seen = new Set<string>();
@@ -147,10 +145,12 @@ export function validateWeapons(): string[] {
     if (w.anim.swingMs < 60) errs.push(`оружие ${w.id}: анимация короче 60 мс`);
     if (w.lore.length !== 2) errs.push(`оружие ${w.id}: нужно две строки лора`);
   }
-  const archetypes = ['scan', 'inject', 'overclock', 'guard', 'courier', 'dispatch', 'crypt', 'salvage', 'resonate', 'archive'];
+  const archetypes = [
+    'scan', 'inject', 'overclock', 'guard', 'courier',
+    'dispatch', 'crypt', 'salvage', 'resonate', 'archive',
+  ];
   for (const a of archetypes) {
     if (!WEAPONS.some((w) => w.archetype === a)) errs.push(`архетип ${a} без оружия`);
   }
-  void COSMETIC_EMPTY;
   return errs;
 }
