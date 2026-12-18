@@ -32,12 +32,14 @@ import { tabAssets } from './tabs/assets';
 import { tabPlayers } from './tabs/players';
 import { tabTuning } from './tabs/tuning';
 import { tabTheme } from './tabs/theme';
+import { tabBackup } from './tabs/backup';
+import { tabCalib } from './tabs/calib';
 import type { LightParams, LightingSet } from '../sim/types';
 
 type Tab =
-  | 'about' | 'players' | 'assets' | 'theme' | 'weapons' | 'amps' | 'tuning'
+  | 'about' | 'players' | 'assets' | 'calib' | 'theme' | 'weapons' | 'amps' | 'tuning'
   | 'light' | 'fxlight' | 'stage' | 'layers' | 'scene'
-  | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'content';
+  | 'lore' | 'texts' | 'wheel' | 'calendar' | 'stats' | 'backup' | 'content';
 
 export function mountAdmin(
   host: HTMLElement,
@@ -125,6 +127,7 @@ export function mountAdmin(
       ['about', 'Обзор'],
       ['players', 'Игроки'],
       ['assets', 'Спрайты'],
+      ['calib', 'Калибровка'],
       ['theme', 'Оформление'],
       ['weapons', 'Оружие'],
       ['amps', 'Усилители'],
@@ -139,6 +142,7 @@ export function mountAdmin(
       ['wheel', 'Колесо'],
       ['calendar', 'Календарь'],
       ['stats', 'Статистика'],
+      ['backup', 'Копия'],
       ['content', 'Контент'],
     ];
     for (const [id, name] of defs) {
@@ -155,6 +159,7 @@ export function mountAdmin(
     if (tab === 'about') body.appendChild(tabAbout());
     else if (tab === 'players') body.appendChild(tabPlayers({ rerender: render }));
     else if (tab === 'assets') body.appendChild(tabAssets({ rerender: render }));
+    else if (tab === 'calib') body.appendChild(tabCalib({ rerender: render }));
     else if (tab === 'theme') body.appendChild(tabTheme({ rerender: render }));
     else if (tab === 'weapons') body.appendChild(tabWeapons());
     else if (tab === 'amps') body.appendChild(tabAmps());
@@ -169,6 +174,7 @@ export function mountAdmin(
     else if (tab === 'wheel') body.appendChild(tabWheel());
     else if (tab === 'calendar') body.appendChild(tabCalendar());
     else if (tab === 'stats') body.appendChild(buildStatsPanel());
+    else if (tab === 'backup') body.appendChild(tabBackup({ rerender: render }));
     else body.appendChild(tabContent());
     host.appendChild(body);
   }
@@ -179,7 +185,7 @@ export function mountAdmin(
     w.appendChild(note('правки сохраняются сразу. каждая вкладка меняет свой кусок сцены, описи, текстов или оформления.'));
     w.appendChild(note(errs.length === 0 ? 'проверка описи: без замечаний' : `замечаний: ${errs.length}`));
     for (const e of errs.slice(0, 10)) w.appendChild(note(`· ${e}`));
-    w.appendChild(note('игроки — выдача и компенсации. оформление — цвета, свет и обои. баланс — цены, веса, дроп.'));
+    w.appendChild(note('игроки — выдача и компенсации. спрайты и калибровка — картинки. баланс — цены и веса. копия — сохранение и перенос.'));
     return w;
   }
 
@@ -749,7 +755,7 @@ export function mountAdmin(
     w.appendChild(clear);
 
     w.appendChild(note('паки сезонов:'));
-    for (const s of SEASON_LIST) w.appendChild(note(`· ${s.id} · ${s.name}`));
+    for (const s of SEASON_LIST) w.appendChild(note(`· ${s.id} · ${s.name} · ${s.currencyName}`));
 
     return w;
   }
@@ -814,8 +820,13 @@ function injectStyle(): void {
   .admRangeOut{min-width:40px;text-align:right;font-size:12px;color:var(--txt-mute)}
   .admCheck{padding:8px;border-radius:10px;border:1px solid var(--line-soft);
     margin-bottom:6px;background:var(--bg-2)}
-  .admPreview{display:block;margin:8px 0;background:#070A10;border:1px solid var(--line-soft);
+  .admPreview{display:block;margin:8px auto;background:#070A10;border:1px solid var(--line-soft);
     border-radius:12px}
+  .admSect{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+    display:flex;align-items:center;gap:10px;margin-top:6px}
+  .admSect::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .admOk{font-size:11px;color:var(--ok);line-height:1.5}
+  .admBad{font-size:11px;color:var(--bad);line-height:1.5}
   `;
   document.head.appendChild(st);
 }
