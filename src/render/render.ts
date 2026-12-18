@@ -1,19 +1,18 @@
 import type { RunState } from '../sim/run';
-import { ENEMY_BY_ID, HEROES, FX, PALETTES, PACK, MODE_BY_ID } from '../sim/content';
+import { ENEMY_BY_ID, HEROES, FX, PALETTES, MODE_BY_ID } from '../sim/content';
 import { reskinColor } from '../sim/seasonRuntime';
-import { weaponForHero } from '../sim/weapons';
+import { weaponForHero, weaponRange, weaponGlyph } from '../sim/weapons';
 import { drawRig } from './rig';
 import { drawSpawnFx } from './fx';
 import { drawStrikes } from './weaponFx';
-import { getSprite } from './sprites';
-import { LIGHTING, drawStage } from './stage';
+import { spriteFor } from './sprites';
 import type { VisualState } from './visual';
 import type { EnemyDef, HeroDef, PaletteDef } from '../sim/types';
 
 const FALLBACK_PAL: PaletteDef = { id: 'ash', main: '#8494A9', accent: '#E8EEF6', dark: '#121A26' };
 
-const MIN_ZOOM = 0.85;
-const MAX_ZOOM = 2.2;
+const MIN_ZOOM = 1.1;
+const MAX_ZOOM = 2.6;
 const ZOOM_REF_W = 420;
 const ZOOM_REF_H = 760;
 
@@ -59,13 +58,6 @@ function drawPoly(
     else ctx.lineTo(px, py);
   }
   ctx.closePath();
-}
-
-function spriteFor(id: string): HTMLImageElement | null {
-  const mode = PACK?.spriteMode?.[id];
-  const url = PACK?.sprites?.[id];
-  if (mode !== 'uploaded' || !url) return null;
-  return getSprite(url);
 }
 
 function fxFor(def: EnemyDef) {
@@ -246,13 +238,21 @@ export function draw(
   }
 
   const hero = heroDefOf(s);
+  const wdef = weaponForHero(hero);
+  const reach = weaponRange(s.player.stats.range, wdef);
+
+  const glow = 0.18 + 0.08 * Math.sin(nowMs / 260);
+  ctx.strokeStyle = `rgba(70,240,144,${glow.toFixed(3)})`;
+  ctx.lineWidth = 1 / cam.scale;
+  ctx.beginPath();
+  ctx.arc(s.player.x, s.player.y, reach, 0, Math.PI * 2);
+  ctx.stroke();
+
   if (hero) {
     const pal = paletteOf(hero.rig.palette);
     const img = spriteFor(hero.id);
-    const wdef = weaponForHero(hero);
 
-    const glow = 0.24 + 0.1 * Math.sin(nowMs / 260);
-    ctx.strokeStyle = `rgba(70,240,144,${glow.toFixed(3)})`;
+    ctx.strokeStyle = `rgba(70,240,144,${(glow * 1.4).toFixed(3)})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(s.player.x, s.player.y - 8, 26, 0, Math.PI * 2);
@@ -272,27 +272,22 @@ export function draw(
         flash: s.activeLeft > 0 ? 0.9 : 0,
       });
     }
-
-    // оружие в руке: процедурный значок, пока нет спрайта
-    const wx = s.player.x + 16;
-    const wy = s.player.y - 22;
-    ctx.globalAlpha = 0.9;
-    ctx.strokeStyle = wdef.anim.color;
+  } else {
+    ctx.strokeStyle = '#E8EEF6';
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(wx, wy + 8);
-    ctx.lineTo(wx + 8, wy - 8);
+    drawPoly(ctx, s.player.x, s.player.y, 18, 6, 8, 7, 0.5, nowMs);
     ctx.stroke();
-    ctx.globalAlpha = 1;
   }
 
-  ctx.strokeStyle = 'rgba(70,240,144,0.22)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(s.player.x, s.player.y, s.player.stats.range, 0, Math.PI * 2);
-  ctx.stroke();
-
   drawStrikes(ctx, s.strikes, nowMs);
+
+  ctx.globalAlpha = 0.9;
+  ctx.fillStyle = '#46F090';
+  ctx.font = '10px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(weaponGlyph(wdef), s.player.x + 18, s.player.y - 24);
+  ctx.textAlign = 'start';
+  ctx.globalAlpha = 1;
 
   if (visual) visual.draw(ctx, cam.scale);
 
@@ -347,7 +342,4 @@ export function drawChrome(
     ctx.fillStyle = g;
     ctx.fillRect(14, barY, barW * k, 3);
   }
-
-  void LIGHTING;
-  void drawStage;
 }
