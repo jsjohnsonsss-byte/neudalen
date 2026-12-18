@@ -2,7 +2,7 @@ import { HEROES, PALETTES, STATUS_BY_ID } from '../sim/content';
 import {
   COSMETICS, COSMETIC_BY_ID, RARITY_COLOR, RARITY_LABEL, SHOWCASE_MAX,
   SLOT_HINT, SLOT_LABEL, SLOT_ORDER, colorOf, equippedDef, labelOf,
-  type CosmeticDef, type CosmeticSlot, type Equipped, type ShowcaseSlot,
+  type CosmeticDef, type CosmeticSlot, type Equipped,
 } from '../sim/cosmetics';
 import { drawAura, drawPose, drawPet, drawTrail } from '../render/cosmetics';
 import { drawRig } from '../render/rig';
@@ -15,7 +15,7 @@ export interface ProfileDeps {
   onClose(): void;
 }
 
-const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
+const FALLBACK: PaletteDef = { id: 'ash', main: '#8494A9', accent: '#E8EEF6', dark: '#121A26' };
 
 const RANK_COLOR: string[] = [
   '#8494A9', '#8494A9', '#46F090', '#6C8CFF', '#3FD1C1',
@@ -39,25 +39,37 @@ function injectStyle(): void {
     font-family:var(--font-ui);display:flex;flex-direction:column;overflow:hidden}
   .profTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
     border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;
-    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent)}
-  .profTop .grow{flex:1;font-size:12px;letter-spacing:.06em;color:var(--txt-dim)}
-  .profBtn{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent);flex:0 0 auto}
+  .profTop .grow{flex:1;min-width:0}
+  .profTop .ttl{font-size:15px;letter-spacing:.12em}
+  .profTop .sub{font-size:10px;color:var(--txt-mute);letter-spacing:.05em;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .profBtn{min-height:38px;padding:0 13px;border-radius:12px;border:1px solid var(--line);
     background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
     font-family:inherit;font-size:12px}
   .profBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .profBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
   .profBtn[disabled]{opacity:.35}
-  .profStage{position:relative;height:300px;flex:0 0 auto;overflow:hidden;
-    background:radial-gradient(110% 70% at 50% 0%, #101B2C 0%, rgba(6,8,13,0) 62%)}
+  .profStage{position:relative;height:200px;flex:0 0 auto;overflow:hidden;
+    background:radial-gradient(90% 70% at 50% 0%, #122033 0%, rgba(6,8,13,0) 68%);
+    border-bottom:1px solid var(--line-soft)}
   .profStage canvas{width:100%;height:100%;display:block}
-  .profChips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 14px}
-  .profChip{font-size:10px;padding:5px 9px;border-radius:10px;
+  .profMark{position:absolute;left:14px;top:12px;font-size:9px;letter-spacing:.18em;
+    text-transform:uppercase;color:var(--txt-mute);pointer-events:none}
+  .profChips{display:flex;gap:6px;justify-content:flex-start;flex-wrap:wrap;
+    padding:8px 14px 0;flex:0 0 auto}
+  .profChip{font-size:10px;padding:4px 9px;border-radius:10px;
     border:1px solid var(--line-soft);background:rgba(12,17,25,.8);color:var(--txt-mute)}
   .profChip.act{color:var(--ok);border-color:rgba(70,240,144,.4)}
-  .profSlots{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;
+  .profSlots{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;flex:0 0 auto;
     border-bottom:1px solid var(--line-soft)}
   .profSlots::-webkit-scrollbar{height:0}
-  .profScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:8px;align-content:start}
+  .profScroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:14px;display:grid;
+    gap:10px;align-content:start}
+  .profSec{font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--txt-mute);
+    display:flex;align-items:center;gap:10px;margin-top:4px}
+  .profSec::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+  .profNote{font-size:11px;color:var(--txt-dim);line-height:1.5}
   .profRow{display:flex;gap:10px;align-items:center;border:1px solid var(--line-soft);
     border-radius:14px;padding:10px 12px;background:linear-gradient(180deg,var(--bg-2),var(--bg-1))}
   .profRow .grow{flex:1;min-width:0}
@@ -65,7 +77,6 @@ function injectStyle(): void {
   .profRow .ds{font-size:10px;color:var(--txt-mute);line-height:1.4}
   .profRow .rar{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-mute)}
   .profRow .sw{width:10px;height:10px;border-radius:5px;flex:0 0 auto}
-  .profNote{font-size:11px;color:var(--txt-dim);line-height:1.5}
   .profToast{position:fixed;left:14px;right:14px;bottom:16px;z-index:26;padding:10px 12px;
     border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
   .profToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
@@ -145,60 +156,62 @@ export function mountProfile(
     const g = canvas.getContext('2d');
     if (!g) return;
 
-    // контекст уже масштабирован на DPR — считаем в CSS-пикселях
     const w = canvas.clientWidth || 320;
-    const h = canvas.clientHeight || 300;
+    const h = canvas.clientHeight || 200;
 
     g.clearRect(0, 0, w, h);
 
     const eq: Equipped = store.equipped();
     const show = store.showcase();
     const cx = w / 2;
-    const floorY = h * 0.72;
+    const floorY = Math.round(h * 0.82);
 
     const glow = g.createLinearGradient(0, 0, 0, h);
-    glow.addColorStop(0, 'rgba(70,240,144,.07)');
+    glow.addColorStop(0, 'rgba(70,240,144,.08)');
     glow.addColorStop(1, 'rgba(6,8,13,0)');
     g.fillStyle = glow;
     g.fillRect(0, 0, w, h);
 
-    g.globalAlpha = 0.1;
+    // луч: узкий у потолка, широкий у подиума
+    const beamW0 = 18;
+    const beamW1 = Math.min(w * 0.34, 140);
     const beam = g.createLinearGradient(0, 0, 0, floorY);
-    beam.addColorStop(0, 'rgba(232,238,246,.9)');
+    beam.addColorStop(0, 'rgba(232,238,246,.16)');
+    beam.addColorStop(0.75, 'rgba(232,238,246,.05)');
     beam.addColorStop(1, 'rgba(232,238,246,0)');
     g.fillStyle = beam;
     g.beginPath();
-    g.moveTo(cx - 24, 0);
-    g.lineTo(cx + 24, 0);
-    g.lineTo(cx + 84, floorY);
-    g.lineTo(cx - 84, floorY);
+    g.moveTo(cx - beamW0 / 2, 0);
+    g.lineTo(cx + beamW0 / 2, 0);
+    g.lineTo(cx + beamW1, floorY);
+    g.lineTo(cx - beamW1, floorY);
     g.closePath();
     g.fill();
-    g.globalAlpha = 1;
 
+    // подиум
     g.strokeStyle = 'rgba(30,42,58,.95)';
     g.lineWidth = 1;
     g.beginPath();
-    g.ellipse(cx, floorY, 88, 19, 0, 0, Math.PI * 2);
+    g.ellipse(cx, floorY, Math.min(w * 0.3, 96), 16, 0, 0, Math.PI * 2);
     g.stroke();
-    g.fillStyle = 'rgba(70,240,144,.05)';
+    g.fillStyle = 'rgba(70,240,144,.06)';
     g.beginPath();
-    g.ellipse(cx, floorY, 70, 15, 0, 0, Math.PI * 2);
+    g.ellipse(cx, floorY, Math.min(w * 0.24, 76), 12, 0, 0, Math.PI * 2);
     g.fill();
 
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
 
-    // бюджет высоты: 52% сцены, фигура ≈ 64 юнита
-    const scale = Math.max(1.6, Math.min(2.8, (h * 0.52) / 64));
+    // высота фигуры ≈ 62 юнита; бюджет 58% сцены, максимум 2.2×
+    const scale = Math.min(2.2, Math.max(1.2, (h * 0.58) / 62));
 
-    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 26, 0.8, 0.6, tMs, 1);
-    drawAura(g, equippedDef(eq, 'aura'), cx, floorY - 84, tMs, 1);
+    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 18, 0.8, 0.6, tMs, 1);
+    drawAura(g, equippedDef(eq, 'aura'), cx, floorY - 62, tMs, 1);
 
     if (hh) {
       drawRig(g, hh.rig, pal, {
         x: cx,
-        y: floorY - 16,
+        y: floorY - 14,
         scale,
         tMs,
         moving: false,
@@ -207,46 +220,46 @@ export function mountProfile(
       });
     }
 
-    drawPet(g, equippedDef(eq, 'pet'), cx, floorY - 84, tMs, 1);
-    drawPose(g, equippedDef(eq, 'pose'), cx, floorY - 40, tMs);
+    drawPet(g, equippedDef(eq, 'pet'), cx, floorY - 62, tMs, 1);
+    drawPose(g, equippedDef(eq, 'pose'), cx, floorY - 34, tMs);
 
     const plate = equippedDef(eq, 'nameplate');
     if (plate) {
       const color = colorOf(plate);
       g.globalAlpha = 0.95;
       g.fillStyle = color;
-      g.font = '600 12px ui-monospace, monospace';
+      g.font = '600 11px ui-monospace, monospace';
       g.textAlign = 'center';
-      g.fillText(getRepo().state.player.nick, cx, floorY + 32);
+      g.fillText(getRepo().state.player.nick, cx, floorY + 30);
       g.globalAlpha = 0.4;
       g.strokeStyle = color;
-      g.strokeRect(cx - 50, floorY + 20, 100, 18);
+      g.strokeRect(cx - 48, floorY + 19, 96, 16);
       g.globalAlpha = 1;
       g.textAlign = 'start';
     }
 
-    const step = 44;
+    const step = 40;
     const startX = cx - ((SHOWCASE_MAX - 1) * step) / 2;
-    const ey = h - 24;
+    const ey = h - 16;
 
     for (let i = 0; i < SHOWCASE_MAX; i++) {
       const s = show[i];
       const x = startX + i * step;
       if (!s || !s.id) {
-        drawEmblem(g, x, ey, 26, '·', '#1E2A3A', false);
+        drawEmblem(g, x, ey, 22, '·', '#1E2A3A', false);
         continue;
       }
       if (s.kind === 'status') {
         const def = STATUS_BY_ID.get(s.id);
-        drawEmblem(g, x, ey, 26, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
+        drawEmblem(g, x, ey, 22, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
       } else {
         const def = COSMETIC_BY_ID.get(s.id) ?? null;
-        drawEmblem(g, x, ey, 26, labelOf(def), colorOf(def), true);
+        drawEmblem(g, x, ey, 22, labelOf(def), colorOf(def), true);
       }
     }
   }
 
-  function showcaseRows(): string {
+  function showcaseHtml(): string {
     const show = store.showcase();
     const statuses = claimedStatuses();
     const owned = store.owned();
@@ -275,17 +288,19 @@ export function mountProfile(
         .join('');
 
       return `
-        <div class="profNote">экспонат для слота ${pickIndex + 1} · статусов ${statuses.length} · косметики ${owned.length}</div>
+        <div class="profSec">выбор экспоната в слот ${pickIndex + 1}</div>
         <button class="profBtn bad" id="pickCancel">Отмена</button>
+        ${statuses.length ? '<div class="profNote">статусы из заслуг</div>' : ''}
         ${statusList}
+        ${owned.length ? '<div class="profNote">купленная и найденная косметика</div>' : ''}
         ${cosList}
         ${statuses.length === 0 && owned.length === 0 ? '<div class="profNote">пока нечего показывать</div>' : ''}`;
     }
 
-    return show
+    const rows = show
       .map((s, i) => {
         let title = 'пусто';
-        let sub = 'выбери статус или предмет';
+        let sub = 'статус или предмет из описи';
         let color = '#1E2A3A';
         if (s.id) {
           if (s.kind === 'status') {
@@ -312,6 +327,10 @@ export function mountProfile(
         </div>`;
       })
       .join('');
+
+    return `<div class="profSec">витрина · ${store.showcaseCount()} из ${SHOWCASE_MAX}</div>
+      <div class="profNote">три слота видят другие. больше трёх — уже свалка, поэтому лимит жёсткий.</div>
+      ${rows}`;
   }
 
   function render(): void {
@@ -320,14 +339,9 @@ export function mountProfile(
     const eq = store.equipped();
     const owned = store.owned();
     const hh = hero();
-    const show = store.showcase();
 
-    const chips = SLOT_ORDER.map((s) => {
-      const def = equippedDef(eq, s);
-      return `<span class="profChip ${def ? 'act' : ''}">${SLOT_LABEL[s]}: ${def ? def.name : '—'}</span>`;
-    }).join('');
-
-    const showChips = show
+    const showChips = store
+      .showcase()
       .map((s, i) => {
         if (!s.id) return `<span class="profChip">${i + 1}: пусто</span>`;
         if (s.kind === 'status') {
@@ -339,9 +353,11 @@ export function mountProfile(
       })
       .join('');
 
-    const slotBtns = SLOT_ORDER.map(
-      (s) => `<button class="profBtn ${slot === s ? 'on' : ''}" data-slot="${s}">${SLOT_LABEL[s]}</button>`
-    ).join('');
+    const slotBtns = SLOT_ORDER.map((s) => {
+      const def = equippedDef(eq, s);
+      const mark = def ? '•' : '';
+      return `<button class="profBtn ${slot === s ? 'on' : ''}" data-slot="${s}">${SLOT_LABEL[s]}${mark}</button>`;
+    }).join('');
 
     const list = pickIndex === null ? COSMETICS.filter((c) => c.slot === slot) : [];
     const rows = list
@@ -369,24 +385,34 @@ export function mountProfile(
     host.innerHTML = `
       <div class="profRoot">
         <div class="profTop">
-          <div class="grow">${me.nick} · ${me.code} · надето ${store.count()}/${SLOT_ORDER.length}</div>
+          <div class="grow">
+            <div class="ttl">Профиль</div>
+            <div class="sub">${me.nick} · ${me.code} · надето ${store.count()}/${SLOT_ORDER.length}</div>
+          </div>
           <button class="profBtn bad" id="profClose">Назад</button>
         </div>
-        <div class="profStage"><canvas id="stage"></canvas></div>
-        <div class="profChips">${chips}</div>
+
+        <div class="profStage">
+          <div class="profMark">витрина носителя</div>
+          <canvas id="stage"></canvas>
+        </div>
+
         <div class="profChips">${showChips}</div>
         ${pickIndex === null ? `<div class="profSlots">${slotBtns}</div>` : ''}
+
         <div class="profScroll">
           ${
             pickIndex === null
-              ? `<div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
+              ? `<div class="profSec">слот «${SLOT_LABEL[slot]}»</div>
+                 <div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
                   hh ? hh.name : 'носитель'
                 }</div>`
               : ''
           }
-          ${showcaseRows()}
+          ${showcaseHtml()}
           ${rows}
         </div>
+
         ${toast ? `<div class="profToast bad">${toast}</div>` : ''}
       </div>`;
 
@@ -446,10 +472,7 @@ export function mountProfile(
     host.querySelectorAll<HTMLButtonElement>('[data-pick-status]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (pickIndex === null) return;
-        const res = store.setShowcase(pickIndex, {
-          kind: 'status',
-          id: btn.dataset.pickStatus ?? '',
-        });
+        const res = store.setShowcase(pickIndex, { kind: 'status', id: btn.dataset.pickStatus ?? '' });
         if (!res.ok) flash(res.reason ?? 'не вышло');
         pickIndex = null;
         render();
@@ -459,10 +482,7 @@ export function mountProfile(
     host.querySelectorAll<HTMLButtonElement>('[data-pick-cos]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (pickIndex === null) return;
-        const res = store.setShowcase(pickIndex, {
-          kind: 'cosmetic',
-          id: btn.dataset.pickCos ?? '',
-        });
+        const res = store.setShowcase(pickIndex, { kind: 'cosmetic', id: btn.dataset.pickCos ?? '' });
         if (!res.ok) flash(res.reason ?? 'не вышло');
         pickIndex = null;
         render();
@@ -470,7 +490,6 @@ export function mountProfile(
     });
 
     void RARITY_COLOR;
-    void ({} as ShowcaseSlot);
   }
 
   function loop(now: number): void {
