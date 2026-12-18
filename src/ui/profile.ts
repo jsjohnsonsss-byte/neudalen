@@ -18,21 +18,12 @@ export interface ProfileDeps {
 const FALLBACK: PaletteDef = { id: 'ash', main: '#9AA7B8', accent: '#E6EDF3', dark: '#1B2233' };
 
 const RANK_COLOR: string[] = [
-  '#9AA7B8',
-  '#9AA7B8',
-  '#39FF88',
-  '#4C7DFF',
-  '#3FD1C1',
-  '#FFE066',
-  '#7BD66A',
-  '#FF9F3D',
-  '#FF2E88',
-  '#E8C46A',
-  '#E6EDF3',
+  '#8494A9', '#8494A9', '#46F090', '#6C8CFF', '#3FD1C1',
+  '#FFE066', '#7BD66A', '#FF9F3D', '#FF4D7E', '#FFC65C', '#E8EEF6',
 ];
 
 function rankColor(rank: number): string {
-  return RANK_COLOR[Math.max(1, Math.min(10, rank))] ?? '#9AA7B8';
+  return RANK_COLOR[Math.max(1, Math.min(10, rank))] ?? '#8494A9';
 }
 
 function paletteOf(id: string): PaletteDef {
@@ -44,38 +35,40 @@ function injectStyle(): void {
   const st = document.createElement('style');
   st.id = 'profStyle';
   st.textContent = `
-  .profRoot { position:absolute; inset:0; z-index:19; background:var(--bg-base,#0B0E14);
-    color:var(--text-primary,#E6EDF3); font-family: ui-monospace, monospace;
-    display:flex; flex-direction:column; overflow:hidden; }
-  .profTop { padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
-  .profTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .profBtn { min-height:40px; padding:0 12px; border-radius:8px; border:1px solid var(--stroke-base,#2A3446);
-    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
-  .profBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
-  .profBtn.bad { border-color:rgba(255,46,136,.45); }
-  .profBtn[disabled] { opacity:.35; }
-  .profStage { position:relative; height:262px; flex:0 0 auto;
-    background: radial-gradient(120% 80% at 50% 0%, #16202F 0%, rgba(11,14,20,0) 65%); }
-  .profStage canvas { width:100%; height:100%; display:block; }
-  .profChips { display:flex; gap:6px; justify-content:center; flex-wrap:wrap; padding:6px 12px; }
-  .profChip { font-size:10px; padding:4px 8px; border-radius:5px; border:1px solid var(--stroke-soft,#1B2233);
-    background:rgba(18,24,38,.8); color:var(--text-dim,#8C97A8); }
-  .profChip.act { color:#39FF88; border-color:rgba(57,255,136,.4); }
-  .profSlots { display:flex; gap:6px; padding:8px 12px; overflow-x:auto;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); }
-  .profScroll { flex:1; overflow-y:auto; padding:12px; display:grid; gap:8px; align-content:start; }
-  .profRow { display:flex; gap:8px; align-items:center; border:1px solid var(--stroke-soft,#1B2233);
-    border-radius:8px; padding:8px 10px; background:var(--bg-field,#0F1420); }
-  .profRow .grow { flex:1; min-width:0; }
-  .profRow .nm { font-size:12px; }
-  .profRow .ds { font-size:10px; color:var(--text-dim,#8C97A8); line-height:1.4; }
-  .profRow .rar { font-size:9px; letter-spacing:.12em; text-transform:uppercase; color:var(--text-dim,#8C97A8); }
-  .profRow .sw { width:10px; height:10px; border-radius:5px; flex:0 0 auto; }
-  .profNote { font-size:11px; color:var(--text-dim,#8C97A8); line-height:1.5; }
-  .profToast { position:fixed; left:12px; right:12px; bottom:14px; z-index:26; padding:10px 12px;
-    border-radius:8px; font-size:12px; background:var(--bg-panel,#121826); border:1px solid var(--stroke-base,#2A3446); }
-  .profToast.bad { border-color:rgba(255,46,136,.55); color:#FF2E88; }
+  .profRoot{position:absolute;inset:0;z-index:19;background:var(--bg-0);color:var(--txt);
+    font-family:var(--font-ui);display:flex;flex-direction:column;overflow:hidden}
+  .profTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;
+    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent)}
+  .profTop .grow{flex:1;font-size:12px;letter-spacing:.06em;color:var(--txt-dim)}
+  .profBtn{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
+    font-family:inherit;font-size:12px}
+  .profBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
+  .profBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
+  .profBtn[disabled]{opacity:.35}
+  .profStage{position:relative;height:300px;flex:0 0 auto;overflow:hidden;
+    background:radial-gradient(110% 70% at 50% 0%, #101B2C 0%, rgba(6,8,13,0) 62%)}
+  .profStage canvas{width:100%;height:100%;display:block}
+  .profChips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:6px 14px}
+  .profChip{font-size:10px;padding:5px 9px;border-radius:10px;
+    border:1px solid var(--line-soft);background:rgba(12,17,25,.8);color:var(--txt-mute)}
+  .profChip.act{color:var(--ok);border-color:rgba(70,240,144,.4)}
+  .profSlots{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;
+    border-bottom:1px solid var(--line-soft)}
+  .profSlots::-webkit-scrollbar{height:0}
+  .profScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:8px;align-content:start}
+  .profRow{display:flex;gap:10px;align-items:center;border:1px solid var(--line-soft);
+    border-radius:14px;padding:10px 12px;background:linear-gradient(180deg,var(--bg-2),var(--bg-1))}
+  .profRow .grow{flex:1;min-width:0}
+  .profRow .nm{font-size:13px}
+  .profRow .ds{font-size:10px;color:var(--txt-mute);line-height:1.4}
+  .profRow .rar{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--txt-mute)}
+  .profRow .sw{width:10px;height:10px;border-radius:5px;flex:0 0 auto}
+  .profNote{font-size:11px;color:var(--txt-dim);line-height:1.5}
+  .profToast{position:fixed;left:14px;right:14px;bottom:16px;z-index:26;padding:10px 12px;
+    border-radius:14px;font-size:12px;background:var(--bg-1);border:1px solid var(--line)}
+  .profToast.bad{border-color:rgba(255,77,126,.55);color:var(--bad)}
   `;
   document.head.appendChild(st);
 }
@@ -107,7 +100,7 @@ export function mountProfile(
   }
 
   function claimedStatuses(): StatusDef[] {
-    const ids = getRepo().state.prog.statuses;
+    const ids = getRepo().state.prog.statuses ?? [];
     const out: StatusDef[] = [];
     for (const id of ids) {
       const def = STATUS_BY_ID.get(id);
@@ -116,20 +109,25 @@ export function mountProfile(
     return out.sort((a, b) => a.rank - b.rank || a.index - b.index);
   }
 
+  function letter(name: string): string {
+    const t = name.trim();
+    return t.length > 0 ? t.charAt(0).toUpperCase() : '·';
+  }
+
   function drawEmblem(
     g: CanvasRenderingContext2D,
     x: number,
     y: number,
     size: number,
-    letter: string,
+    ch: string,
     color: string,
     active: boolean
   ): void {
-    g.globalAlpha = active ? 0.95 : 0.35;
-    g.fillStyle = 'rgba(15,20,32,0.9)';
+    g.globalAlpha = active ? 0.95 : 0.3;
+    g.fillStyle = 'rgba(12,17,25,.92)';
     g.fillRect(x - size / 2, y - size / 2, size, size);
 
-    g.globalAlpha = active ? 0.9 : 0.3;
+    g.globalAlpha = active ? 0.9 : 0.28;
     g.strokeStyle = color;
     g.lineWidth = 1.4;
     g.strokeRect(x - size / 2 + 0.5, y - size / 2 + 0.5, size - 1, size - 1);
@@ -138,7 +136,7 @@ export function mountProfile(
     g.fillStyle = color;
     g.font = `700 ${Math.round(size * 0.46)}px ui-monospace, monospace`;
     g.textAlign = 'center';
-    g.fillText(letter, x, y + size * 0.17);
+    g.fillText(ch, x, y + size * 0.17);
     g.textAlign = 'start';
     g.globalAlpha = 1;
   }
@@ -146,57 +144,62 @@ export function mountProfile(
   function paintStage(canvas: HTMLCanvasElement, tMs: number): void {
     const g = canvas.getContext('2d');
     if (!g) return;
-    const w = canvas.width;
-    const h = canvas.height;
+
+    // контекст уже масштабирован на DPR — считаем в CSS-пикселях
+    const w = canvas.clientWidth || 320;
+    const h = canvas.clientHeight || 300;
+
     g.clearRect(0, 0, w, h);
 
     const eq: Equipped = store.equipped();
     const show = store.showcase();
     const cx = w / 2;
-    const floorY = h * 0.74;
+    const floorY = h * 0.72;
 
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, 'rgba(57,255,136,0.06)');
-    grad.addColorStop(1, 'rgba(11,14,20,0)');
-    g.fillStyle = grad;
+    const glow = g.createLinearGradient(0, 0, 0, h);
+    glow.addColorStop(0, 'rgba(70,240,144,.07)');
+    glow.addColorStop(1, 'rgba(6,8,13,0)');
+    g.fillStyle = glow;
     g.fillRect(0, 0, w, h);
 
     g.globalAlpha = 0.1;
-    const beam = g.createLinearGradient(cx, 0, cx, floorY);
-    beam.addColorStop(0, 'rgba(230,237,243,0.9)');
-    beam.addColorStop(1, 'rgba(230,237,243,0)');
+    const beam = g.createLinearGradient(0, 0, 0, floorY);
+    beam.addColorStop(0, 'rgba(232,238,246,.9)');
+    beam.addColorStop(1, 'rgba(232,238,246,0)');
     g.fillStyle = beam;
     g.beginPath();
-    g.moveTo(cx - 26, 0);
-    g.lineTo(cx + 26, 0);
-    g.lineTo(cx + 96, floorY);
-    g.lineTo(cx - 96, floorY);
+    g.moveTo(cx - 24, 0);
+    g.lineTo(cx + 24, 0);
+    g.lineTo(cx + 84, floorY);
+    g.lineTo(cx - 84, floorY);
     g.closePath();
     g.fill();
     g.globalAlpha = 1;
 
-    g.strokeStyle = 'rgba(42,52,70,0.9)';
+    g.strokeStyle = 'rgba(30,42,58,.95)';
     g.lineWidth = 1;
     g.beginPath();
-    g.ellipse(cx, floorY, 100, 22, 0, 0, Math.PI * 2);
+    g.ellipse(cx, floorY, 88, 19, 0, 0, Math.PI * 2);
     g.stroke();
-
-    g.fillStyle = 'rgba(57,255,136,0.05)';
+    g.fillStyle = 'rgba(70,240,144,.05)';
     g.beginPath();
-    g.ellipse(cx, floorY, 82, 17, 0, 0, Math.PI * 2);
+    g.ellipse(cx, floorY, 70, 15, 0, 0, Math.PI * 2);
     g.fill();
 
     const hh = hero();
     const pal = paletteOf(hh?.rig.palette ?? 'void');
 
-    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 34, 0.8, 0.6, tMs, 1);
-    drawAura(g, equippedDef(eq, 'aura'), cx, floorY - 78, tMs, 1);
+    // бюджет высоты: 52% сцены, фигура ≈ 64 юнита
+    const scale = Math.max(1.6, Math.min(2.8, (h * 0.52) / 64));
+
+    drawTrail(g, equippedDef(eq, 'trail'), cx, floorY + 26, 0.8, 0.6, tMs, 1);
+    drawAura(g, equippedDef(eq, 'aura'), cx, floorY - 84, tMs, 1);
 
     if (hh) {
       drawRig(g, hh.rig, pal, {
         x: cx,
-        y: floorY - 18,
-        scale: 3.2,
+        y: floorY - 16,
+        scale,
         tMs,
         moving: false,
         alpha: 1,
@@ -204,8 +207,8 @@ export function mountProfile(
       });
     }
 
-    drawPet(g, equippedDef(eq, 'pet'), cx, floorY - 78, tMs, 1);
-    drawPose(g, equippedDef(eq, 'pose'), cx, floorY - 44, tMs);
+    drawPet(g, equippedDef(eq, 'pet'), cx, floorY - 84, tMs, 1);
+    drawPose(g, equippedDef(eq, 'pose'), cx, floorY - 40, tMs);
 
     const plate = equippedDef(eq, 'nameplate');
     if (plate) {
@@ -214,29 +217,28 @@ export function mountProfile(
       g.fillStyle = color;
       g.font = '600 12px ui-monospace, monospace';
       g.textAlign = 'center';
-      g.fillText(getRepo().state.player.nick, cx, floorY + 30);
+      g.fillText(getRepo().state.player.nick, cx, floorY + 32);
       g.globalAlpha = 0.4;
       g.strokeStyle = color;
-      g.strokeRect(cx - 52, floorY + 18, 104, 18);
+      g.strokeRect(cx - 50, floorY + 20, 100, 18);
       g.globalAlpha = 1;
       g.textAlign = 'start';
     }
 
-    const step = 46;
+    const step = 44;
     const startX = cx - ((SHOWCASE_MAX - 1) * step) / 2;
-    const ey = h - 26;
+    const ey = h - 24;
 
     for (let i = 0; i < SHOWCASE_MAX; i++) {
       const s = show[i];
       const x = startX + i * step;
       if (!s || !s.id) {
-        drawEmblem(g, x, ey, 26, '·', '#2A3446', false);
+        drawEmblem(g, x, ey, 26, '·', '#1E2A3A', false);
         continue;
       }
       if (s.kind === 'status') {
         const def = STATUS_BY_ID.get(s.id);
-        const col = def ? rankColor(def.rank) : '#2A3446';
-        drawEmblem(g, x, ey, 26, def ? labelOf2(def.name) : '?', col, true);
+        drawEmblem(g, x, ey, 26, def ? letter(def.name) : '?', def ? rankColor(def.rank) : '#1E2A3A', true);
       } else {
         const def = COSMETIC_BY_ID.get(s.id) ?? null;
         drawEmblem(g, x, ey, 26, labelOf(def), colorOf(def), true);
@@ -244,24 +246,20 @@ export function mountProfile(
     }
   }
 
-  function labelOf2(name: string): string {
-    const t = name.trim();
-    return t.length > 0 ? t[0]!.toUpperCase() : '—';
-  }
-
   function showcaseRows(): string {
     const show = store.showcase();
-    const owner = getRepo().state;
     const statuses = claimedStatuses();
     const owned = store.owned();
 
     if (pickIndex !== null) {
       const statusList = statuses
-        .map((s) => `<button class="profRow" data-pick-status="${s.id}">
-          <span class="sw" style="background:${rankColor(s.rank)}"></span>
-          <span class="grow"><span class="nm">${s.name}</span>
-          <span class="ds">статус · ранг ${s.rank}</span></span>
-        </button>`)
+        .map(
+          (s) => `<button class="profRow" data-pick-status="${s.id}">
+            <span class="sw" style="background:${rankColor(s.rank)}"></span>
+            <span class="grow"><span class="nm">${s.name}</span>
+            <span class="ds">статус · ранг ${s.rank}</span></span>
+          </button>`
+        )
         .join('');
 
       const cosList = owned
@@ -277,24 +275,24 @@ export function mountProfile(
         .join('');
 
       return `
-        <div class="profNote">выбери экспонат для слота ${pickIndex + 1} · статусов ${statuses.length} · косметики ${owned.length}</div>
+        <div class="profNote">экспонат для слота ${pickIndex + 1} · статусов ${statuses.length} · косметики ${owned.length}</div>
         <button class="profBtn bad" id="pickCancel">Отмена</button>
         ${statusList}
         ${cosList}
         ${statuses.length === 0 && owned.length === 0 ? '<div class="profNote">пока нечего показывать</div>' : ''}`;
     }
 
-    const rows = show
+    return show
       .map((s, i) => {
         let title = 'пусто';
         let sub = 'выбери статус или предмет';
-        let color = '#2A3446';
+        let color = '#1E2A3A';
         if (s.id) {
           if (s.kind === 'status') {
             const def = STATUS_BY_ID.get(s.id);
             title = def ? def.name : s.id;
             sub = def ? `статус · ранг ${def.rank}` : 'статус утерян';
-            color = def ? rankColor(def.rank) : '#2A3446';
+            color = def ? rankColor(def.rank) : '#1E2A3A';
           } else {
             const def = COSMETIC_BY_ID.get(s.id) ?? null;
             title = def ? def.name : s.id;
@@ -314,11 +312,6 @@ export function mountProfile(
         </div>`;
       })
       .join('');
-
-    const claimed = owner.prog.statuses.length;
-    return `
-      <div class="profNote">витрина: ${store.showcaseCount()}/3 · заслужено статусов ${claimed} · профиль видят другие</div>
-      ${rows}`;
   }
 
   function render(): void {
@@ -350,9 +343,7 @@ export function mountProfile(
       (s) => `<button class="profBtn ${slot === s ? 'on' : ''}" data-slot="${s}">${SLOT_LABEL[s]}</button>`
     ).join('');
 
-    const list = pickIndex === null
-      ? require0(slot)
-      : [];
+    const list = pickIndex === null ? COSMETICS.filter((c) => c.slot === slot) : [];
     const rows = list
       .map((c: CosmeticDef) => {
         const have = owned.includes(c.id);
@@ -375,12 +366,10 @@ export function mountProfile(
       })
       .join('');
 
-    const body = pickIndex !== null ? showcaseRows() : showcaseRows() + rows;
-
     host.innerHTML = `
       <div class="profRoot">
         <div class="profTop">
-          <div class="grow">Профиль · ${me.nick} · ${me.code} · надето ${store.count()}/${SLOT_ORDER.length}</div>
+          <div class="grow">${me.nick} · ${me.code} · надето ${store.count()}/${SLOT_ORDER.length}</div>
           <button class="profBtn bad" id="profClose">Назад</button>
         </div>
         <div class="profStage"><canvas id="stage"></canvas></div>
@@ -388,8 +377,15 @@ export function mountProfile(
         <div class="profChips">${showChips}</div>
         ${pickIndex === null ? `<div class="profSlots">${slotBtns}</div>` : ''}
         <div class="profScroll">
-          ${pickIndex === null ? `<div class="profNote">${SLOT_HINT[slot]} · открыто предметов: ${owned.length} из ${COSMETICS.length} · ${hh ? hh.name : 'носитель'}</div>` : ''}
-          ${body}
+          ${
+            pickIndex === null
+              ? `<div class="profNote">${SLOT_HINT[slot]} · открыто ${owned.length} из ${COSMETICS.length} · ${
+                  hh ? hh.name : 'носитель'
+                }</div>`
+              : ''
+          }
+          ${showcaseRows()}
+          ${rows}
         </div>
         ${toast ? `<div class="profToast bad">${toast}</div>` : ''}
       </div>`;
@@ -415,8 +411,7 @@ export function mountProfile(
 
     host.querySelectorAll<HTMLButtonElement>('[data-on]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.on ?? '';
-        const res = store.equip(slot, id);
+        const res = store.equip(slot, btn.dataset.on ?? '');
         if (!res.ok) flash(res.reason ?? 'не вышло');
         render();
       });
@@ -475,13 +470,7 @@ export function mountProfile(
     });
 
     void RARITY_COLOR;
-    void ShowcaseSlotGuard;
-  }
-
-  const ShowcaseSlotGuard: ShowcaseSlot = { kind: 'status', id: '' };
-
-  function require0(s: CosmeticSlot): CosmeticDef[] {
-    return COSMETICS.filter((c) => c.slot === s);
+    void ({} as ShowcaseSlot);
   }
 
   function loop(now: number): void {
