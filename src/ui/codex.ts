@@ -23,58 +23,50 @@ const FAMILY_RU: Record<Family, string> = {
   admin: 'админы',
 };
 
-const FAMILY_COLOR: Record<Family, string> = {
-  malware: '#FF2E88',
-  garbage: '#8A7BFF',
-  daemons: '#4C7DFF',
-  threads: '#39FF88',
-  bots: '#E8C46A',
-  firewall: '#FF9F3D',
-  glitch: '#3FD1C1',
-  cryptid: '#9AA7B8',
-  admin: '#E6EDF3',
-};
-
 function injectStyle(): void {
   if (document.getElementById('cdxStyle')) return;
   const st = document.createElement('style');
   st.id = 'cdxStyle';
   st.textContent = `
-  .cdxRoot { position:absolute; inset:0; z-index:18; background:var(--bg-base,#0B0E14);
-    color:var(--text-primary,#E6EDF3); font-family: ui-monospace, monospace;
-    display:flex; flex-direction:column; }
-  .cdxTop { padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); display:flex; gap:10px; align-items:center; }
-  .cdxTop .grow { flex:1; font-size:13px; letter-spacing:.06em; }
-  .cdxBtn { min-height:40px; padding:0 12px; border-radius:8px; border:1px solid var(--stroke-base,#2A3446);
-    background:var(--bg-panel,#121826); color:var(--text-primary,#E6EDF3); font-family:inherit; font-size:12px; }
-  .cdxBtn.on { border-color:rgba(57,255,136,.55); background:rgba(57,255,136,.1); }
-  .cdxBtn.bad { border-color:rgba(255,46,136,.45); }
-  .cdxBar { display:flex; gap:6px; padding:8px 12px; overflow-x:auto;
-    border-bottom:1px solid var(--stroke-soft,#1B2233); }
-  .cdxScroll { flex:1; overflow-y:auto; padding:12px; display:grid; gap:6px; align-content:start; }
-  .cdxItem { display:flex; gap:10px; align-items:center; text-align:left; width:100%;
-    border:1px solid var(--stroke-soft,#1B2233); border-radius:8px; padding:8px 10px;
-    background:var(--bg-field,#0F1420); color:var(--text-primary,#E6EDF3);
-    font-family:inherit; font-size:12px; }
-  .cdxItem:active { background:#1A2334; }
-  .cdxItem .num { font-size:10px; opacity:.5; width:46px; flex:0 0 auto; }
-  .cdxItem .dot { width:8px; height:8px; border-radius:4px; flex:0 0 auto; }
-  .cdxItem .grow { flex:1; min-width:0; }
-  .cdxItem .ttl { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .cdxItem .lbl { font-size:10px; opacity:.5; }
-  .cdxItem.locked .ttl { opacity:.45; }
-  .cdxNote { font-size:11px; color:var(--text-dim,#8C97A8); line-height:1.5; }
-  .cdxOv { position:fixed; inset:0; z-index:28; background:rgba(11,14,20,.97); overflow-y:auto;
-    display:flex; flex-direction:column; }
-  .cdxOvBar { position:sticky; top:0; display:flex; gap:8px; align-items:center;
-    padding:calc(10px + env(safe-area-inset-top)) 12px 10px;
-    background:var(--bg-base,#0B0E14); border-bottom:1px solid var(--stroke-soft,#1B2233); }
-  .cdxOvBar .grow { flex:1; font-size:13px; }
-  .cdxDetail { padding:12px; display:grid; gap:10px; justify-items:center; }
-  .cdxDetail .line { font-size:11px; color:var(--text-dim,#8C97A8); line-height:1.55; max-width:380px;
-    text-align:left; }
-  .cdxDetail .meta { font-size:10px; opacity:.55; letter-spacing:.08em; text-transform:uppercase; }
+  .cdxRoot{position:absolute;inset:0;z-index:18;background:var(--bg-0);color:var(--txt);
+    font-family:var(--font-ui);display:flex;flex-direction:column}
+  .cdxTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;flex:0 0 auto}
+  .cdxTop .grow{flex:1;min-width:0}
+  .cdxTop .ttl{font-size:16px;letter-spacing:.14em}
+  .cdxTop .sub{font-size:10px;color:var(--txt-mute)}
+  .cdxBtn{min-height:38px;padding:0 13px;border-radius:12px;border:1px solid var(--line);
+    background:linear-gradient(180deg,var(--bg-3),var(--bg-2));color:var(--txt);
+    font-family:inherit;font-size:12px}
+  .cdxBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
+  .cdxBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
+  .cdxBar{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;flex:0 0 auto;
+    border-bottom:1px solid var(--line-soft)}
+  .cdxBar::-webkit-scrollbar{height:0}
+  .cdxScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:8px;align-content:start}
+  .cdxCard{display:flex;gap:10px;align-items:center;text-align:left;width:100%;
+    border:1px solid var(--line-soft);border-radius:14px;padding:10px 12px;
+    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));color:var(--txt);
+    font-family:inherit}
+  .cdxCard:active{border-color:rgba(70,240,144,.45)}
+  .cdxCard.locked{opacity:.55}
+  .cdxCard .num{font-size:10px;color:var(--txt-mute);width:44px;flex:0 0 auto}
+  .cdxCard .dot{width:8px;height:8px;border-radius:4px;flex:0 0 auto}
+  .cdxCard .grow{flex:1;min-width:0}
+  .cdxCard .nm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cdxCard .lb{font-size:10px;color:var(--txt-mute);white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .cdxNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
+  .cdxOv{position:absolute;inset:0;z-index:24;background:rgba(6,8,13,.97);overflow-y:auto;
+    padding:14px;display:grid;gap:10px;align-content:start}
+  .cdxOvTop{display:flex;gap:10px;align-items:center}
+  .cdxOvTop .grow{flex:1;min-width:0;font-size:14px}
+  .cdxOvBody{display:grid;gap:10px;justify-items:center}
+  .cdxOvBody canvas{background:#070A10;border:1px solid var(--line-soft);border-radius:14px}
+  .cdxMeta{font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--txt-mute)}
+  .cdxLine{font-size:12px;color:var(--txt-dim);line-height:1.6;max-width:380px;text-align:left}
+  .cdxCond{font-size:11px;color:var(--warn);border:1px dashed rgba(255,198,92,.4);
+    border-radius:12px;padding:8px 10px;background:rgba(255,198,92,.05);max-width:380px}
   `;
   document.head.appendChild(st);
 }
@@ -88,7 +80,7 @@ function unlockedNow(e: CodexEntry, stats: Record<string, number>): boolean {
   const u = e.unlock;
   if (u.type === 'kills') {
     const need = typeof u.value === 'number' ? u.value : 1;
-    return (stats[`kills.family.${e.family}`] ?? 0) >= Math.max(1, need);
+    return (stats[`kills.family.${e.family}`] ?? 0) >= Math.max(1, need) || (stats['kills.total'] ?? 0) >= 8 * Math.max(1, need);
   }
   if (u.type === 'story') {
     return (stats['campaign.chapter'] ?? 1) >= chapterFrom(u.value);
@@ -104,25 +96,21 @@ function unlockLabel(e: CodexEntry): string {
   const u = e.unlock;
   if (u.type === 'kills') {
     const need = typeof u.value === 'number' ? u.value : 1;
-    return `убить ${Math.max(1, need)} из семейства «${FAMILY_RU[e.family]}»`;
+    return `убить ${Math.max(1, need)} из «${FAMILY_RU[e.family]}»`;
   }
   if (u.type === 'story') return `контур, глава ${chapterFrom(u.value)}`;
   if (u.type === 'mode') return `пройти режим «${String(u.value).replace('mode_', '')}»`;
-  return `побывать в архиве`;
+  return 'побывать в архиве';
 }
 
-function drawForm(
-  canvas: HTMLCanvasElement,
-  e: CodexEntry,
-  sil: boolean,
-  tMs: number
-): void {
+function drawForm(canvas: HTMLCanvasElement, e: CodexEntry, sil: boolean, tMs: number): void {
   const g = canvas.getContext('2d');
   if (!g) return;
-  const w = canvas.width;
-  const h = canvas.height;
+
+  const w = canvas.clientWidth || 220;
+  const h = canvas.clientHeight || 220;
   g.clearRect(0, 0, w, h);
-  g.fillStyle = '#0F1420';
+  g.fillStyle = '#070A10';
   g.fillRect(0, 0, w, h);
 
   const cx = w / 2;
@@ -165,11 +153,12 @@ function drawForm(
 
 export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; close(): void } {
   injectStyle();
+
   let fam: Family | 'all' = 'all';
   let raf = 0;
 
   function stats(): Record<string, number> {
-    return getRepo().state.stats;
+    return getRepo().state.stats ?? {};
   }
 
   function render(): void {
@@ -177,8 +166,8 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
     const list = CODEX.filter((e) => (fam === 'all' ? true : e.family === fam));
     const opened = CODEX.filter((e) => unlockedNow(e, st)).length;
 
-    const famBtns: (Family | 'all')[] = ['all', ...FAMILY_ORDER];
-    const bar = famBtns
+    const chips: (Family | 'all')[] = ['all', ...FAMILY_ORDER];
+    const bar = chips
       .map((f) => {
         const label =
           f === 'all'
@@ -191,13 +180,15 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
     const rows = list
       .map((e) => {
         const open = unlockedNow(e, st);
-        return `<button class="cdxItem ${open ? '' : 'locked'}" data-open="${e.id}">
+        const sub = open ? FAMILY_RU[e.family] : unlockLabel(e);
+        return `<button class="cdxCard ${open ? '' : 'locked'}" data-open="${e.id}">
           <span class="num">${e.number}</span>
           <span class="dot" style="background:${open ? e.color : '#2A3446'}"></span>
           <span class="grow">
-            <span class="ttl">${open ? e.title : '?'}</span>
-            <span class="lbl">${open ? FAMILY_RU[e.family] : unlockLabel(e)}</span>
+            <span class="nm">${open ? e.title : 'заперто'}</span>
+            <span class="lb">${sub}</span>
           </span>
+          <span class="lb">›</span>
         </button>`;
       })
       .join('');
@@ -205,23 +196,28 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
     host.innerHTML = `
       <div class="cdxRoot">
         <div class="cdxTop">
-          <div class="grow">Опись · открыто ${opened} из ${CODEX.length}</div>
+          <div class="grow">
+            <div class="ttl">Опись</div>
+            <div class="sub">открыто ${opened} из ${CODEX.length}</div>
+          </div>
           <button class="cdxBtn bad" id="cdxClose">Назад</button>
         </div>
         <div class="cdxBar">${bar}</div>
         <div class="cdxScroll">
-          <div class="cdxNote">каждая запись открывается действием. запертые показывают условие.</div>
-          ${rows}
+          <div class="cdxNote">каждая запись открывается действием. у запертой видно только условие и силуэт.</div>
+          ${rows || '<div class="cdxNote">записей нет</div>'}
         </div>
       </div>`;
 
     host.querySelector<HTMLButtonElement>('#cdxClose')?.addEventListener('click', () => deps.onClose());
+
     host.querySelectorAll<HTMLButtonElement>('[data-fam]').forEach((btn) => {
       btn.addEventListener('click', () => {
         fam = (btn.dataset.fam ?? 'all') as Family | 'all';
         render();
       });
     });
+
     host.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.open ?? '';
@@ -230,8 +226,6 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
         showDetail(entry, unlockedNow(entry, st));
       });
     });
-
-    void list;
   }
 
   function showDetail(e: CodexEntry, open: boolean): void {
@@ -239,22 +233,25 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
     ov.className = 'cdxOv';
 
     ov.innerHTML = `
-      <div class="cdxOvBar">
+      <div class="cdxOvTop">
         <div class="grow">${e.number} · ${open ? e.title : 'заперто'}</div>
         <button class="cdxBtn bad" id="cdxBack">Назад</button>
       </div>
-      <div class="cdxDetail">
-        <canvas id="cdxForm" width="220" height="220"
-          style="background:#0F1420;border:1px solid #1B2233;border-radius:10px"></canvas>
-        <div class="meta">${FAMILY_RU[e.family]} · ${e.kind === 'boss' ? 'надзиратель' : 'сущность'}</div>
+      <div class="cdxOvBody">
+        <canvas id="cdxForm" width="220" height="220" style="width:220px;height:220px"></canvas>
+        <div class="cdxMeta">${FAMILY_RU[e.family]} · ${
+      e.kind === 'boss' ? 'надзиратель' : 'сущность'
+    }</div>
         ${
           open
-            ? `<div class="line">${e.lines[0]}</div><div class="line">${e.lines[1]}</div>`
-            : `<div class="line">запись не открыта: ${unlockLabel(e)}</div><div class="line">силуэт указан без описания.</div>`
+            ? `<div class="cdxLine">${e.lines[0]}</div><div class="cdxLine">${e.lines[1]}</div>`
+            : `<div class="cdxCond">${unlockLabel(e)}</div>
+               <div class="cdxLine">силуэт указан без описания: так задумано.</div>`
         }
       </div>`;
 
     host.appendChild(ov);
+
     ov.querySelector<HTMLButtonElement>('#cdxBack')?.addEventListener('click', () => {
       window.cancelAnimationFrame(raf);
       ov.remove();
@@ -263,6 +260,14 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
     const canvas = ov.querySelector<HTMLCanvasElement>('#cdxForm');
     if (!canvas) return;
 
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(220 * dpr);
+    canvas.height = Math.floor(220 * dpr);
+    canvas.style.width = '220px';
+    canvas.style.height = '220px';
+    const g = canvas.getContext('2d');
+    if (g) g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
     window.cancelAnimationFrame(raf);
     const loop = (now: number): void => {
       if (!canvas.isConnected) return;
@@ -270,8 +275,6 @@ export function mountCodex(host: HTMLElement, deps: CodexDeps): { open(): void; 
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-
-    void FAMILY_COLOR;
   }
 
   return {
