@@ -1,6 +1,8 @@
-import { ACTIVES, HEROES } from '../sim/content';
+import { ACTIVES, HEROES, PACK, PALETTES } from '../sim/content';
+import { getSprite } from '../render/sprites';
+import { drawRig } from '../render/rig';
 import { getRepo } from '../store';
-import type { HeroDef } from '../sim/types';
+import type { HeroDef, PaletteDef } from '../sim/types';
 
 export interface HeroesDeps {
   current: string;
@@ -15,7 +17,23 @@ const STAT_ROWS: [keyof HeroDef['stats'], string][] = [
   ['rate', 'частота'],
   ['range', 'радиус'],
   ['crit', 'разрыв'],
+  ['armor', 'броня'],
+  ['regen', 'восстановление'],
+  ['pickup', 'сбор'],
 ];
+
+const FALLBACK: PaletteDef = { id: 'ash', main: '#8494A9', accent: '#E8EEF6', dark: '#121A26' };
+
+function paletteOf(id: string): PaletteDef {
+  return PALETTES.find((p) => p.id === id) ?? FALLBACK;
+}
+
+function spriteFor(id: string): HTMLImageElement | null {
+  const mode = PACK?.spriteMode?.[id];
+  const url = PACK?.sprites?.[id];
+  if (mode !== 'uploaded' || !url) return null;
+  return getSprite(url);
+}
 
 function injectStyle(): void {
   if (document.getElementById('herS')) return;
@@ -26,8 +44,8 @@ function injectStyle(): void {
     font-family:var(--font-ui);display:flex;flex-direction:column}
   .herTop{padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
     border-bottom:1px solid var(--line-soft);display:flex;gap:10px;align-items:center;
-    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent)}
-  .herTop .grow{flex:1}
+    background:linear-gradient(180deg,rgba(18,26,38,.7),transparent);flex:0 0 auto}
+  .herTop .grow{flex:1;min-width:0}
   .herTop .ttl{font-size:16px;letter-spacing:.14em}
   .herTop .sub{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
   .herBtn{min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
@@ -35,29 +53,33 @@ function injectStyle(): void {
     font-family:inherit;font-size:12px}
   .herBtn.on{border-color:rgba(70,240,144,.5);background:rgba(70,240,144,.12);color:#EAFBF1}
   .herBtn.bad{border-color:rgba(255,77,126,.45);color:#FFD9E3}
-  .herScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:10px;align-content:start}
-  .herCard{display:grid;gap:8px;padding:14px 16px;border-radius:16px;
-    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));border:1px solid var(--line-soft)}
+  .herBtn[disabled]{opacity:.4}
+  .herScroll{flex:1;overflow-y:auto;padding:14px;display:grid;gap:12px;align-content:start}
+  .herCard{padding:12px 14px;border-radius:16px;
+    background:linear-gradient(180deg,var(--bg-2),var(--bg-1));
+    border:1px solid var(--line-soft);display:grid;gap:10px}
   .herCard.on{border-color:rgba(70,240,144,.55);background:rgba(70,240,144,.06)}
   .herHead{display:flex;gap:10px;align-items:center}
-  .herAv{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;
-    justify-content:center;font-size:18px;background:var(--bg-3);border:1px solid var(--line);flex:0 0 auto}
-  .herHead .grow{flex:1;min-width:0}
-  .herHead .nm{font-size:15px}
-  .herHead .ar{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
-  .herLore{font-size:11px;color:var(--txt-dim);line-height:1.5}
+  .herPrev{width:64px;height:64px;border-radius:14px;flex:0 0 auto;overflow:hidden;
+    background:radial-gradient(90% 70% at 50% 20%, #16233A 0%, #0C1119 70%);
+    border:1px solid var(--line)}
+  .herPrev canvas{width:64px;height:64px;display:block}
+  .herHeadText{flex:1;min-width:0}
+  .herHeadText .nm{font-size:15px}
+  .herHeadText .ar{font-size:10px;color:var(--txt-mute);letter-spacing:.06em}
+  .herLore{font-size:11px;color:var(--txt-dim);line-height:1.55}
   .herGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .herStat{padding:6px 8px;border-radius:10px;background:rgba(12,17,25,.6);
     border:1px solid var(--line-soft)}
   .herStat .k{font-size:9px;color:var(--txt-mute);letter-spacing:.05em}
   .herStat .v{font-size:13px;color:var(--ok)}
   .herAb{padding:8px 10px;border-radius:10px;background:rgba(12,17,25,.6);
-    border:1px solid var(--line-soft);font-size:11px;color:var(--txt-dim);line-height:1.45}
+    border:1px solid var(--line-soft);font-size:11px;color:var(--txt-dim);line-height:1.5}
   .herAb b{color:var(--txt);font-weight:600}
-  .herStatRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-  .herTag{font-size:9px;letter-spacing:.06em;padding:3px 7px;border-radius:8px;
+  .herTags{display:flex;gap:6px;flex-wrap:wrap}
+  .herTag{font-size:9px;letter-spacing:.06em;padding:3px 8px;border-radius:8px;
     border:1px solid var(--line-soft);color:var(--txt-mute)}
-  .herNote{font-size:11px;color:var(--txt-dim);line-height:1.5}
+  .herNote{font-size:11px;color:var(--txt-dim);line-height:1.55}
   `;
   document.head.appendChild(st);
 }
@@ -67,28 +89,58 @@ function available(): HeroDef[] {
   return HEROES.filter((hh) => hh.unlock.type === 'default' || own.includes(hh.id));
 }
 
-function lockedCount(): number {
-  return HEROES.length - available().length;
+function fmt(key: keyof HeroDef['stats'], v: number): string {
+  if (key === 'rate') return `${v.toFixed(2)}`;
+  if (key === 'crit' || key === 'armor') return `${Math.round(v * 100)}%`;
+  if (key === 'area') return `×${v.toFixed(2)}`;
+  return String(Math.round(v));
+}
+
+function paintHero(canvas: HTMLCanvasElement, hh: HeroDef, tMs: number): void {
+  const g = canvas.getContext('2d');
+  if (!g) return;
+  const w = 64;
+  const h = 64;
+  g.clearRect(0, 0, w, h);
+
+  const bg = g.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, 'rgba(70,240,144,.06)');
+  bg.addColorStop(1, 'rgba(6,8,13,0)');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+
+  const img = spriteFor(hh.id);
+  if (img) {
+    const size = w * 0.88;
+    g.drawImage(img, (w - size) / 2, h - size * 0.95, size, size);
+    return;
+  }
+
+  drawRig(g, hh.rig, paletteOf(hh.rig.palette), {
+    x: w / 2,
+    y: h * 0.76,
+    scale: 0.78,
+    tMs,
+    moving: false,
+    alpha: 1,
+    flash: 0,
+  });
 }
 
 export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void; close(): void } {
   injectStyle();
   let current = deps.current;
-
-  function fmt(key: keyof HeroDef['stats'], v: number): string {
-    if (key === 'rate') return `${v.toFixed(2)}/с`;
-    if (key === 'crit') return `${Math.round(v * 100)}%`;
-    return String(Math.round(v));
-  }
+  let raf = 0;
 
   function render(): void {
     const list = available();
+    const locked = HEROES.length - list.length;
+    const chosen = list.find((hh) => hh.id === current) ?? list[0] ?? null;
 
     const cards = list
       .map((hh) => {
-        const on = current === hh.id;
+        const on = chosen !== null && current === hh.id;
         const act = ACTIVES.find((a) => a.id === hh.activeId);
-        const letter = hh.name.trim().charAt(0).toUpperCase() || '·';
         const stats = STAT_ROWS.map(
           ([k, label]) =>
             `<div class="herStat"><div class="k">${label}</div><div class="v">${fmt(k, hh.stats[k])}</div></div>`
@@ -96,10 +148,10 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
 
         return `<div class="herCard ${on ? 'on' : ''}">
           <div class="herHead">
-            <div class="herAv">${letter}</div>
-            <div class="grow">
+            <div class="herPrev"><canvas data-av="${hh.id}"></canvas></div>
+            <div class="herHeadText">
               <div class="nm">${hh.name}</div>
-              <div class="ar">${hh.archetype} · ${hh.rarity} · тег ${hh.tag}</div>
+              <div class="ar">${hh.archetype} · ${hh.rarity}</div>
             </div>
             ${
               on
@@ -112,15 +164,18 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
 
           <div class="herGrid">${stats}</div>
 
-          <div class="herAb"><b>пассив:</b> ${hh.passive.note}</div>
+          <div class="herAb"><b>пассив «${hh.passive.id}»:</b> ${hh.passive.note}</div>
           <div class="herAb"><b>приём «${act ? act.name : '—'}»:</b> ${
             act ? act.note : 'нет активного приёма'
-          }${act ? ` · перезарядка ${act.cooldownSec} с` : ''}</div>
+          }${act ? ` · перезарядка ${act.cooldownSec} с, держится ${act.durationSec} с` : ''}</div>
 
-          <div class="herStatRow">
+          <div class="herTags">
             <span class="herTag">палитра ${hh.rig.palette}</span>
-            <span class="herTag">форма ${hh.rig.head}</span>
+            <span class="herTag">голова ${hh.rig.head}</span>
+            <span class="herTag">торс ${hh.rig.torso}</span>
             <span class="herTag">ядро ${hh.rig.core}</span>
+            <span class="herTag">${hh.rig.cape ? 'с плащом' : 'без плаща'}</span>
+            <span class="herTag">${spriteFor(hh.id) ? 'спрайт загружен' : 'рисуется ригом'}</span>
           </div>
         </div>`;
       })
@@ -131,14 +186,18 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
         <div class="herTop">
           <div class="grow">
             <div class="ttl">Носители</div>
-            <div class="sub">${list.length} из ${HEROES.length} · закрыто ${lockedCount()}</div>
+            <div class="sub">${list.length} из ${HEROES.length} · закрыто ${locked}</div>
           </div>
           <button class="herBtn bad" id="herClose">Назад</button>
         </div>
         <div class="herScroll">
-          <div class="herNote">носитель — это набор статов, пассив и приём. все они с одним бюджетом: разница в том, куда сдвинуты характеристики, а не насколько их больше.</div>
+          <div class="herNote">носитель — это статы, пассив и один приём. бюджет у всех одинаковый: разница в том, куда сдвинуты характеристики, а не насколько их больше. силу за деньги не даём.</div>
           ${cards || '<div class="herNote">носителей нет</div>'}
-          <div class="herNote">остальные открываются за тракт, достижения и события.</div>
+          ${
+            locked > 0
+              ? `<div class="herNote">ещё ${locked} закрыто: открываются узлами тракта, заслугами и сезонными событиями.</div>`
+              : ''
+          }
         </div>
       </div>`;
 
@@ -149,6 +208,30 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
         deps.onPick(current);
       });
     });
+
+    window.cancelAnimationFrame(raf);
+    const loop = (now: number): void => {
+      const canvases = host.querySelectorAll<HTMLCanvasElement>('[data-av]');
+      if (canvases.length === 0) return;
+      canvases.forEach((cv) => {
+        const id = cv.dataset.av ?? '';
+        const hh = list.find((x) => x.id === id);
+        if (!hh) return;
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        if (cv.width !== 64 * dpr) {
+          cv.width = 64 * dpr;
+          cv.height = 64 * dpr;
+          cv.style.width = '64px';
+          cv.style.height = '64px';
+        }
+        const g = cv.getContext('2d');
+        if (!g) return;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paintHero(cv, hh, now);
+      });
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
   }
 
   return {
@@ -157,6 +240,7 @@ export function mountHeroes(host: HTMLElement, deps: HeroesDeps): { open(): void
       render();
     },
     close(): void {
+      window.cancelAnimationFrame(raf);
       host.hidden = true;
       host.innerHTML = '';
     },
